@@ -1,2 +1,3 @@
 src/test/MATCH_SPATIAL.test.ts
 src/test/MATCH_STATS.test.ts
+src/test/MATCH_STATS_CONCURRENT.test.ts
