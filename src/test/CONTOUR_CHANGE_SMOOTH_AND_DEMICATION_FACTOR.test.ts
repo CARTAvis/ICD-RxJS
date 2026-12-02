@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
+    assertChunkNotEmptyUnlessFinal,
     assertContourImageDataHeader,
     assertPolylineIndices,
     assertProgressSequence,
@@ -191,7 +192,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                         messages.forEach((message) => {
                             const decoded = decodeContourSet(message.contourSets![0]);
                             assertReportedDecimationFactor(decoded, decimationFactor);
-                            // Only a build which compresses rounds the coordinates; one built with
+                            // Only a backend which compresses rounds the coordinates; one built with
                             // DisableContourCompression sends the unrounded floats and reports 0.
                             assertVerticesAreOnGrid(decoded);
                         });
@@ -240,7 +241,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                         messages.forEach((message) => {
                             const decoded = decodeContourSet(message.contourSets![0]);
                             expect(decoded.level).toEqual(assertItem.level);
-                            expect(decoded.vertices.length).toBeGreaterThan(0);
+                            assertChunkNotEmptyUnlessFinal(message, decoded);
                             assertVerticesWithinBounds(decoded, imageBounds);
                             assertPolylineIndices(decoded);
                         });

@@ -49,7 +49,7 @@ How the vertices are carried
   byte-shuffled in blocks of four int32s and compressed with Zstd. This is what a default build
   sends.
 - **0** — plain little-endian float32 pairs, unrounded. This is what a backend built with
-  ``DisableContourCompression`` sends.
+  ``DisableContourCompression`` sends, or any backend asked for ``compression_level = 0``.
 
 The frontend branches on the same field in ``ProcessContourSet``, and the tests decode both the same
 way, so every check below is on the decoded vertices rather than on the bytes. Rounding a decoded

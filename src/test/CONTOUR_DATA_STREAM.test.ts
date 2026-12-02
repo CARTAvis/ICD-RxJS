@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
+    assertChunkNotEmptyUnlessFinal,
     assertContourImageDataHeader,
     assertPolylineIndices,
     assertProgressSequence,
@@ -158,7 +159,7 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
             test(`every chunk should decode to vertices inside the requested image bounds`, () => {
                 messages.forEach((message) => {
                     const decoded = decodeContourSet(message.contourSets![0]);
-                    expect(decoded.vertices.length).toBeGreaterThan(0);
+                    assertChunkNotEmptyUnlessFinal(message, decoded);
                     assertVerticesAreOnGrid(decoded);
                     assertVerticesWithinBounds(decoded, assertItem.setContour.imageBounds!);
                     assertPolylineIndices(decoded);
@@ -166,8 +167,8 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
             });
 
             test(`a lower level should enclose more of the image than a higher one`, () => {
-                // Every pixel above 1.09 is also above 0.36, so the lower level traces the longer
-                // boundary. This is what shows the levels were not all traced at the same value.
+                // Contour length need not fall as the level rises, but on this image it does, and
+                // clearly. This is what shows the levels were not all traced at the same value.
                 const vertexCounts = levels.map((level) => vertexCountOfLevel(messages, level));
                 expect(vertexCounts).toEqual([...vertexCounts].sort((a, b) => b - a));
                 expect(new Set(vertexCounts).size).toEqual(levels.length);

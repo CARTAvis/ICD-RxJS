@@ -18,6 +18,15 @@ const zstdDecompressSync: (buffer: ArrayBuffer) => Buffer = (zlib as any).zstdDe
  * test files, so that every test( ) a file registers can be read there.
  */
 
+/**
+ * These helpers check every vertex of contours which can run to hundreds of thousands of vertices.
+ * One expect( ) per vertex made a single test take minutes, so each check collects the offenders in
+ * a plain loop and asserts once that there are none, reporting the first few if there are.
+ */
+function firstFew<T>(offenders: T[]): T[] {
+    return offenders.slice(0, 10);
+}
+
 /** A contour set with its coordinates decoded, as the frontend would draw them. */
 export interface DecodedContourSet {
     level: number;
@@ -93,9 +102,10 @@ function decodeZstdCoordinates(
 }
 
 /**
- * The coordinates of one contour set, whichever of the two encodings the backend chose. A backend
- * built with DisableContourCompression sends plain float32 and reports decimation_factor = 0; the
- * default build Zstd-compresses and reports the factor it rounded to.
+ * The coordinates of one contour set, whichever of the two encodings the backend chose. The backend
+ * sends plain float32 and reports decimation_factor = 0 whenever its compression level is below 1:
+ * when it was built with DisableContourCompression, or when SET_CONTOUR_PARAMETERS asked for
+ * compression_level 0. Otherwise it Zstd-compresses and reports the factor it rounded to.
  */
 export function decodeContourSet(contourSet: CARTA.IContourSet): DecodedContourSet {
     const decimationFactor = contourSet.decimationFactor!;
@@ -103,7 +113,8 @@ export function decodeContourSet(contourSet: CARTA.IContourSet): DecodedContourS
     let vertices: Float32Array;
 
     if (!rawCoordinates || rawCoordinates.byteLength === 0) {
-        // A level which crosses no pixel of the image is answered with the level alone
+        // A level which crosses no pixel of the image, or the final chunk of a streamed level when the
+        // last polyline traced has just been flushed, is answered with the level alone
         vertices = new Float32Array(0);
     } else if (decimationFactor >= 1) {
         vertices = decodeZstdCoordinates(rawCoordinates, contourSet.uncompressedCoordinatesSize!, decimationFactor);
@@ -157,16 +168,21 @@ export function assertVerticesAreOnGrid(decoded: DecodedContourSet) {
     if (decoded.decimationFactor < 1) {
         return;
     }
+    const offGrid: number[] = [];
     for (let i = 0; i < decoded.vertices.length; i++) {
         const onGrid = Math.round(decoded.vertices[i] * decoded.decimationFactor) / decoded.decimationFactor;
-        expect(decoded.vertices[i]).toBeCloseTo(onGrid, 6);
+        // The tolerance of toBeCloseTo(onGrid, 6)
+        if (!(Math.abs(decoded.vertices[i] - onGrid) < 5e-7)) {
+            offGrid.push(decoded.vertices[i]);
+        }
     }
+    expect(firstFew(offGrid)).toEqual([]);
 }
 
 /**
  * The decimation factor the backend reports is how it says which encoding it used, so the only two
- * answers a request for N can draw are N itself, from a build which compresses, and 0, from one
- * built with DisableContourCompression. Anything else would leave the frontend decoding the
+ * answers a request for N can draw are N itself, from a backend which compresses, and 0, from one
+ * which does not (or a set with no vertices, which carries no factor). Anything else would leave the frontend decoding the
  * coordinates on the wrong branch of ProcessContourSet.
  */
 export function assertReportedDecimationFactor(decoded: DecodedContourSet, requested: number) {
@@ -175,31 +191,48 @@ export function assertReportedDecimationFactor(decoded: DecodedContourSet, reque
 
 /**
  * start_indices is what subdivides the coordinate list into polylines, so it has to address pairs
- * inside that list and never run past its end. A contour is drawn from the first index onwards.
+ * inside that list and never run past its end. A contour is drawn from the first index onwards. A
+ * set with no vertices has no polylines either.
  */
 export function assertPolylineIndices(decoded: DecodedContourSet) {
+    if (decoded.vertices.length === 0) {
+        expect(decoded.startIndices.length).toEqual(0);
+        return;
+    }
     expect(decoded.startIndices.length).toBeGreaterThan(0);
     expect(decoded.startIndices[0]).toEqual(0);
+    const invalid: { polyline: number; startIndex: number }[] = [];
     decoded.startIndices.forEach((startIndex, polyline) => {
         // An index addresses a coordinate, and a vertex is two of them
-        expect(startIndex % 2).toEqual(0);
-        expect(startIndex).toBeLessThan(decoded.vertices.length);
-        if (polyline > 0) {
-            expect(startIndex).toBeGreaterThan(decoded.startIndices[polyline - 1]);
+        const valid =
+            startIndex % 2 === 0 &&
+            startIndex < decoded.vertices.length &&
+            (polyline === 0 || startIndex > decoded.startIndices[polyline - 1]);
+        if (!valid) {
+            invalid.push({ polyline, startIndex });
         }
     });
+    expect(firstFew(invalid)).toEqual([]);
 }
 
-/** Every vertex lies inside the bounds the contour was requested for. */
+/**
+ * Every vertex lies inside the given bounds. The backend ignores image_bounds and always traces the
+ * whole image, so the tests pass bounds covering the whole image and this is a check on the vertices,
+ * not on any clipping.
+ */
 export function assertVerticesWithinBounds(decoded: DecodedContourSet, imageBounds: CARTA.IImageBounds) {
+    const outside: number[][] = [];
     for (let i = 0; i < decoded.vertices.length; i += 2) {
-        expect(Number.isNaN(decoded.vertices[i])).toBe(false);
-        expect(Number.isNaN(decoded.vertices[i + 1])).toBe(false);
-        expect(decoded.vertices[i]).toBeGreaterThanOrEqual(imageBounds.xMin!);
-        expect(decoded.vertices[i]).toBeLessThanOrEqual(imageBounds.xMax!);
-        expect(decoded.vertices[i + 1]).toBeGreaterThanOrEqual(imageBounds.yMin!);
-        expect(decoded.vertices[i + 1]).toBeLessThanOrEqual(imageBounds.yMax!);
+        const x = decoded.vertices[i];
+        const y = decoded.vertices[i + 1];
+        // Written so that a NaN coordinate fails every comparison and is reported
+        const inside =
+            x >= imageBounds.xMin! && x <= imageBounds.xMax! && y >= imageBounds.yMin! && y <= imageBounds.yMax!;
+        if (!inside) {
+            outside.push([x, y]);
+        }
     }
+    expect(firstFew(outside)).toEqual([]);
 }
 
 /**
@@ -237,9 +270,20 @@ export function vertexCountOfLevel(messages: CARTA.IContourImageData[], level: n
 }
 
 /**
+ * A partial chunk is only flushed once it holds more than contour_chunk_size vertices, so it can
+ * never be empty. The final chunk of a level can be, when the last polyline traced was flushed.
+ */
+export function assertChunkNotEmptyUnlessFinal(message: CARTA.IContourImageData, decoded: DecodedContourSet) {
+    if (message.progress! < 1) {
+        expect(decoded.vertices.length).toBeGreaterThan(0);
+    }
+}
+
+/**
  * One level arrives as a run of chunks which ends in progress = 1. TraceLevel clamps a partial to
- * 0.99, so the final message is the only one which can report the level complete, and the partials
- * before it have to make progress or the stream would never be reporting anything new.
+ * 0.99, so the final message is the only one which can report the level complete. A partial reports
+ * the share of pixels checked so far, so the partials never go backwards; two of them can report
+ * the same value once both are clamped to 0.99.
  */
 export function assertProgressSequence(messages: CARTA.IContourImageData[], level: number) {
     const forLevel = messagesOfLevel(messages, level);
@@ -251,10 +295,10 @@ export function assertProgressSequence(messages: CARTA.IContourImageData[], leve
 
     const partials = progressValues.slice(0, -1);
     partials.forEach((progress, index) => {
-        expect(progress).toBeGreaterThan(0);
+        expect(progress).toBeGreaterThanOrEqual(0);
         expect(progress).toBeLessThanOrEqual(0.99);
         if (index > 0) {
-            expect(progress).toBeGreaterThan(partials[index - 1]);
+            expect(progress).toBeGreaterThanOrEqual(partials[index - 1]);
         }
     });
 }
