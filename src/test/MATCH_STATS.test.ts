@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import { assertBasePath } from './CommonHelpers';
 import { take } from 'rxjs/operators';
 
 let testServerUrl = config.serverURL0;
@@ -265,25 +266,31 @@ let assertItem: AssertItem = {
     ],
 };
 
-let basepath: string;
-describe('MATCH_STATS: Testing region stats with spatially and spectrally matched images', () => {
+let zarrAssertItem: AssertItem = {
+    ...assertItem,
+    openFile: [
+        { ...assertItem.openFile[0], file: 'HD163296_CO_2_1.zarr', hdu: 'SKY' },
+        { ...assertItem.openFile[1], file: 'HD163296_CO_2_1-casa.zarr', hdu: 'SKY' },
+    ],
+};
+
+describe.each([
+    ['FITS/CASA', assertItem],
+    ['Zarr', zarrAssertItem],
+])('MATCH_STATS (%s): Testing region stats with spatially and spectrally matched images', (_format, assertItem) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
             await msgController.connect(testServerUrl);
+            msgController.closeFile(-1);
         }, connectTimeout);
 
         checkConnection();
         test(`Get basepath`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            for (let index = 0; index < assertItem.openFile.length; index++) {
-                assertItem.openFile[index].directory = basepath + '/' + assertItem.openFile[index].directory;
-            }
+            await assertBasePath(assertItem.openFile);
         });
 
         describe(`Prepare images`, () => {
-            msgController.closeFile(-1);
             for (const file of assertItem.openFile) {
                 test(
                     `Should open image ${file.file} as file_id: ${file.fileId}`,
@@ -328,20 +335,13 @@ describe('MATCH_STATS: Testing region stats with spatially and spectrally matche
                 test(
                     `Should receive 4 RegionStatsData for file_id: ${file.fileId}`,
                     async () => {
-                        for (const [statsIdx, statsReq] of assertItem.setStatsRequirements[fileIdx].entries()) {
-                            let setFileId: number;
-                            if (file.fileId === 100) {
-                                setFileId = 101;
-                            } else if (file.fileId === 101) {
-                                setFileId = 100;
-                            }
-                            msgController.setStatsRequirements({
-                                fileId: setFileId,
-                                regionId: statsReq.regionId,
-                                statsConfigs: [],
-                            });
+                        for (const statsReq of assertItem.setStatsRequirements[fileIdx]) {
+                            const statsResponse = Stream(CARTA.RegionStatsData, 1);
                             msgController.setStatsRequirements(statsReq);
-                            RegionStatsData.push(await Stream(CARTA.RegionStatsData, 1));
+                            const response = await statsResponse;
+                            expect(response[0].fileId).toEqual(statsReq.fileId);
+                            expect(response[0].regionId).toEqual(statsReq.regionId);
+                            RegionStatsData.push(response);
                         }
                     },
                     profileTimeout

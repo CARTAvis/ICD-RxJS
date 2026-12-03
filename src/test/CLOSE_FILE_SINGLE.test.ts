@@ -50,7 +50,16 @@ let assertItem: AssertItem = {
     },
 };
 
-describe('Test for Close single file:', () => {
+let zarrAssertItem: AssertItem = {
+    ...assertItem,
+    filelist: { ...assertItem.filelist },
+    openFile: { ...assertItem.openFile, file: 'M17_SWex.zarr', hdu: 'SKY' },
+};
+
+describe.each([
+    ['FITS', assertItem],
+    ['Zarr', zarrAssertItem],
+])('CLOSE_FILE_SINGLE (%s): Close a single file', (_format, assertItem) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

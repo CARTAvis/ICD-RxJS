@@ -60,7 +60,16 @@ let assertItem: AssertItem = {
     },
 };
 
-describe('Testing CLOSE_FILE with large-size image and test CLOSE_FILE during the TILE data streaming :', () => {
+let zarrAssertItem: AssertItem = {
+    ...assertItem,
+    filelist: { ...assertItem.filelist },
+    fileOpen: { ...assertItem.fileOpen, file: 'M17_SWex.zarr', hdu: 'SKY' },
+};
+
+describe.each([
+    ['FITS', assertItem],
+    ['Zarr', zarrAssertItem],
+])('CLOSE_FILE_TILE (%s): Close during tile streaming', (_format, assertItem) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

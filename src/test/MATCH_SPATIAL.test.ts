@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import { assertBasePath } from './CommonHelpers';
 
 let testServerUrl = config.serverURL0;
 let testSubdirectory = config.path.QA;
@@ -206,25 +207,33 @@ let assertItem: AssertItem = {
     ],
 };
 
-let basepath: string;
-describe('MATCH_SPATIAL: Test cursor value and spatial profile with spatially matched images', () => {
+let zarrAssertItem: AssertItem = {
+    ...assertItem,
+    openFile: [
+        { ...assertItem.openFile[0], file: 'HD163296_CO_2_1.zarr', hdu: 'SKY' },
+        { ...assertItem.openFile[1], file: 'HD163296_13CO_2-1.zarr', hdu: 'SKY' },
+        { ...assertItem.openFile[2], file: 'HD163296_C18O_2-1.zarr', hdu: 'SKY' },
+        { ...assertItem.openFile[3], file: 'HD163296_CO_2_1-casa.zarr', hdu: 'SKY' },
+    ],
+};
+
+describe.each([
+    ['FITS/CASA', assertItem],
+    ['Zarr', zarrAssertItem],
+])('MATCH_SPATIAL (%s): Test cursor value and spatial profile with spatially matched images', (_format, assertItem) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
             await msgController.connect(testServerUrl);
+            msgController.closeFile(-1);
         }, connectTimeout);
 
         checkConnection();
         test(`Get basepath`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            for (let index = 0; index < assertItem.openFile.length; index++) {
-                assertItem.openFile[index].directory = basepath + '/' + assertItem.openFile[index].directory;
-            }
+            await assertBasePath(assertItem.openFile);
         });
 
         describe(`Prepare images`, () => {
-            msgController.closeFile(-1);
             for (const file of assertItem.openFile) {
                 test(
                     `Should open image ${file.file} as file_id: ${file.fileId}`,
