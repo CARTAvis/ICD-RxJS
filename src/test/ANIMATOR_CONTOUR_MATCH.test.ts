@@ -262,6 +262,37 @@ function collectAnimation(activeFileId: number) {
     return { record, reached, stop };
 }
 
+/**
+ * Send SET_IMAGE_CHANNELS and collect the RASTER_TILE_DATA it draws, up to that file's end sync.
+ *
+ * STOP_ANIMATION does not wait for the frame in flight: on a slow backend its syncs and tiles (and
+ * those of the matched image) can still arrive after the request is sent. Stream() would count
+ * them, so only messages of this file and channel that are not part of an animation are taken.
+ */
+function setChannelAndCollectTiles(setImageChannel: CARTA.ISetImageChannels): Promise<CARTA.RasterTileData[]> {
+    const msgController = MessageController.Instance;
+    const isAnswer = (data: CARTA.RasterTileSync | CARTA.RasterTileData) =>
+        data.fileId === setImageChannel.fileId && data.channel === setImageChannel.channel && !data.animationId;
+    const tiles: CARTA.RasterTileData[] = [];
+
+    return new Promise((resolve) => {
+        const subscriptions: Subscription[] = [
+            msgController.rasterTileStream.subscribe((data) => {
+                if (isAnswer(data)) {
+                    tiles.push(data);
+                }
+            }),
+            msgController.rasterSyncStream.subscribe((data) => {
+                if (isAnswer(data) && data.endSync) {
+                    subscriptions.forEach((subscription) => subscription.unsubscribe());
+                    resolve(tiles);
+                }
+            }),
+        ];
+        msgController.setChannels(setImageChannel);
+    });
+}
+
 let basepath: string;
 describe('ANIMATOR_CONTOUR_MATCH: Testing animation playback of a spectrally matched image', () => {
     const msgController = MessageController.Instance;
@@ -471,20 +502,13 @@ describe('ANIMATOR_CONTOUR_MATCH: Testing animation playback of a spectrally mat
                 test(
                     `File ${setImageChannel.fileId}: SET_IMAGE_CHANNELS returns RASTER_TILE_DATA`,
                     async () => {
-                        let rasterResponse = Stream(
-                            CARTA.RasterTileData,
-                            setImageChannel.requiredTiles!.tiles!.length + 2
-                        );
-                        msgController.setChannels(setImageChannel);
-                        rasterTileData = (await rasterResponse).filter(
-                            (data: any) => data instanceof CARTA.RasterTileData
-                        );
+                        rasterTileData = await setChannelAndCollectTiles(setImageChannel);
                     },
                     changeChannelTimeout
                 );
 
                 test(`File ${setImageChannel.fileId}: RASTER_TILE_DATA.channel = ${setImageChannel.channel}`, () => {
-                    expect(rasterTileData.length).toEqual(1);
+                    expect(rasterTileData.length).toEqual(setImageChannel.requiredTiles!.tiles!.length);
                     expect(rasterTileData[0].fileId).toEqual(setImageChannel.fileId);
                     expect(rasterTileData[0].channel).toEqual(setImageChannel.channel);
                 });
