@@ -1,20 +1,12 @@
 import { CARTA } from 'carta-protobuf';
-import * as zlib from 'zlib';
+import { decompress as zstdDecompress } from 'fzstd';
 import { MessageController } from './MessageController';
 
-/**
- * The backend compresses contour coordinates with Zstd, and node's zlib is the only decompressor here.
- * Zstd landed in it in 22.15 (package.json's engines field), so on an older node the binding is
- * missing. That is checked once, when a test first loads this module, so that every CONTOUR_* test
- * fails with the same clear reason rather than whichever one first meets compressed output.
+/*
+ * The backend compresses contour coordinates with Zstd. They are decoded with fzstd, a pure JavaScript
+ * decoder, rather than node's zlib: zlib only gained Zstd in node 22.15, and the CI images run node
+ * 12 to 20.
  */
-const MINIMUM_NODE_FOR_ZSTD = '22.15';
-if (typeof zlib.zstdDecompressSync !== 'function') {
-    throw new Error(
-        `node ${MINIMUM_NODE_FOR_ZSTD} or newer is needed to decode Zstd-compressed contour coordinates ` +
-            `(running ${process.version})`
-    );
-}
 
 /**
  * Shared steps for the CONTOUR_* tests. What CONTOUR_IMAGE_DATA carries is an encoded vertex list,
@@ -68,7 +60,7 @@ function decodeZstdCoordinates(
     uncompressedCoordinatesSize: number,
     decimationFactor: number
 ): Float32Array {
-    const bytes = zlib.zstdDecompressSync(copyBytes(rawCoordinates));
+    const bytes = zstdDecompress(rawCoordinates);
     if (bytes.length !== uncompressedCoordinatesSize) {
         throw new Error(
             `contour level ${level}: Zstd-decompressed coordinates are ${bytes.length} bytes, ` +

@@ -15,9 +15,8 @@ import {
 } from './ContourHelpers';
 import {
     CONNECTION_TIMEOUT,
-    CONTOUR_TIMEOUT,
-    OPEN_FILE_TIMEOUT,
-    PLAY_IMAGES_TIMEOUT,
+    CONTOUR_LARGE_TIMEOUT,
+    OPEN_LARGE_FILES_TIMEOUT,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
     assertBasePath,
@@ -106,7 +105,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
 
     describe(`(Step 1) Initialize the open image`, () => {
         test(
-            `(Step 1)"${assertItem.openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
+            `(Step 1)"${assertItem.openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_LARGE_FILES_TIMEOUT} ms`,
             async () => {
                 msgController.closeFile(-1);
                 const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
@@ -116,7 +115,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                 expect(OpenFileResponse.success).toBe(true);
                 expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
             },
-            OPEN_FILE_TIMEOUT
+            OPEN_LARGE_FILES_TIMEOUT
         );
 
         test(
@@ -143,7 +142,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                 expect(SpatialProfileDataResponse2[0].x).toEqual(assertItem.setCursor.point.x);
                 expect(SpatialProfileDataResponse2[0].y).toEqual(assertItem.setCursor.point.y);
             },
-            PLAY_IMAGES_TIMEOUT
+            OPEN_LARGE_FILES_TIMEOUT
         );
 
         /**
@@ -160,7 +159,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                     let messages: CARTA.IContourImageData[];
 
                     test(
-                        `should return CONTOUR_IMAGE_DATA ending with progress = 1 within ${CONTOUR_TIMEOUT} ms`,
+                        `should return CONTOUR_IMAGE_DATA ending with progress = 1 within ${CONTOUR_LARGE_TIMEOUT} ms`,
                         async () => {
                             const contourImageDataStream = streamContourImageData(1);
                             msgController.setContourParameters(
@@ -170,7 +169,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                             vertexCounts.set(decimationFactor, vertexCountOfLevel(messages, assertItem.level));
                             assertProgressSequence(messages, assertItem.level);
                         },
-                        CONTOUR_TIMEOUT
+                        CONTOUR_LARGE_TIMEOUT
                     );
 
                     test(`every chunk should be of file 0, level ${assertItem.level}, inside the image bounds`, () => {
@@ -224,7 +223,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                     let messages: CARTA.IContourImageData[];
 
                     test(
-                        `should return CONTOUR_IMAGE_DATA ending with progress = 1 within ${CONTOUR_TIMEOUT} ms`,
+                        `should return CONTOUR_IMAGE_DATA ending with progress = 1 within ${CONTOUR_LARGE_TIMEOUT} ms`,
                         async () => {
                             const contourImageDataStream = streamContourImageData(1);
                             msgController.setContourParameters(
@@ -234,7 +233,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                             vertexCounts.set(smoothingFactor, vertexCountOfLevel(messages, assertItem.level));
                             assertProgressSequence(messages, assertItem.level);
                         },
-                        CONTOUR_TIMEOUT
+                        CONTOUR_LARGE_TIMEOUT
                     );
 
                     test(`every chunk should decode to vertices inside the image bounds`, () => {

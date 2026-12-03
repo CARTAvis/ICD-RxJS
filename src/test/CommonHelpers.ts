@@ -15,11 +15,15 @@ export const CONNECTION_TIMEOUT: number = config.timeout.connection;
 export const OPEN_FILE_TIMEOUT: number = config.timeout.openFile;
 export const READ_FILE_TIMEOUT: number = config.timeout.readFile;
 export const READ_LARGE_IMAGE_TIMEOUT: number = config.timeout.readLargeImage;
+export const OPEN_LARGE_FILES_TIMEOUT: number = config.timeout.openLargeFiles;
 export const OPEN_CATALOG_LARGE_TIMEOUT: number = config.timeout.openCatalogLarge;
 export const PLAY_ANIMATOR_TIMEOUT: number = config.timeout.playAnimator;
 export const CONCAT_STOKES_TIMEOUT: number = config.timeout.concatStokes;
 export const CHANGE_CHANNEL_TIMEOUT: number = config.timeout.changeChannel;
 export const CONTOUR_TIMEOUT: number = config.timeout.contour;
+// For an image as large as h_m51_b_s05_drz_sci.fits (8600 x 12200), where one level takes CI's
+// sanitizer build 20-40 s to trace
+export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.

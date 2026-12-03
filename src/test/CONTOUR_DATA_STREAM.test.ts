@@ -15,8 +15,8 @@ import {
 } from './ContourHelpers';
 import {
     CONNECTION_TIMEOUT,
-    CONTOUR_TIMEOUT,
-    OPEN_FILE_TIMEOUT,
+    CONTOUR_LARGE_TIMEOUT,
+    OPEN_LARGE_FILES_TIMEOUT,
     QUIET_TIME,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
@@ -82,7 +82,7 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
 
     describe(`Go to "${TEST_SUBDIRECTORY}" folder`, () => {
         test(
-            `(Step 1)"${assertItem.openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
+            `(Step 1)"${assertItem.openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_LARGE_FILES_TIMEOUT} ms`,
             async () => {
                 msgController.closeFile(-1);
                 const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
@@ -107,7 +107,7 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
                 expect(SpatialProfileDataResponse[0].x).toEqual(assertItem.setCursor.point.x);
                 expect(SpatialProfileDataResponse[0].y).toEqual(assertItem.setCursor.point.y);
             },
-            OPEN_FILE_TIMEOUT
+            OPEN_LARGE_FILES_TIMEOUT
         );
 
         describe(`SET_CONTOUR_PARAMETERS with SmoothingMode:"${CARTA.SmoothingMode[assertItem.setContour.smoothingMode!]}"`, () => {
@@ -123,7 +123,7 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
                     messages = await contourImageDataStream;
                     expect(messages.filter((message) => message.progress === 1).length).toEqual(levels.length);
                 },
-                CONTOUR_TIMEOUT * levels.length
+                CONTOUR_LARGE_TIMEOUT * levels.length
             );
 
             test(`every CONTOUR_IMAGE_DATA should carry one contour set of a requested level`, () => {
