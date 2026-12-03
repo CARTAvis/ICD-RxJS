@@ -3,11 +3,18 @@ import * as zlib from 'zlib';
 import { MessageController } from './MessageController';
 
 /**
- * Zstd landed in node's zlib in 22.15, which is newer than the @types/node this repository pins, so
- * the binding is reached without the typings. The backend compresses contour coordinates with Zstd
- * and there is no other decompressor here.
+ * The backend compresses contour coordinates with Zstd, and node's zlib is the only decompressor here.
+ * Zstd landed in it in 22.15 (package.json's engines field), so on an older node the binding is
+ * missing. That is checked once, when a test first loads this module, so that every CONTOUR_* test
+ * fails with the same clear reason rather than whichever one first meets compressed output.
  */
-const zstdDecompressSync: (buffer: ArrayBuffer) => Buffer = (zlib as any).zstdDecompressSync;
+const MINIMUM_NODE_FOR_ZSTD = '22.15';
+if (typeof zlib.zstdDecompressSync !== 'function') {
+    throw new Error(
+        `node ${MINIMUM_NODE_FOR_ZSTD} or newer is needed to decode Zstd-compressed contour coordinates ` +
+            `(running ${process.version})`
+    );
+}
 
 /**
  * Shared steps for the CONTOUR_* tests. What CONTOUR_IMAGE_DATA carries is an encoded vertex list,
@@ -48,27 +55,30 @@ function copyBytes(bytes: Uint8Array): ArrayBuffer {
 
 /**
  * Undo Compression.cc's RoundAndEncodeVertices: Zstd, then the byte shuffle of each block of four
- * int32s, then the per-axis delta encoding, then the scale back from 1/Nths of a pixel. This is
- * carta_computation.cc decodeArray(), which is what the frontend runs on these bytes.
+ * int32s, then the per-axis delta encoding, then the scale back from 1/Nths of a pixel. These are the
+ * steps of carta_computation.cc decodeArray(), which is what the frontend runs on these bytes.
+ *
+ * decodeArray() scales each delta before adding them up. Here the deltas are added up as integers and
+ * scaled once at the end, so each vertex is k/N rounded once to float32 and assertVerticesAreOnGrid
+ * can bound the error. For a power-of-two N the two orders give the same floats.
  */
 function decodeZstdCoordinates(
+    level: number,
     rawCoordinates: Uint8Array,
     uncompressedCoordinatesSize: number,
     decimationFactor: number
 ): Float32Array {
-    if (!zstdDecompressSync) {
+    const bytes = zlib.zstdDecompressSync(copyBytes(rawCoordinates));
+    if (bytes.length !== uncompressedCoordinatesSize) {
         throw new Error(
-            'node 22.15 or newer is needed to decode Zstd-compressed contour coordinates ' +
-                `(running ${process.version})`
+            `contour level ${level}: Zstd-decompressed coordinates are ${bytes.length} bytes, ` +
+                `but uncompressed_coordinates_size says ${uncompressedCoordinatesSize}`
         );
     }
-    const bytes = zstdDecompressSync(copyBytes(rawCoordinates));
-    expect(bytes.length).toEqual(uncompressedCoordinatesSize);
 
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const count = uncompressedCoordinatesSize / 4;
-    const coordinates = new Float32Array(count);
-    const scale = 1 / decimationFactor;
+    const deltas = new Int32Array(count);
     const blockedLength = 4 * Math.floor(count / 4);
 
     let v = 0;
@@ -82,21 +92,22 @@ function decodeZstdCoordinates(
                 (view.getUint8(block + value + 8) << 16) |
                 (view.getUint8(block + value + 12) << 24) |
                 0;
-            coordinates[v + value] = bits * scale;
+            deltas[v + value] = bits;
         }
     }
     // The tail shorter than a block is left unshuffled by the encoder
     for (; v < count; v++) {
-        coordinates[v] = view.getInt32(4 * v, true) * scale;
+        deltas[v] = view.getInt32(4 * v, true);
     }
 
+    const coordinates = new Float32Array(count);
     let lastX = 0;
     let lastY = 0;
     for (let i = 0; i < count - 1; i += 2) {
-        lastX += coordinates[i];
-        lastY += coordinates[i + 1];
-        coordinates[i] = lastX;
-        coordinates[i + 1] = lastY;
+        lastX += deltas[i];
+        lastY += deltas[i + 1];
+        coordinates[i] = lastX / decimationFactor;
+        coordinates[i + 1] = lastY / decimationFactor;
     }
     return coordinates;
 }
@@ -117,9 +128,19 @@ export function decodeContourSet(contourSet: CARTA.IContourSet): DecodedContourS
         // last polyline traced has just been flushed, is answered with the level alone
         vertices = new Float32Array(0);
     } else if (decimationFactor >= 1) {
-        vertices = decodeZstdCoordinates(rawCoordinates, contourSet.uncompressedCoordinatesSize!, decimationFactor);
+        vertices = decodeZstdCoordinates(
+            contourSet.level!,
+            rawCoordinates,
+            contourSet.uncompressedCoordinatesSize!,
+            decimationFactor
+        );
     } else {
-        expect(rawCoordinates.byteLength).toEqual(contourSet.uncompressedCoordinatesSize);
+        if (rawCoordinates.byteLength !== contourSet.uncompressedCoordinatesSize) {
+            throw new Error(
+                `contour level ${contourSet.level}: plain float32 coordinates are ${rawCoordinates.byteLength} ` +
+                    `bytes, but uncompressed_coordinates_size says ${contourSet.uncompressedCoordinatesSize}`
+            );
+        }
         vertices = new Float32Array(copyBytes(rawCoordinates));
     }
 
@@ -159,10 +180,17 @@ export function assertContourImageDataHeader(
     expect(contourImageData.contourSets!.length).toEqual(1);
 }
 
+/** The spacing of float32 values near 1. */
+const FLOAT32_EPSILON = Math.pow(2, -23);
+
 /**
  * A Zstd-encoded set has already been rounded to 1/Nth of a pixel by the backend, so nothing is left
  * for verticesOnGrid to move. This is the rounding contract itself, and it can only be checked on a
  * build which compresses.
+ *
+ * The decoded value is k/N stored as a float32, so it misses the grid by up to half a float32 ulp
+ * of the coordinate. For a power-of-two N that is exact, but for N = 3 or 10 at x ≈ 4000 the miss is
+ * about 1e-4, so the tolerance scales with the coordinate's size rather than being fixed.
  */
 export function assertVerticesAreOnGrid(decoded: DecodedContourSet) {
     if (decoded.decimationFactor < 1) {
@@ -171,8 +199,9 @@ export function assertVerticesAreOnGrid(decoded: DecodedContourSet) {
     const offGrid: number[] = [];
     for (let i = 0; i < decoded.vertices.length; i++) {
         const onGrid = Math.round(decoded.vertices[i] * decoded.decimationFactor) / decoded.decimationFactor;
-        // The tolerance of toBeCloseTo(onGrid, 6)
-        if (!(Math.abs(decoded.vertices[i] - onGrid) < 5e-7)) {
+        // One float32 ulp of the coordinate (2^-23 relative), and never tighter than toBeCloseTo(onGrid, 6)
+        const tolerance = Math.max(5e-7, Math.abs(onGrid) * FLOAT32_EPSILON);
+        if (!(Math.abs(decoded.vertices[i] - onGrid) <= tolerance)) {
             offGrid.push(decoded.vertices[i]);
         }
     }

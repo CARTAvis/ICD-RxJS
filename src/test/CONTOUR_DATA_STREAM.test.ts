@@ -56,6 +56,7 @@ let assertItem: AssertItem = {
         fileId: 0,
         referenceFileId: 0,
         imageBounds: { xMin: 0, xMax: 8600, yMin: 0, yMax: 12200 },
+        // Ascending: the vertex-count test below expects the counts in the reverse order of these
         levels: [0.36, 0.72, 1.09],
         smoothingMode: CARTA.SmoothingMode.NoSmoothing,
         smoothingFactor: 4,
@@ -166,9 +167,10 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
                 });
             });
 
-            test(`a lower level should enclose more of the image than a higher one`, () => {
+            test(`a lower level should have more vertices than a higher one`, () => {
                 // Contour length need not fall as the level rises, but on this image it does, and
                 // clearly. This is what shows the levels were not all traced at the same value.
+                // Relies on setContour.levels being listed in ascending order.
                 const vertexCounts = levels.map((level) => vertexCountOfLevel(messages, level));
                 expect(vertexCounts).toEqual([...vertexCounts].sort((a, b) => b - a));
                 expect(new Set(vertexCounts).size).toEqual(levels.length);

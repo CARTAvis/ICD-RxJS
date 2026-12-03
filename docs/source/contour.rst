@@ -524,7 +524,7 @@ This test verifies contour data streaming when there are a large number of verti
 CONTOUR_CHANGE_SMOOTH_AND_DECIMATION_FACTOR
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CONTOUR_CHANGE_SMOOTH_AND_DEMICATION_FACTOR.test.ts>`__.
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CONTOUR_CHANGE_SMOOTH_AND_DECIMATION_FACTOR.test.ts>`__.
 
 This test verifies that contour data is generated correctly with different smoothing factors and decimation factors.
 
