@@ -194,7 +194,16 @@ function RasterSilence(durationMs: number) {
 }
 
 let basepath: string;
-describe('TILE_DATA_INACTIVE_FILE: Testing SET_IMAGE_CHANNELS against a second, inactive file', () => {
+describe.each([
+    ['HDF5', assertItem.fileOpens],
+    [
+        'Zarr',
+        [
+            { ...assertItem.fileOpens[0], file: 'M17_SWex.img.zarr', hdu: 'SKY' },
+            { ...assertItem.fileOpens[1], file: 'HH211_IQU.img.zarr', hdu: 'SKY' },
+        ],
+    ],
+])('TILE_DATA_INACTIVE_FILE (%s): Testing SET_IMAGE_CHANNELS against a second, inactive file', (_format, fileOpens) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -205,7 +214,7 @@ describe('TILE_DATA_INACTIVE_FILE: Testing SET_IMAGE_CHANNELS against a second, 
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpens.map((fileOpen) => {
+            fileOpens.map((fileOpen) => {
                 fileOpen.directory = basepath + '/' + testSubdirectory;
             });
         });
@@ -215,18 +224,18 @@ describe('TILE_DATA_INACTIVE_FILE: Testing SET_IMAGE_CHANNELS against a second, 
                 `Both OPEN_FILE_ACK should succeed and both images should render channel 0, stokes 0`,
                 async () => {
                     msgController.closeFile(-1);
-                    for (let i = 0; i < assertItem.fileOpens.length; i++) {
+                    for (let i = 0; i < fileOpens.length; i++) {
                         // Subscribe before sending: the histogram follows the ack closely and
                         // the RxJS subject does not buffer.
                         const histogram = Stream(CARTA.RegionHistogramData, 1);
-                        const OpenFileResponse = await msgController.loadFile(assertItem.fileOpens[i]);
+                        const OpenFileResponse = await msgController.loadFile(fileOpens[i]);
                         expect(OpenFileResponse.success).toEqual(true);
                         await histogram;
 
                         const raster = RasterStream(2, 1);
                         msgController.setChannels(assertItem.initSetImageChannels[i]);
                         const { tile } = await raster;
-                        expect(tile[0].fileId).toEqual(assertItem.fileOpens[i].fileId);
+                        expect(tile[0].fileId).toEqual(fileOpens[i].fileId);
                         expect(tile[0].channel).toEqual(0);
                         expect(tile[0].stokes).toEqual(0);
                     }

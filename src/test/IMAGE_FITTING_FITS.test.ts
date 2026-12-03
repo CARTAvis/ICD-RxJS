@@ -384,7 +384,17 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[0].file}": Testing Image Fitting (with and without fov) with fits file.`, () => {
+describe.each([
+    ['FITS', assertItem.fileOpen[0]],
+    [
+        'Zarr',
+        {
+            ...assertItem.fileOpen[0],
+            file: assertItem.fileOpen[0].file.replace(/\.fits$/, '.img.zarr'),
+            hdu: 'SKY',
+        },
+    ],
+])('IMAGE_FITTING (%s): Fit a Gaussian with and without a field of view', (_format, fileOpen) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -395,7 +405,7 @@ describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[0].file}": Testing
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpen[0].directory = basepath + '/' + assertItem.filelist.directory;
+            fileOpen.directory = basepath + '/' + assertItem.filelist.directory;
         });
 
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
@@ -405,7 +415,7 @@ describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[0].file}": Testing
                     async () => {
                         msgController.closeFile(-1);
                         msgController.closeFile(0);
-                        let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen[0]);
+                        let OpenFileResponse = await msgController.loadFile(fileOpen);
                         expect(OpenFileResponse.success).toEqual(true);
                         let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     },
@@ -1271,7 +1281,17 @@ describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[0].file}": Testing
     });
 });
 
-describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[1].file}":`, () => {
+describe.each([
+    ['FITS', assertItem.fileOpen[1]],
+    [
+        'Zarr',
+        {
+            ...assertItem.fileOpen[1],
+            file: assertItem.fileOpen[1].file.replace(/\.fits$/, '.img.zarr'),
+            hdu: 'SKY',
+        },
+    ],
+])('IMAGE_FITTING (%s): Fit a Gaussian with a background offset', (_format, fileOpen) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -1282,7 +1302,7 @@ describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[1].file}":`, () =>
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpen[1].directory = basepath + '/' + assertItem.filelist.directory;
+            fileOpen.directory = basepath + '/' + assertItem.filelist.directory;
         });
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
             test(
@@ -1290,7 +1310,7 @@ describe(`IMAGE_FITTING_FITS test with "${assertItem.fileOpen[1].file}":`, () =>
                 async () => {
                     msgController.closeFile(-1);
                     msgController.closeFile(0);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen[1]);
+                    let OpenFileResponse = await msgController.loadFile(fileOpen);
                     expect(OpenFileResponse.success).toEqual(true);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                 },

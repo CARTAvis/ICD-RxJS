@@ -139,7 +139,10 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RASTER_TILE_DATA', () => {
+describe.each([
+    ['FITS', assertItem.fileOpen],
+    ['Zarr', { ...assertItem.fileOpen, file: 'cluster_04096.img.zarr', hdu: 'SKY' }],
+])('TILE_DATA_REQUEST (%s): Requesting multiple raster tiles', (_format, fileOpen) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -150,22 +153,23 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpen.directory = basepath + '/' + assertItem.fileOpen.directory;
+            fileOpen.directory = basepath + '/' + fileOpen.directory;
         });
 
         test(`Preparation: Open image`, async () => {
             msgController.closeFile(-1);
-            let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen);
+            let OpenFileResponse = await msgController.loadFile(fileOpen);
             expect(OpenFileResponse.success).toEqual(true);
             let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
         });
 
-        let RasterTileDataResponse: CARTA.RasterTileData;
+        let rasterTiles: CARTA.RasterTileData[];
         test(
             `RasterTileData * 4 + SpatialProfileData * 1 + RasterTileSync *2 (start & end)?`,
             async () => {
                 await msgController.addRequiredTiles(assertItem.initTilesReq);
-                RasterTileDataResponse = await Stream(CARTA.RasterTileData, assertItem.initTilesReq.tiles.length + 2);
+                const rasterStream = await Stream(CARTA.RasterTileData, assertItem.initTilesReq.tiles.length + 2);
+                rasterTiles = rasterStream.slice(1, -1);
 
                 await msgController.setCursor(
                     assertItem.initSetCursor.fileId,
@@ -183,19 +187,17 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
         assertItem.rasterTileData.tiles.map((tiles, index) => {
             describe(`(Step1-3) Check each RASTER_TILE_DATA`, () => {
                 test(`(#${index})RASTER_TILE_DATA.tiles.length = 1 |`, () => {
-                    expect(RasterTileDataResponse[index + 1].tiles.length).toEqual(
+                    expect(rasterTiles[index].tiles.length).toEqual(
                         assertItem.rasterTileData.assert[index].lengthTiles
                     );
                 });
 
                 test(`(#${index})RASTER_TILE_DATA.tiles[0].x = ${tiles.x} & RASTER_TILE_DATA.tiles[0].y = ${tiles.y} & RASTER_TILE_DATA.tiles[0].layer = ${tiles.layer}|`, () => {
-                    let TempTiles = assertItem.rasterTileData.tiles.filter(
-                        (f) =>
-                            f.x === RasterTileDataResponse[index + 1].tiles[0].x &&
-                            f.y === RasterTileDataResponse[index + 1].tiles[0].y &&
-                            f.layer === RasterTileDataResponse[index + 1].tiles[0].layer
+                    const matchingTiles = rasterTiles.filter(
+                        ({ tiles: [actual] }) =>
+                            actual?.x === tiles.x && actual?.y === tiles.y && actual?.layer === tiles.layer
                     );
-                    expect(TempTiles).toBeDefined();
+                    expect(matchingTiles).toHaveLength(1);
                 });
             });
         });

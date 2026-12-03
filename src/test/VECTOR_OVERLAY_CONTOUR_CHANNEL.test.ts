@@ -375,7 +375,15 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD messages with the contours and changing the channel', () => {
+describe.each([
+    ['CASA and HDF5', assertItem.openFile, assertItem.regionHistogramData[1].histograms.stdDev],
+    [
+        'CASA and Zarr',
+        [{ ...assertItem.openFile[0] }, { ...assertItem.openFile[1], file: 'HH211_IQU.img.zarr', hdu: 'SKY' }],
+        // Sample standard deviation of the finite pixels in the FITS channel 0, Stokes I plane.
+        0.014460244218400177,
+    ],
+])('VECTOR_OVERLAY_CONTOUR_CHANNEL (%s): Contours and channels', (_format, openFiles, stdDev) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -386,8 +394,8 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile[0].directory = basepath + '/' + assertItem.openFile[0].directory;
-            assertItem.openFile[1].directory = basepath + '/' + assertItem.openFile[1].directory;
+            openFiles[0].directory = basepath + '/' + testSubdirectory;
+            openFiles[1].directory = basepath + '/' + testSubdirectory;
         });
 
         describe(`(Case 1) Initialization: open the image`, () => {
@@ -396,7 +404,7 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
                 async () => {
                     msgController.closeFile(-1);
                     msgController.closeFile(0);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile[0]);
+                    let OpenFileResponse = await msgController.loadFile(openFiles[0]);
                     expect(OpenFileResponse.success).toEqual(true);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                 },
@@ -544,7 +552,7 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
             test(
                 `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
                 async () => {
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile[1]);
+                    let OpenFileResponse = await msgController.loadFile(openFiles[1]);
                     expect(OpenFileResponse.success).toEqual(true);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     expect(RegionHistrogramDataResponse[0].progress).toEqual(
@@ -570,7 +578,7 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
                         assertItem.regionHistogramData[1].histograms.numBins
                     );
                     expect(RegionHistrogramDataResponse[0].histograms.stdDev).toBeCloseTo(
-                        assertItem.regionHistogramData[1].histograms.stdDev,
+                        stdDev,
                         assertItem.precisionDigits
                     );
                 },

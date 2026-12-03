@@ -358,7 +358,10 @@ function sleep(ms) {
 }
 
 let basepath: string;
-describe('VECTOR_OVERLAY_FITS: Testing the vector overlay ICD messages with the polarization fits image', () => {
+describe.each([
+    ['FITS', assertItem.openFile],
+    ['Zarr', { ...assertItem.openFile, file: 'HH211_IQU.img.zarr', hdu: 'SKY' }],
+])('VECTOR_OVERLAY (%s): Testing vector overlays on a polarized image', (_format, openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -369,7 +372,7 @@ describe('VECTOR_OVERLAY_FITS: Testing the vector overlay ICD messages with the 
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Initialization: open the image`, () => {
@@ -378,7 +381,7 @@ describe('VECTOR_OVERLAY_FITS: Testing the vector overlay ICD messages with the 
                 async () => {
                     msgController.closeFile(-1);
                     msgController.closeFile(0);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     expect(OpenFileResponse.success).toEqual(true);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                 },

@@ -207,7 +207,10 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RASTER_TILE_DATA', () => {
+describe.each([
+    ['FITS', assertItem.fileOpen],
+    ['Zarr', { ...assertItem.fileOpen, file: 'cluster_04096.img.zarr', hdu: 'SKY' }],
+])('CHECK_RASTER_TILE_DATA (%s): Testing data values at different layers in RASTER_TILE_DATA', (_format, fileOpen) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -218,12 +221,12 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpen.directory = basepath + '/' + assertItem.fileOpen.directory;
+            fileOpen.directory = basepath + '/' + fileOpen.directory;
         });
 
         test(`Preparation: Open image`, async () => {
             msgController.closeFile(-1);
-            let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen);
+            let OpenFileResponse = await msgController.loadFile(fileOpen);
             expect(OpenFileResponse.success).toEqual(true);
             let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
         });
@@ -248,7 +251,7 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
             readFileTimeout
         );
 
-        describe(`SET_IMAGE_CHANNELS on the file "${assertItem.fileOpen.file}"`, () => {
+        describe(`SET_IMAGE_CHANNELS on the file "${fileOpen.file}"`, () => {
             let RasterTileDataTemp: CARTA.RasterTileData;
             test(
                 `RASTER_TILE_DATA should arrive within ${readFileTimeout} ms`,
