@@ -12,6 +12,11 @@ let regionTimeout = config.timeout.region;
 let cursorTimeout = config.timeout.cursor;
 let profileTimeout = config.timeout.spectralProfile;
 
+// SET_STATS_REQUIREMENTS has no ack, and the backend handles messages on several threads. Two sent
+// back to back can update the region's stats requirements at the same time, which can crash the
+// backend. Pause after a request that gets no reply so it is handled before the next one arrives.
+const statsRequirementsSettleTime = 200;
+
 interface AssertItem {
     precisionDigits: number;
     openFile: CARTA.IOpenFile[];
@@ -340,11 +345,14 @@ describe('MATCH_STATS: Testing region stats with spatially and spectrally matche
                                 regionId: statsReq.regionId,
                                 statsConfigs: [],
                             });
+                            await new Promise((resolve) => setTimeout(resolve, statsRequirementsSettleTime));
+
+                            let regionStatsResponse = Stream(CARTA.RegionStatsData, 1);
                             msgController.setStatsRequirements(statsReq);
-                            RegionStatsData.push(await Stream(CARTA.RegionStatsData, 1));
+                            RegionStatsData.push(await regionStatsResponse);
                         }
                     },
-                    profileTimeout
+                    profileTimeout + assertItem.setStatsRequirements[fileIdx].length * statsRequirementsSettleTime
                 );
 
                 test(`Assert region_id for file_id: ${file.fileId}`, () => {
