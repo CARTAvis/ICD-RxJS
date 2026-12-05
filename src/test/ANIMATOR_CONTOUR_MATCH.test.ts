@@ -215,6 +215,7 @@ function collectAnimation(activeFileId: number) {
     const msgController = MessageController.Instance;
     const record: AnimationRecord = { sync: [], tile: [], contour: [], histogram: [] };
     let lastActiveChannel = -1;
+    let lastMessageTime = Date.now();
     let waiters: { channel: number; resolve: () => void }[] = [];
 
     // Resolves once the active file has delivered the tile of the given channel.
@@ -237,9 +238,22 @@ function collectAnimation(activeFileId: number) {
         });
     };
 
+    // Resolves once no animation message has arrived for the given time.
+    const quiet = async (ms: number) => {
+        while (Date.now() - lastMessageTime < ms) {
+            await new Promise((resolve) => setTimeout(resolve, ms - (Date.now() - lastMessageTime)));
+        }
+    };
+
+    const touch = () => (lastMessageTime = Date.now());
+
     const subscriptions: Subscription[] = [
-        msgController.rasterSyncStream.subscribe((data) => record.sync.push(data)),
+        msgController.rasterSyncStream.subscribe((data) => {
+            touch();
+            record.sync.push(data);
+        }),
         msgController.rasterTileStream.subscribe((data) => {
+            touch();
             record.tile.push(data);
             if (data.fileId === activeFileId) {
                 lastActiveChannel = data.channel;
@@ -252,14 +266,20 @@ function collectAnimation(activeFileId: number) {
                 settle();
             }
         }),
-        msgController.contourStream.subscribe((data) => record.contour.push(data)),
-        msgController.histogramStream.subscribe((data) => record.histogram.push(data)),
+        msgController.contourStream.subscribe((data) => {
+            touch();
+            record.contour.push(data);
+        }),
+        msgController.histogramStream.subscribe((data) => {
+            touch();
+            record.histogram.push(data);
+        }),
     ];
 
     // Ends the collection once the playback is over.
     const stop = () => subscriptions.forEach((subscription) => subscription.unsubscribe());
 
-    return { record, reached, stop };
+    return { record, reached, quiet, stop };
 }
 
 let basepath: string;
@@ -346,6 +366,11 @@ describe('ANIMATOR_CONTOUR_MATCH: Testing animation playback of a spectrally mat
                     await collector.reached(assertItem.milestone.stop);
                     await new Promise((resolve) => setTimeout(resolve, messageReturnTimeout));
                     msgController.stopAnimation(assertItem.stopAnimation);
+
+                    // STOP_ANIMATION has no ack, and the backend finishes the frame it is computing
+                    // (a frame can take longer than messageReturnTimeout). Keep collecting until it
+                    // goes quiet, or a late tile is taken as the SET_IMAGE_CHANNELS reply below.
+                    await collector.quiet(messageReturnTimeout * 3);
                     collector.stop();
                 },
                 playAnimatorTimeout
