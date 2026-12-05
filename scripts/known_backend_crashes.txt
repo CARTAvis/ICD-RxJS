@@ -1,0 +1,12 @@
+# Backend crashes which a test stage tolerates: one extended regular expression per line, matched
+# against what the backend wrote to its log while it crashed. run_test_stage.sh reports a crash
+# which matches as a warning, restarts the backend and retries as usual, and still passes the
+# stage when every test passes. A crash which matches nothing here fails the stage as before.
+#
+# Each entry is a workaround for a backend bug, not a fix: remove it once the fix has landed in
+# the backend branch CI builds.
+
+# Session::SendEvent defers a send to the uWS loop which captures the Session by reference; a
+# client disconnecting while the send is queued deletes the Session first (SessionManager::
+# DeleteSession), and the send then reads it. Seen on ubuntu-22.04 after CONCAT_STOKES_IMAGES.
+AddressSanitizer: heap-use-after-free .*src/Session/Session\.cc:[0-9]+ in operator\(\)

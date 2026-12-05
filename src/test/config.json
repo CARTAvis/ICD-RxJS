@@ -37,6 +37,7 @@
         "playImages": 8000,
         "renderImages": 5000,
         "contour": 30000,
+        "contourLarge": 90000,
         "cubeHistogram": 160000,
         "cancel": 5000,
         "concurrent": 7000,
