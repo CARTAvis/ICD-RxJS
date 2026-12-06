@@ -215,6 +215,7 @@ function collectAnimation(activeFileId: number) {
     const msgController = MessageController.Instance;
     const record: AnimationRecord = { sync: [], tile: [], contour: [], histogram: [] };
     let lastActiveChannel = -1;
+    let lastMessageTime = Date.now();
     let waiters: { channel: number; resolve: () => void }[] = [];
 
     // Resolves once the active file has delivered the tile of the given channel.
@@ -237,9 +238,22 @@ function collectAnimation(activeFileId: number) {
         });
     };
 
+    // Resolves once no animation message has arrived for the given time.
+    const quiet = async (ms: number) => {
+        while (Date.now() - lastMessageTime < ms) {
+            await new Promise((resolve) => setTimeout(resolve, ms - (Date.now() - lastMessageTime)));
+        }
+    };
+
+    const touch = () => (lastMessageTime = Date.now());
+
     const subscriptions: Subscription[] = [
-        msgController.rasterSyncStream.subscribe((data) => record.sync.push(data)),
+        msgController.rasterSyncStream.subscribe((data) => {
+            touch();
+            record.sync.push(data);
+        }),
         msgController.rasterTileStream.subscribe((data) => {
+            touch();
             record.tile.push(data);
             if (data.fileId === activeFileId) {
                 lastActiveChannel = data.channel;
@@ -252,14 +266,51 @@ function collectAnimation(activeFileId: number) {
                 settle();
             }
         }),
-        msgController.contourStream.subscribe((data) => record.contour.push(data)),
-        msgController.histogramStream.subscribe((data) => record.histogram.push(data)),
+        msgController.contourStream.subscribe((data) => {
+            touch();
+            record.contour.push(data);
+        }),
+        msgController.histogramStream.subscribe((data) => {
+            touch();
+            record.histogram.push(data);
+        }),
     ];
 
     // Ends the collection once the playback is over.
     const stop = () => subscriptions.forEach((subscription) => subscription.unsubscribe());
 
-    return { record, reached, stop };
+    return { record, reached, quiet, stop };
+}
+
+/**
+ * Send SET_IMAGE_CHANNELS and collect the RASTER_TILE_DATA it draws, up to that file's end sync.
+ *
+ * STOP_ANIMATION does not wait for the frame in flight: on a slow backend its syncs and tiles (and
+ * those of the matched image) can still arrive after the request is sent. Stream() would count
+ * them, so only messages of this file and channel that are not part of an animation are taken.
+ */
+function setChannelAndCollectTiles(setImageChannel: CARTA.ISetImageChannels): Promise<CARTA.RasterTileData[]> {
+    const msgController = MessageController.Instance;
+    const isAnswer = (data: CARTA.RasterTileSync | CARTA.RasterTileData) =>
+        data.fileId === setImageChannel.fileId && data.channel === setImageChannel.channel && !data.animationId;
+    const tiles: CARTA.RasterTileData[] = [];
+
+    return new Promise((resolve) => {
+        const subscriptions: Subscription[] = [
+            msgController.rasterTileStream.subscribe((data) => {
+                if (isAnswer(data)) {
+                    tiles.push(data);
+                }
+            }),
+            msgController.rasterSyncStream.subscribe((data) => {
+                if (isAnswer(data) && data.endSync) {
+                    subscriptions.forEach((subscription) => subscription.unsubscribe());
+                    resolve(tiles);
+                }
+            }),
+        ];
+        msgController.setChannels(setImageChannel);
+    });
 }
 
 let basepath: string;
@@ -346,6 +397,11 @@ describe('ANIMATOR_CONTOUR_MATCH: Testing animation playback of a spectrally mat
                     await collector.reached(assertItem.milestone.stop);
                     await new Promise((resolve) => setTimeout(resolve, messageReturnTimeout));
                     msgController.stopAnimation(assertItem.stopAnimation);
+
+                    // STOP_ANIMATION has no ack, and the backend finishes the frame it is computing
+                    // (a frame can take longer than messageReturnTimeout). Keep collecting until it
+                    // goes quiet, or a late tile is taken as the SET_IMAGE_CHANNELS reply below.
+                    await collector.quiet(messageReturnTimeout * 3);
                     collector.stop();
                 },
                 playAnimatorTimeout
@@ -471,20 +527,13 @@ describe('ANIMATOR_CONTOUR_MATCH: Testing animation playback of a spectrally mat
                 test(
                     `File ${setImageChannel.fileId}: SET_IMAGE_CHANNELS returns RASTER_TILE_DATA`,
                     async () => {
-                        let rasterResponse = Stream(
-                            CARTA.RasterTileData,
-                            setImageChannel.requiredTiles!.tiles!.length + 2
-                        );
-                        msgController.setChannels(setImageChannel);
-                        rasterTileData = (await rasterResponse).filter(
-                            (data: any) => data instanceof CARTA.RasterTileData
-                        );
+                        rasterTileData = await setChannelAndCollectTiles(setImageChannel);
                     },
                     changeChannelTimeout
                 );
 
                 test(`File ${setImageChannel.fileId}: RASTER_TILE_DATA.channel = ${setImageChannel.channel}`, () => {
-                    expect(rasterTileData.length).toEqual(1);
+                    expect(rasterTileData.length).toEqual(setImageChannel.requiredTiles!.tiles!.length);
                     expect(rasterTileData[0].fileId).toEqual(setImageChannel.fileId);
                     expect(rasterTileData[0].channel).toEqual(setImageChannel.channel);
                 });

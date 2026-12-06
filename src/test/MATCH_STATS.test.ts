@@ -328,20 +328,15 @@ describe('MATCH_STATS: Testing region stats with spatially and spectrally matche
                 test(
                     `Should receive 4 RegionStatsData for file_id: ${file.fileId}`,
                     async () => {
-                        for (const [statsIdx, statsReq] of assertItem.setStatsRequirements[fileIdx].entries()) {
-                            let setFileId: number;
-                            if (file.fileId === 100) {
-                                setFileId = 101;
-                            } else if (file.fileId === 101) {
-                                setFileId = 100;
-                            }
-                            msgController.setStatsRequirements({
-                                fileId: setFileId,
-                                regionId: statsReq.regionId,
-                                statsConfigs: [],
-                            });
+                        // One request at a time, each awaited: SET_STATS_REQUIREMENTS has no ack, and the
+                        // backend handles messages on several threads without locking a region's stats
+                        // requirements, so overlapping requests can crash it. Requirements are kept per
+                        // file and region, and a request only returns stats for its own file, so the
+                        // other file's requirements need no clearing.
+                        for (const statsReq of assertItem.setStatsRequirements[fileIdx]) {
+                            let regionStatsResponse = Stream(CARTA.RegionStatsData, 1);
                             msgController.setStatsRequirements(statsReq);
-                            RegionStatsData.push(await Stream(CARTA.RegionStatsData, 1));
+                            RegionStatsData.push(await regionStatsResponse);
                         }
                     },
                     profileTimeout

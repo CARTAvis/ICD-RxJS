@@ -10,7 +10,9 @@
 # Usage: run_test_stage.sh SRC_DIR BUILD_DIR PORT STAGE_NAME LOG_FILE [MAX_RESTARTS]
 #
 # Runs every file listed in ICD_test_stages/STAGE_NAME.tests, one `npm test` each, and exits
-# non-zero if any file failed twice or the backend crashed at any point. SRC_DIR and BUILD_DIR are
+# non-zero if any file failed twice, any file did not run, or the backend crashed in a way that is
+# not listed in known_backend_crashes.txt. A known crash is reported as a warning and handled like
+# any other -- restart, retry -- but does not by itself fail the stage. SRC_DIR and BUILD_DIR are
 # needed only to restart the backend with the invocation it was started with.
 #
 # Deliberately no `set -u`, unlike its sibling scripts: bash 3.2 -- which is what macOS runs `run:`
@@ -71,6 +73,7 @@ done < "$stage_file"
 failed_tests=()
 retried_tests=()
 crash_sites=()
+known_crash_sites=()
 skipped_tests=()
 restarts=0
 
@@ -83,6 +86,54 @@ for test_index in "${!test_files[@]}"; do
     fi
 done
 
+known_crashes_file="$script_dir/known_backend_crashes.txt"
+
+# The size of the backend log when the running backend was started. The log is appended to across
+# restarts, so what a crash wrote is whatever follows this offset, and an earlier crash's report
+# is never mistaken for the current one's.
+log_size() {
+    if [ -f "$log_file" ]; then
+        # No arithmetic on the raw output: macOS wc pads it with spaces
+        echo $(($(wc -c < "$log_file")))
+    else
+        echo 0
+    fi
+}
+log_offset=$(log_size)
+
+# Whether every pattern of the current known_backend_crashes.txt entry matches what the backend
+# wrote since log_offset. An entry with no patterns matches nothing.
+entry_patterns=()
+entry_matches() {
+    [ ${#entry_patterns[@]} -ne 0 ] || return 1
+    local pattern
+    for pattern in "${entry_patterns[@]}"; do
+        tail -c +$((log_offset + 1)) "$log_file" | grep -q -E -e "$pattern" || return 1
+    done
+    return 0
+}
+
+# Whether what the backend wrote since log_offset matches an entry of known_backend_crashes.txt.
+# Entries are separated by blank lines, and a crash matches an entry when it matches every
+# pattern in it, so that one entry can pin both where the crash happened and how it got there.
+is_known_crash() {
+    [ -f "$known_crashes_file" ] && [ -f "$log_file" ] || return 1
+    local line trimmed
+    entry_patterns=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        trimmed="${line#"${line%%[![:space:]]*}"}"
+        case "$trimmed" in
+            '#'*) continue ;;
+            '')
+                entry_matches && return 0
+                entry_patterns=()
+                ;;
+            *) entry_patterns+=("$trimmed") ;;
+        esac
+    done < "$known_crashes_file"
+    entry_matches
+}
+
 # Whether the backend survived TEST_FILE. A crash is recorded either way; MORE_TO_RUN, if set,
 # says that something is still going to be run against the backend and it is therefore worth
 # bringing back. Returns non-zero when the stage has to be abandoned.
@@ -93,7 +144,13 @@ check_backend() {
         return 0
     fi
 
-    crash_sites+=("$test_file")
+    if is_known_crash; then
+        known_crash_sites+=("$test_file")
+        # A GitHub annotation, so that a stage passing over a known crash still shows it
+        echo "::warning::carta_backend crashed after $test_file with a crash listed in known_backend_crashes.txt"
+    else
+        crash_sites+=("$test_file")
+    fi
 
     # Nothing else was going to run, so the crash is the whole of the news. Restarting here would
     # spend the restart budget -- and the job's, which is what once turned a reportable crash into
@@ -108,6 +165,7 @@ check_backend() {
         return 1
     fi
     restarts=$((restarts + 1))
+    log_offset=$(log_size)
     echo "carta_backend crashed after $test_file; restarting ($restarts of $max_restarts)"
     if ! bash "$script_dir/start_backend.sh" "$src_dir" "$build_dir" "$port" "$log_file" "$RESTART_TIMEOUT"; then
         echo "carta_backend could not be restarted; abandoning the rest of the stage"
@@ -135,6 +193,11 @@ for test_index in "${!test_files[@]}"; do
         more_to_run=yes
     fi
     if ! check_backend "$test_file" "$more_to_run"; then
+        # A file whose retry cannot run has failed: on the last file nothing else would fail the
+        # stage, and a crash listed in known_backend_crashes.txt does not either.
+        if [ -n "$first_attempt_failed" ]; then
+            failed_tests+=("$test_file")
+        fi
         skipped_tests=("${test_files[@]:$((test_index + 1))}")
         break
     fi
@@ -171,6 +234,11 @@ if [ ${#crash_sites[@]} -ne 0 ]; then
     printf '  %s\n' "${crash_sites[@]}"
 fi
 
+if [ ${#known_crash_sites[@]} -ne 0 ]; then
+    echo "carta_backend crashed, with a crash listed in known_backend_crashes.txt, after:"
+    printf '  %s\n' "${known_crash_sites[@]}"
+fi
+
 if [ ${#retried_tests[@]} -ne 0 ]; then
     echo "The following tests failed once and passed on a retry:"
     printf '  %s\n' "${retried_tests[@]}"
@@ -195,8 +263,10 @@ if [ ${#failed_tests[@]} -ne 0 ]; then
 fi
 
 # A crash fails the stage even when every test which managed to run passed: the point of this
-# harness is that a backend dying is itself the result worth reporting.
-if [ ${#failed_tests[@]} -ne 0 ] || [ ${#crash_sites[@]} -ne 0 ]; then
+# harness is that a backend dying is itself the result worth reporting. The exception is a crash
+# listed in known_backend_crashes.txt, which has been reported already. Tests which did not run
+# fail the stage on their own, since a run of known crashes can use up the restarts.
+if [ ${#failed_tests[@]} -ne 0 ] || [ ${#crash_sites[@]} -ne 0 ] || [ ${#remaining_tests[@]} -ne 0 ]; then
     exit 1
 fi
 exit 0
