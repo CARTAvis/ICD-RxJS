@@ -101,13 +101,37 @@ log_size() {
 }
 log_offset=$(log_size)
 
+# Whether every pattern of the current known_backend_crashes.txt entry matches what the backend
+# wrote since log_offset. An entry with no patterns matches nothing.
+entry_patterns=()
+entry_matches() {
+    [ ${#entry_patterns[@]} -ne 0 ] || return 1
+    local pattern
+    for pattern in "${entry_patterns[@]}"; do
+        tail -c +$((log_offset + 1)) "$log_file" | grep -q -E -e "$pattern" || return 1
+    done
+    return 0
+}
+
 # Whether what the backend wrote since log_offset matches an entry of known_backend_crashes.txt.
+# Entries are separated by blank lines, and a crash matches an entry when it matches every
+# pattern in it, so that one entry can pin both where the crash happened and how it got there.
 is_known_crash() {
     [ -f "$known_crashes_file" ] && [ -f "$log_file" ] || return 1
-    local patterns
-    patterns=$(grep -v -E '^[[:space:]]*(#|$)' "$known_crashes_file")
-    [ -n "$patterns" ] || return 1
-    tail -c +$((log_offset + 1)) "$log_file" | grep -q -E -e "$patterns"
+    local line trimmed
+    entry_patterns=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        trimmed="${line#"${line%%[![:space:]]*}"}"
+        case "$trimmed" in
+            '#'*) continue ;;
+            '')
+                entry_matches && return 0
+                entry_patterns=()
+                ;;
+            *) entry_patterns+=("$trimmed") ;;
+        esac
+    done < "$known_crashes_file"
+    entry_matches
 }
 
 # Whether the backend survived TEST_FILE. A crash is recorded either way; MORE_TO_RUN, if set,
@@ -169,6 +193,11 @@ for test_index in "${!test_files[@]}"; do
         more_to_run=yes
     fi
     if ! check_backend "$test_file" "$more_to_run"; then
+        # A file whose retry cannot run has failed: on the last file nothing else would fail the
+        # stage, and a crash listed in known_backend_crashes.txt does not either.
+        if [ -n "$first_attempt_failed" ]; then
+            failed_tests+=("$test_file")
+        fi
         skipped_tests=("${test_files[@]:$((test_index + 1))}")
         break
     fi

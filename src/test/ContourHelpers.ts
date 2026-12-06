@@ -201,6 +201,30 @@ export function assertVerticesAreOnGrid(decoded: DecodedContourSet) {
 }
 
 /**
+ * Being on the 1/N grid does not show the vertices were rounded at 1/N: whole-pixel vertices are on
+ * every grid. Compare them instead with the same level traced without rounding, which the backend
+ * sends as plain float32 when compression_level is 0. Decimation is applied after tracing, so the
+ * two runs trace the same vertices in the same order, and each rounded vertex has to be the grid
+ * point nearest its unrounded one.
+ *
+ * The backend multiplies by N in float32 before rounding, which can move a vertex near a midpoint by
+ * up to a float32 ulp of the coordinate, and its vectorised and scalar paths break ties differently;
+ * so the bound is half a grid step plus that ulp. A backend which does not compress reports 0 and
+ * sends the unrounded vertices, which then have to match exactly.
+ */
+export function assertVerticesRoundedFrom(vertices: Float32Array, reference: Float32Array, decimationFactor: number) {
+    expect(vertices.length).toEqual(reference.length);
+    const misrounded: { index: number; vertex: number; reference: number }[] = [];
+    for (let i = 0; i < vertices.length; i++) {
+        const tolerance = decimationFactor >= 1 ? 0.5 / decimationFactor + Math.abs(reference[i]) * FLOAT32_EPSILON : 0;
+        if (!(Math.abs(vertices[i] - reference[i]) <= tolerance)) {
+            misrounded.push({ index: i, vertex: vertices[i], reference: reference[i] });
+        }
+    }
+    expect(firstFew(misrounded)).toEqual([]);
+}
+
+/**
  * The decimation factor the backend reports is how it says which encoding it used, so the only two
  * answers a request for N can draw are N itself, from a backend which compresses, and 0, from one
  * which does not (or a set with no vertices, which carries no factor). Anything else would leave the frontend decoding the
@@ -290,13 +314,32 @@ export function vertexCountOfLevel(messages: CARTA.IContourImageData[], level: n
     );
 }
 
+/** The decoded vertices of one level, concatenated over its chunks in the order they arrived. */
+export function verticesOfLevel(messages: CARTA.IContourImageData[], level: number): Float32Array {
+    const chunks = messagesOfLevel(messages, level).map(
+        (message) => decodeContourSet(message.contourSets![0]).vertices
+    );
+    const vertices = new Float32Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
+    let offset = 0;
+    chunks.forEach((chunk) => {
+        vertices.set(chunk, offset);
+        offset += chunk.length;
+    });
+    return vertices;
+}
+
 /**
- * A partial chunk is only flushed once it holds more than contour_chunk_size vertices, so it can
- * never be empty. The final chunk of a level can be, when the last polyline traced was flushed.
+ * TraceLevel flushes a partial chunk as soon as it holds more than 2 * contour_chunk_size floats,
+ * that is more than contour_chunk_size vertices, and checks after every polyline it traces. So a
+ * partial chunk holds more than contour_chunk_size vertices, and the final chunk, which is what was
+ * left after the last check, holds no more than that and can be empty.
  */
-export function assertChunkNotEmptyUnlessFinal(message: CARTA.IContourImageData, decoded: DecodedContourSet) {
+export function assertChunkSize(message: CARTA.IContourImageData, decoded: DecodedContourSet, chunkSize: number) {
+    const vertexCount = decoded.vertices.length / 2;
     if (message.progress! < 1) {
-        expect(decoded.vertices.length).toBeGreaterThan(0);
+        expect(vertexCount).toBeGreaterThan(chunkSize);
+    } else {
+        expect(vertexCount).toBeLessThanOrEqual(chunkSize);
     }
 }
 

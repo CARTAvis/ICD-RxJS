@@ -513,13 +513,18 @@ This test verifies contour data streaming when there are a large number of verti
    - every chunk decodes to vertices which lie inside the requested image bounds, on the 1/4 pixel
      grid, with raw_start_indices addressing pairs inside its own coordinate list
 
+   - every partial chunk holds more than 100000 vertices and the final chunk of a level no more
+     than that: ``TraceLevel`` flushes as soon as a chunk holds more than 2 * contour_chunk_size
+     floats, and checks after every polyline it traces
+
    - the three levels return different numbers of vertices, decreasing as the level rises: every
      pixel above 1.09 is also above 0.36, so the lower level traces the longer boundary. This is
      what shows the levels were not all traced at the same value
 
 :red-text:`Check 3:` after all contour data is received:
 
-   - No additional messages should be received from the backend within 500 ms
+   - No additional messages should be received from the backend within 500 ms, counted from the
+     message which completed the last level, so that one right behind it is not missed
 
 CONTOUR_CHANGE_SMOOTH_AND_DECIMATION_FACTOR
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -568,8 +573,10 @@ be the work of the factor being varied. Both groups contour level 0.6 of the sam
 
 **Group 1: the decimation factor, with smoothing_factor = 4**
 
-6. Frontend sends: **SET_CONTOUR_PARAMETERS** (``SetContourParameters``) once per decimation factor
-   in [1, 4, 8]
+6. Frontend sends: **SET_CONTOUR_PARAMETERS** (``SetContourParameters``) first with
+   compression_level = 0 and decimation_factor = 1, which makes the backend send the traced vertices
+   as plain float32 before any rounding. This is the reference the rounded vertices are compared
+   with. Then once per decimation factor in [1, 4, 8]
 
    .. code-block:: protobuf
 
@@ -599,6 +606,11 @@ be the work of the factor being varied. Both groups contour level 0.6 of the sam
    - contour_sets[0].decimation_factor is the factor which was asked for, or 0 from a backend built
      with ``DisableContourCompression``; where it is the factor, the coordinates are already on the
      1/N pixel grid
+
+   - each vertex is the reference vertex rounded to the nearest 1/N of a pixel (within half a grid
+     step plus one float32 ulp, since the backend rounds ties differently on its vectorised and
+     scalar paths). Being on the grid alone would not show this: whole-pixel vertices are on every
+     grid. A backend built with ``DisableContourCompression`` sends the reference vertices unchanged
 
    - the level holds more vertices than one chunk of 100000, so each response is streamed in chunks
 

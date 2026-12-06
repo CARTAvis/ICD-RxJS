@@ -2,16 +2,18 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
-    assertChunkNotEmptyUnlessFinal,
+    assertChunkSize,
     assertContourImageDataHeader,
     assertPolylineIndices,
     assertProgressSequence,
     assertReportedDecimationFactor,
     assertVerticesAreOnGrid,
+    assertVerticesRoundedFrom,
     assertVerticesWithinBounds,
     decodeContourSet,
     streamContourImageData,
     vertexCountOfLevel,
+    verticesOfLevel,
 } from './ContourHelpers';
 import {
     CONNECTION_TIMEOUT,
@@ -77,7 +79,11 @@ let assertItem: AssertItem = {
     stokes: 0,
 };
 
-function setContourParameters(smoothingFactor: number, decimationFactor: number): CARTA.ISetContourParameters {
+function setContourParameters(
+    smoothingFactor: number,
+    decimationFactor: number,
+    compressionLevel: number = 8
+): CARTA.ISetContourParameters {
     return {
         fileId: 0,
         referenceFileId: 0,
@@ -86,7 +92,7 @@ function setContourParameters(smoothingFactor: number, decimationFactor: number)
         smoothingMode: CARTA.SmoothingMode.GaussianBlur,
         smoothingFactor: smoothingFactor,
         decimationFactor: decimationFactor,
-        compressionLevel: 8,
+        compressionLevel: compressionLevel,
         contourChunkSize: contourChunkSize,
     };
 }
@@ -153,6 +159,27 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
          */
         describe(`(Decimation factor) level ${assertItem.level}, smoothing factor ${assertItem.heldSmoothingFactor}`, () => {
             const vertexCounts = new Map<number, number>();
+            let referenceVertices: Float32Array;
+
+            // compression_level 0 makes the backend send the traced vertices as plain float32, before
+            // any rounding: the reference each decimation factor's vertices are compared with.
+            test(
+                `the unrounded reference, at compression level 0, should arrive as float32 within ${CONTOUR_LARGE_TIMEOUT} ms`,
+                async () => {
+                    const contourImageDataStream = streamContourImageData(1);
+                    msgController.setContourParameters(setContourParameters(assertItem.heldSmoothingFactor, 1, 0));
+                    const messages = await contourImageDataStream;
+                    assertProgressSequence(messages, assertItem.level);
+                    messages.forEach((message) => {
+                        if (message.contourSets![0].rawCoordinates?.byteLength) {
+                            expect(message.contourSets![0].decimationFactor).toEqual(0);
+                        }
+                    });
+                    referenceVertices = verticesOfLevel(messages, assertItem.level);
+                    expect(referenceVertices.length / 2).toBeGreaterThan(contourChunkSize);
+                },
+                CONTOUR_LARGE_TIMEOUT
+            );
 
             assertItem.decimationFactors.forEach((decimationFactor) => {
                 describe(`Decimation factor ${decimationFactor}`, () => {
@@ -195,6 +222,21 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                             // DisableContourCompression sends the unrounded floats and reports 0.
                             assertVerticesAreOnGrid(decoded);
                         });
+                    });
+
+                    test(`each vertex should be the reference vertex rounded to the nearest 1/${decimationFactor} of a pixel`, () => {
+                        // An empty chunk carries no factor, so take it from one with vertices. On a
+                        // backend which compresses this is the requested factor; on one which does not
+                        // it is 0, and the vertices then have to equal the reference exactly.
+                        const reported =
+                            messages
+                                .map((message) => decodeContourSet(message.contourSets![0]))
+                                .find((decoded) => decoded.vertices.length > 0)?.decimationFactor ?? 0;
+                        assertVerticesRoundedFrom(
+                            verticesOfLevel(messages, assertItem.level),
+                            referenceVertices,
+                            reported
+                        );
                     });
 
                     test(`the contour should be long enough to be streamed in chunks of ${contourChunkSize} vertices`, () => {
@@ -240,7 +282,7 @@ describe('CONTOUR_CHANGE_SMOOTH_MODE_FACTOR: Testing Contour with different Smoo
                         messages.forEach((message) => {
                             const decoded = decodeContourSet(message.contourSets![0]);
                             expect(decoded.level).toEqual(assertItem.level);
-                            assertChunkNotEmptyUnlessFinal(message, decoded);
+                            assertChunkSize(message, decoded, contourChunkSize);
                             assertVerticesWithinBounds(decoded, imageBounds);
                             assertPolylineIndices(decoded);
                         });

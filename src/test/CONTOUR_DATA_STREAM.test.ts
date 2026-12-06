@@ -2,7 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
-    assertChunkNotEmptyUnlessFinal,
+    assertChunkSize,
     assertContourImageDataHeader,
     assertPolylineIndices,
     assertProgressSequence,
@@ -114,6 +114,7 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
             const levels = assertItem.setContour.levels!;
             const chunkSize = assertItem.setContour.contourChunkSize!;
             let messages: CARTA.IContourImageData[];
+            let messageCountAtCompletion: number;
 
             test(
                 `should return CONTOUR_IMAGE_DATA for each of the ${levels.length} levels, each ending with progress = 1`,
@@ -121,6 +122,9 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
                     const contourImageDataStream = streamContourImageData(levels.length);
                     msgController.setContourParameters(assertItem.setContour);
                     messages = await contourImageDataStream;
+                    // Read before anything else can arrive: the stream resolves from inside the handler
+                    // of the last level's final message, and this runs as a microtask straight after it.
+                    messageCountAtCompletion = msgController.messageReceiving();
                     expect(messages.filter((message) => message.progress === 1).length).toEqual(levels.length);
                 },
                 CONTOUR_LARGE_TIMEOUT * levels.length
@@ -157,10 +161,10 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
                 levels.forEach((level) => assertProgressSequence(messages, level));
             });
 
-            test(`every chunk should decode to vertices inside the requested image bounds`, () => {
+            test(`every chunk should decode to vertices inside the requested image bounds, partials above ${chunkSize} vertices`, () => {
                 messages.forEach((message) => {
                     const decoded = decodeContourSet(message.contourSets![0]);
-                    assertChunkNotEmptyUnlessFinal(message, decoded);
+                    assertChunkSize(message, decoded, chunkSize);
                     assertVerticesAreOnGrid(decoded);
                     assertVerticesWithinBounds(decoded, assertItem.setContour.imageBounds!);
                     assertPolylineIndices(decoded);
@@ -177,9 +181,10 @@ describe('CONTOUR_DATA_STREAM: Testing contour data stream when there are a lot 
             });
 
             test(`there should be no further message within ${QUIET_TIME} ms`, async () => {
-                const messageCount = msgController.messageReceiving();
+                // Counted from when the last level completed rather than from here, so that a message
+                // right behind the final one, such as a duplicate of it, is not missed.
                 await new Promise((resolve) => setTimeout(resolve, QUIET_TIME));
-                expect(msgController.messageReceiving()).toEqual(messageCount);
+                expect(msgController.messageReceiving()).toEqual(messageCountAtCompletion);
             });
         });
     });
