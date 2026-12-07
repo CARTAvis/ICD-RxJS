@@ -10,6 +10,7 @@ import {
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
 } from './CommonHelpers';
+import { assertRegion, assertRegionIds, assertRegionStyle, describeRegion, ExpectedRegion } from './RegionHelpers';
 
 /**
  * Import of DS9 region files written by CARTA: the same 16 regions of M17_SWex, saved once in world
@@ -31,20 +32,13 @@ import {
  * The control points travel as float32. The pixel file's values are compared exactly, as float32;
  * the world file's, which pass through the coordinate conversion, within 0.0005 pixel.
  */
-interface ExpectedRegion {
-    regionType: CARTA.RegionType;
-    /** Centre, then size, for a rectangle or ellipse; the point or vertices otherwise */
-    controlPoints: CARTA.IPoint[];
-    rotation: number;
-}
-
 interface ImportCase {
     importRegion: CARTA.IImportRegion;
     /** The id of the first region; ids go on from those of the regions already imported */
     firstRegionId: number;
     regions: ExpectedRegion[];
-    /** Float32-exact if undefined, otherwise toBeCloseTo with this many digits */
-    precisionDigits?: number;
+    /** How far a value may be from the expected one, in pixels; float32-exact if undefined */
+    tolerance?: number;
 }
 
 interface AssertItem {
@@ -218,7 +212,7 @@ let assertItem: AssertItem = {
             },
             firstRegionId: 1,
             regions: REGION_SET_1_WORLD,
-            precisionDigits: 3,
+            tolerance: 0.0005,
         },
         {
             importRegion: {
@@ -232,19 +226,6 @@ let assertItem: AssertItem = {
         },
     ],
 };
-
-function assertCloseTo(actual: number, expected: number, precisionDigits?: number) {
-    if (precisionDigits === undefined) {
-        expect(actual).toEqual(Math.fround(expected));
-    } else {
-        expect(actual).toBeCloseTo(expected, precisionDigits);
-    }
-}
-
-function describeRegion(region: ExpectedRegion): string {
-    const points = region.controlPoints.map((point) => `(${point.x}, ${point.y})`).join(', ');
-    return `${CARTA.RegionType[region.regionType]} [${points}], rotation ${region.rotation}`;
-}
 
 describe('DS9_REGION_IMPORT_INTERNAL: Testing import of DS9 region files written by CARTA', () => {
     const msgController = MessageController.Instance;
@@ -298,28 +279,14 @@ describe('DS9_REGION_IMPORT_INTERNAL: Testing import of DS9 region files written
             });
 
             test(`IMPORT_REGION_ACK should hold regions ${importCase.firstRegionId} to ${lastRegionId}, each with a style`, () => {
-                const expectedIds = importCase.regions.map((_, index) => String(importCase.firstRegionId + index));
-                expect(Object.keys(importRegionAck.regions)).toEqual(expectedIds);
-                expect(Object.keys(importRegionAck.regionStyles)).toEqual(expectedIds);
+                assertRegionIds(importRegionAck, importCase.firstRegionId, importCase.regions.length);
             });
 
             importCase.regions.forEach((expected, index) => {
                 const regionId = importCase.firstRegionId + index;
                 test(`region ${regionId} should be ${describeRegion(expected)}, color ${REGION_STYLE.color}, width ${REGION_STYLE.lineWidth}`, () => {
-                    const region = importRegionAck.regions[regionId];
-                    expect(region.regionType).toEqual(expected.regionType);
-                    assertCloseTo(region.rotation, expected.rotation, importCase.precisionDigits);
-                    expect(region.controlPoints.length).toEqual(expected.controlPoints.length);
-                    region.controlPoints.forEach((point, pointIndex) => {
-                        assertCloseTo(point.x, expected.controlPoints[pointIndex].x, importCase.precisionDigits);
-                        assertCloseTo(point.y, expected.controlPoints[pointIndex].y, importCase.precisionDigits);
-                    });
-
-                    const style = importRegionAck.regionStyles[regionId];
-                    expect(style.color).toEqual(REGION_STYLE.color);
-                    expect(style.lineWidth).toEqual(REGION_STYLE.lineWidth);
-                    expect(style.dashList).toEqual(REGION_STYLE.dashList);
-                    expect(style.name).toEqual(REGION_STYLE.name);
+                    assertRegion(importRegionAck.regions[regionId], expected, importCase.tolerance);
+                    assertRegionStyle(importRegionAck.regionStyles[regionId], REGION_STYLE);
                 });
             });
         });

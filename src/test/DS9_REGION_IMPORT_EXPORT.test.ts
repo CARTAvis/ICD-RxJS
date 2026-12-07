@@ -1,469 +1,379 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
-import config from './config.json';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    EXPORT_REGION_TIMEOUT,
+    IMPORT_REGION_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    READ_FILE_TIMEOUT,
+    REGION_SUBDIRECTORY,
+    SAVE_SUBDIRECTORY,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+} from './CommonHelpers';
+import {
+    assertRegion,
+    assertRegionIds,
+    assertRegionStyle,
+    describeRegion,
+    DS9_HEADER_PATTERN,
+    ExpectedRegion,
+} from './RegionHelpers';
 
-let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
-let regionSubdirectory = config.path.region;
-let saveSubdirectory = config.path.save;
-let connectTimeout = config.timeout.connection;
-let importTimeout = config.timeout.import;
-let exportTimeout = config.timeout.export;
+/**
+ * A round trip of a DS9 region file through CARTA: import M17_SWex_testRegions_pix.reg, which holds
+ * one region of each kind CARTA can import, export the imported regions in world and in pixel
+ * coordinates with the styles they were imported with, as the frontend does, and import both
+ * exports again.
+ *
+ * - The pixel export has to give back the imported file line for line, apart from the backend's
+ *   version in the header.
+ * - The world export has to hold the same regions with the same properties, in the same order.
+ * - Both exports have to import as the same regions, with the same styles.
+ *
+ * CARTA writes a text annotation as a "# textbox" line and a "# text" line, which import as one
+ * ANNTEXT region, so the file's 11 region lines are 10 regions. The vector's end is computed from its
+ * length and angle, so control points are compared within 0.0001 pixel for a pixel file, and within
+ * 0.001 pixel for the world export, which passes through the coordinate conversion.
+ */
+interface ImportedRegion extends ExpectedRegion {
+    style: CARTA.IRegionStyle;
+}
 
-interface ImportRegionAckExt2 extends CARTA.IImportRegionAck {
-    lengthOfRegions?: number;
-    assertRegionId?: {
-        index: number;
-        id: number;
-    };
+interface ExportCase {
+    exportRegion: CARTA.IExportRegion;
+    /** The coordinate system line of the exported file */
+    coordinateSystem: string;
+    /** Where the regions of the export start when imported again */
+    firstRegionId: number;
+    tolerance: number;
 }
 
 interface AssertItem {
     openFile: CARTA.IOpenFile;
-    setCursor: CARTA.ISetCursor;
-    addTilesRequire: CARTA.IAddRequiredTiles;
-    precisionDigits: number;
     importRegion: CARTA.IImportRegion;
-    importRegionAck: CARTA.IImportRegionAck;
-    exportRegion: CARTA.IExportRegion[];
-    exportRegionAck: CARTA.IExportRegionAck[];
-    importRegion2: CARTA.IImportRegion[];
-    importRegionAck2: ImportRegionAckExt2[];
+    /** The lines of the file imported */
+    fileLines: string[];
+    importedRegions: ImportedRegion[];
+    exports: ExportCase[];
 }
+
+const { RECTANGLE, POLYGON, ELLIPSE, LINE, ANNVECTOR, ANNTEXT, POINT } = CARTA.RegionType;
+const PIXEL_TOLERANCE = 0.0001;
+const WORLD_TOLERANCE = 0.001;
+const LINE_STYLE: CARTA.IRegionStyle = { color: 'green', lineWidth: 1, dashList: [], name: '' };
+
 let assertItem: AssertItem = {
     openFile: {
-        directory: testSubdirectory,
+        directory: TEST_SUBDIRECTORY,
         file: 'M17_SWex.image',
         fileId: 0,
         hdu: '',
         renderMode: CARTA.RenderMode.RASTER,
     },
-    setCursor: {
-        fileId: 0,
-        point: { x: 1.0, y: 1.0 },
-    },
-    addTilesRequire: {
-        tiles: [0],
-        fileId: 0,
-        compressionQuality: 11,
-        compressionType: CARTA.CompressionType.ZFP,
-    },
-    precisionDigits: 4,
     importRegion: {
-        contents: [],
-        directory: regionSubdirectory,
+        directory: REGION_SUBDIRECTORY,
         file: 'M17_SWex_testRegions_pix.reg',
-        groupId: 0,
         type: CARTA.FileType.DS9_REG,
+        groupId: 0,
     },
-    importRegionAck: {
-        success: true,
-        regions: {
-            '1': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 40, y: 100 },
-                ],
-                regionType: CARTA.RegionType.RECTANGLE,
-            },
-            '2': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 100, y: 40 },
-                ],
-                regionType: CARTA.RegionType.RECTANGLE,
-            },
-            '3': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 200, y: 40 },
-                ],
-                rotation: 45,
-                regionType: CARTA.RegionType.RECTANGLE,
-            },
-            '4': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 320, y: 600 },
-                    { x: 400, y: 400 },
-                ],
-                regionType: CARTA.RegionType.POLYGON,
-            },
-            '5': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 200, y: 200 },
-                ],
-                regionType: CARTA.RegionType.ELLIPSE,
-            },
-            '6': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 100, y: 20 },
-                ],
-                regionType: CARTA.RegionType.ELLIPSE,
-                rotation: 45,
-            },
-            '7': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 320, y: 300 },
-                ],
-                regionType: CARTA.RegionType.LINE,
-            },
-            '8': {
-                controlPoints: [
-                    { x: 320, y: 400 },
-                    { x: 369.99951171875, y: 449.99951171875 },
-                ],
-                regionType: CARTA.RegionType.ANNVECTOR,
-            },
-            '9': {
-                controlPoints: [{ x: 320, y: 400 }, {}],
-                regionType: CARTA.RegionType.ANNTEXT,
-            },
-            '10': {
-                controlPoints: [{ x: 320, y: 300 }],
-                regionType: CARTA.RegionType.POINT,
-            },
-        },
-        regionStyles: {
-            '1': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '2': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '3': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '4': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '5': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '6': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '7': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '8': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '9': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '10': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-        },
-    },
-    exportRegion: [
+    fileLines: [
+        `# Region file format: DS9 CARTA 3.0.0`,
+        `global color=green dashlist=8 3 width=1 font="helvetica 10 normal roman" select=1 highlite=1 dash=0 fixed=0 edit=1 move=1 delete=1 include=1 source=1`,
+        `image`,
+        `box(321.00, 401.00, 40.00, 100.00, 0) # color=green width=1`,
+        `box(321.00, 401.00, 100.00, 40.00, 0) # color=green width=1`,
+        `box(321.00, 401.00, 200.00, 40.00, 45) # color=green width=1`,
+        `polygon(321.00, 401.00, 321.00, 601.00, 401.00, 401.00) # color=green width=1`,
+        `circle(321.00, 401.00, 200.00) # color=green width=1`,
+        `ellipse(321.00, 401.00, 100.00, 20.00, 135) # color=green width=1`,
+        `line(321.00, 401.00, 321.00, 301.00) # color=green width=1`,
+        `# vector(321.00, 401.00, 70.71, 45.00) color=green width=1 vector=1`,
+        `# textbox(321.00, 401.00, 0.00, 0.00, 0) align=center`,
+        `# text(321.00, 401.00) color=green width=1 font="helvetica 20 normal roman" text={CARTA REGION TEST}`,
+        `point(321.00, 301.00) # color=green width=1`,
+        ``,
+    ],
+    importedRegions: [
         {
-            coordType: CARTA.CoordinateType.WORLD,
-            file: 'M17_SWex_testRegions_pix_export_to_world.reg',
-            fileId: 0,
-            type: CARTA.FileType.DS9_REG,
-            regionStyles: {
-                '1': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '2': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '3': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '4': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '5': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '6': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '7': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '8': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-                '9': {
-                    color: '#2EE6D6',
-                    dashList: [],
-                    lineWidth: 1,
-                    name: '',
-                    annotationStyle: { textLabel0: 'CARTA REGION TEST' },
-                },
-                '10': {
-                    color: '#2EE6D6',
-                    dashList: [],
-                    lineWidth: 1,
-                    name: '',
+            regionType: RECTANGLE,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 40, y: 100 },
+            ],
+            rotation: 0,
+            style: LINE_STYLE,
+        },
+        {
+            regionType: RECTANGLE,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 100, y: 40 },
+            ],
+            rotation: 0,
+            style: LINE_STYLE,
+        },
+        {
+            regionType: RECTANGLE,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 200, y: 40 },
+            ],
+            rotation: 45,
+            style: LINE_STYLE,
+        },
+        {
+            regionType: POLYGON,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 320, y: 600 },
+                { x: 400, y: 400 },
+            ],
+            rotation: 0,
+            style: LINE_STYLE,
+        },
+        // A circle
+        {
+            regionType: ELLIPSE,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 200, y: 200 },
+            ],
+            rotation: 0,
+            style: LINE_STYLE,
+        },
+        // DS9 angle 135
+        {
+            regionType: ELLIPSE,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 100, y: 20 },
+            ],
+            rotation: 45,
+            style: LINE_STYLE,
+        },
+        {
+            regionType: LINE,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 320, y: 300 },
+            ],
+            rotation: 0,
+            style: LINE_STYLE,
+        },
+        // Length 70.71 at 45 degrees from (320, 400)
+        {
+            regionType: ANNVECTOR,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 320 + 70.71 * Math.SQRT1_2, y: 400 + 70.71 * Math.SQRT1_2 },
+            ],
+            rotation: 0,
+            style: { ...LINE_STYLE, annotationStyle: { font: 'Helvetica', fontSize: 10, fontStyle: 'normal' } },
+        },
+        // The textbox line, with the text and font of the text line; size 0 lets the frontend size it
+        {
+            regionType: ANNTEXT,
+            controlPoints: [
+                { x: 320, y: 400 },
+                { x: 0, y: 0 },
+            ],
+            rotation: 0,
+            style: {
+                ...LINE_STYLE,
+                annotationStyle: {
+                    textLabel0: 'CARTA REGION TEST',
+                    font: 'Helvetica',
+                    fontSize: 20,
+                    fontStyle: 'normal',
                 },
             },
         },
         {
-            coordType: CARTA.CoordinateType.PIXEL,
-            file: 'M17_SWex_testRegions_pix_export_to_pix.reg',
-            fileId: 0,
-            type: CARTA.FileType.DS9_REG,
-            regionStyles: {
-                '1': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '2': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '3': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '4': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '5': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '6': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '7': { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' },
-                '8': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-                '9': {
-                    color: '#2EE6D6',
-                    dashList: [],
-                    lineWidth: 1,
-                    name: '',
-                    annotationStyle: { textLabel0: 'CARTA REGION TEST' },
-                },
-                '10': {
-                    color: '#2EE6D6',
-                    dashList: [],
-                    lineWidth: 1,
-                    name: '',
-                },
-            },
+            regionType: POINT,
+            controlPoints: [{ x: 320, y: 300 }],
+            rotation: 0,
+            style: LINE_STYLE,
         },
     ],
-    exportRegionAck: [
+    exports: [
         {
-            success: true,
-            contents: [],
-        },
-        {
-            success: true,
-            contents: [],
-        },
-    ],
-    importRegion2: [
-        {
-            directory: saveSubdirectory,
-            contents: [],
-            file: 'M17_SWex_testRegions_pix_export_to_world.reg',
-            groupId: 0,
-            type: CARTA.FileType.DS9_REG,
-        },
-        {
-            directory: saveSubdirectory,
-            contents: [],
-            file: 'M17_SWex_testRegions_pix_export_to_pix.reg',
-            groupId: 0,
-            type: CARTA.FileType.DS9_REG,
-        },
-    ],
-    importRegionAck2: [
-        {
-            success: true,
-            lengthOfRegions: 10,
-            assertRegionId: {
-                index: 10,
-                id: 20,
+            exportRegion: {
+                directory: SAVE_SUBDIRECTORY,
+                file: 'M17_SWex_testRegions_pix_export_to_world.reg',
+                type: CARTA.FileType.DS9_REG,
+                coordType: CARTA.CoordinateType.WORLD,
+                fileId: 0,
             },
+            coordinateSystem: 'icrs',
+            firstRegionId: 11,
+            tolerance: WORLD_TOLERANCE,
         },
         {
-            success: true,
-            lengthOfRegions: 10,
-            assertRegionId: {
-                index: 10,
-                id: 30,
+            exportRegion: {
+                directory: SAVE_SUBDIRECTORY,
+                file: 'M17_SWex_testRegions_pix_export_to_pix.reg',
+                type: CARTA.FileType.DS9_REG,
+                coordType: CARTA.CoordinateType.PIXEL,
+                fileId: 0,
             },
+            coordinateSystem: 'image',
+            firstRegionId: 21,
+            tolerance: PIXEL_TOLERANCE,
         },
     ],
 };
 
-let basepath: string;
-describe('CASA_REGION_IMPORT_EXPORT: Testing import/export of CASA region format', () => {
-    const msgController = MessageController.Instance;
-    describe(`Register a session`, () => {
-        beforeAll(async () => {
-            await msgController.connect(testServerUrl);
-        }, connectTimeout);
+/** A region line with its parameters taken out, e.g. "box() # color=green width=1" */
+function withoutParameters(line: string): string {
+    return line.replace(/\([^)]*\)/, '()');
+}
 
-        checkConnection();
-        test(`Get basepath`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
-        });
-
-        describe(`Go to "${testSubdirectory}" folder and open image "${assertItem.openFile.file}"`, () => {
-            test(`Preparation: Open image`, async () => {
-                msgController.closeFile(-1);
-                let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
-                expect(OpenFileResponse.success).toEqual(true);
-                let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
-
-                msgController.addRequiredTiles(assertItem.addTilesRequire);
-                let RasterTileDataResponse = await Stream(CARTA.RasterTileData, 3);
-                msgController.setCursor(
-                    assertItem.setCursor.fileId,
-                    assertItem.setCursor.point.x,
-                    assertItem.setCursor.point.y
-                );
-                let SpatialProfileDataResponse = await Stream(CARTA.SpatialProfileData, 1);
-            });
-
-            describe(`Import "${assertItem.importRegion.file}"`, () => {
-                let importRegionAck: any;
-                let importRegionAckProperties: any[];
-                test(
-                    `IMPORT_REGION_ACK should return within ${importTimeout}ms`,
-                    async () => {
-                        assertItem.importRegion.directory = basepath + '/' + regionSubdirectory;
-                        importRegionAck = await msgController.importRegion(
-                            assertItem.importRegion.directory,
-                            assertItem.importRegion.file,
-                            assertItem.importRegion.type,
-                            assertItem.importRegion.groupId
-                        );
-                        importRegionAckProperties = Object.keys(importRegionAck.regions);
-                        if (importRegionAck.message != '') {
-                            console.log(importRegionAck.message);
-                        }
-                    },
-                    importTimeout
-                );
-
-                test(`IMPORT_REGION_ACK.success = ${assertItem.importRegionAck.success}`, () => {
-                    expect(importRegionAck.success).toBe(assertItem.importRegionAck.success);
-                });
-
-                test(`Length of IMPORT_REGION_ACK.region = ${Object.keys(assertItem.importRegionAck.regions).length}`, () => {
-                    expect(importRegionAckProperties.length).toEqual(
-                        Object.keys(assertItem.importRegionAck.regions).length
-                    );
-                });
-
-                Object.keys(assertItem.importRegionAck.regions).map((region, index) => {
-                    test(`IMPORT_REGION_ACK.region[${index}] = "Id:${region}, Type:${CARTA.RegionType[assertItem.importRegionAck.regions[region].regionType]}"`, () => {
-                        expect(importRegionAckProperties[index]).toEqual(String(region));
-                        expect(importRegionAck.regions[importRegionAckProperties[index]].regionType).toEqual(
-                            assertItem.importRegionAck.regions[region].regionType
-                        );
-                        if (assertItem.importRegionAck.regions[region].rotation)
-                            expect(importRegionAck.regions[importRegionAckProperties[index]].rotation).toEqual(
-                                assertItem.importRegionAck.regions[region].rotation
-                            );
-                        expect(importRegionAck.regions[importRegionAckProperties[index]].controlPoints).toEqual(
-                            assertItem.importRegionAck.regions[region].controlPoints
-                        );
-                    });
-                });
-            });
-
-            assertItem.exportRegionAck.map((exRegion, idxRegion) => {
-                describe(`Export "${assertItem.exportRegion[idxRegion].file}" to ${saveSubdirectory}`, () => {
-                    let exportRegionAck: any;
-                    test(
-                        `EXPORT_REGION_ACK should return within ${importTimeout}ms`,
-                        async () => {
-                            let regionStyle = new Map<number, CARTA.IRegionStyle>().set(1, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(2, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(3, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(4, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(5, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(6, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(7, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(8, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-                            regionStyle.set(9, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                                annotationStyle: {
-                                    textLabel0: 'CARTA REGION TEST',
-                                    font: 'Helvetica',
-                                    fontSize: 20,
-                                    fontStyle: 'Normal',
-                                    textPosition: 0,
-                                },
-                            });
-                            regionStyle.set(10, {
-                                color: '#2EE6D6',
-                                dashList: [],
-                                lineWidth: 2,
-                                name: '',
-                            });
-
-                            assertItem.exportRegion[idxRegion].directory = basepath + '/' + saveSubdirectory;
-                            exportRegionAck = await msgController.exportRegion(
-                                assertItem.exportRegion[idxRegion].directory,
-                                assertItem.exportRegion[idxRegion].file,
-                                assertItem.exportRegion[idxRegion].type,
-                                assertItem.exportRegion[idxRegion].coordType,
-                                assertItem.exportRegion[idxRegion].fileId,
-                                regionStyle
-                            );
-                        },
-                        exportTimeout
-                    );
-
-                    test(`EXPORT_REGION_ACK.success = ${exRegion.success}`, () => {
-                        expect(exportRegionAck.success).toBe(exRegion.success);
-                    });
-
-                    test(`EXPORT_REGION_ACK.contents = ${JSON.stringify(exRegion.contents)}`, () => {
-                        expect(exportRegionAck.contents).toEqual(exRegion.contents);
-                    });
-                });
-            });
-
-            assertItem.importRegionAck2.map((Region, idxRegion) => {
-                describe(`Import "${assertItem.importRegion2[idxRegion].file}" from ${saveSubdirectory}`, () => {
-                    let importRegionAck: any;
-                    let importRegionAckProperties: any;
-                    test(
-                        `IMPORT_REGION_ACK should return within ${importTimeout}ms`,
-                        async () => {
-                            assertItem.importRegion2[idxRegion].directory = basepath + '/' + saveSubdirectory;
-                            importRegionAck = await msgController.importRegion(
-                                assertItem.importRegion2[idxRegion].directory,
-                                assertItem.importRegion2[idxRegion].file,
-                                assertItem.importRegion2[idxRegion].type,
-                                assertItem.importRegion2[idxRegion].groupId
-                            );
-
-                            importRegionAckProperties = Object.keys(importRegionAck.regions);
-                            if (importRegionAck.message != '') {
-                                console.log(importRegionAck.message);
-                            }
-                        },
-                        importTimeout
-                    );
-
-                    test(`IMPORT_REGION_ACK.success = ${Region.success}`, () => {
-                        expect(importRegionAck.success).toBe(Region.success);
-                    });
-
-                    test(`Length of IMPORT_REGION_ACK.regions = ${Region.lengthOfRegions}`, () => {
-                        expect(importRegionAckProperties.length).toEqual(Region.lengthOfRegions);
-                    });
-
-                    test(`IMPORT_REGION_ACK.regions[${Region.assertRegionId.index}].region_id = ${Region.assertRegionId.id}`, () => {
-                        expect(importRegionAckProperties[importRegionAckProperties.length - 1]).toEqual(
-                            String(Region.assertRegionId.id)
-                        );
-                    });
-                });
-            });
-        });
-
-        afterAll(() => msgController.closeConnection());
+function assertImportedRegions(ack: CARTA.IImportRegionAck, firstRegionId: number, tolerance: number) {
+    assertItem.importedRegions.forEach((expected, index) => {
+        assertRegion(ack.regions[firstRegionId + index], expected, tolerance);
+        assertRegionStyle(ack.regionStyles[firstRegionId + index], expected.style);
     });
+}
+
+describe('DS9_REGION_IMPORT_EXPORT: Testing a round trip of a DS9 region file through import and export', () => {
+    const msgController = MessageController.Instance;
+    beforeAll(async () => {
+        await msgController.connect(TEST_SERVER_URL);
+    }, CONNECTION_TIMEOUT);
+
+    checkConnection();
+
+    test(`Get the base path and prefix the image, region and save directories with it`, async () => {
+        await assertBasePath([
+            assertItem.openFile,
+            assertItem.importRegion,
+            ...assertItem.exports.map((item) => item.exportRegion),
+        ]);
+    });
+
+    test(
+        `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
+        async () => {
+            msgController.closeFile(-1);
+            const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
+            const openFileAck = await msgController.loadFile(assertItem.openFile);
+            await regionHistogramDataStream;
+
+            expect(openFileAck.success).toBe(true);
+            expect(openFileAck.fileInfo.name).toEqual(assertItem.openFile.file);
+        },
+        OPEN_FILE_TIMEOUT
+    );
+
+    let importRegionAck: CARTA.IImportRegionAck;
+    describe(`IMPORT_REGION "${assertItem.importRegion.file}"`, () => {
+        test(
+            `IMPORT_REGION_ACK should arrive within ${IMPORT_REGION_TIMEOUT} ms`,
+            async () => {
+                const request = assertItem.importRegion;
+                importRegionAck = await msgController.importRegion(
+                    request.directory,
+                    request.file,
+                    request.type,
+                    request.groupId
+                );
+            },
+            IMPORT_REGION_TIMEOUT
+        );
+
+        test(`IMPORT_REGION_ACK should succeed with no message, and hold regions 1 to ${assertItem.importedRegions.length}`, () => {
+            expect(importRegionAck.success).toBe(true);
+            expect(importRegionAck.message ?? '').toEqual('');
+            assertRegionIds(importRegionAck, 1, assertItem.importedRegions.length);
+        });
+
+        assertItem.importedRegions.forEach((expected, index) => {
+            test(`region ${index + 1} should be ${describeRegion(expected)}, color ${expected.style.color}, width ${expected.style.lineWidth}`, () => {
+                assertRegion(importRegionAck.regions[index + 1], expected, PIXEL_TOLERANCE);
+                assertRegionStyle(importRegionAck.regionStyles[index + 1], expected.style);
+            });
+        });
+    });
+
+    assertItem.exports.forEach((exportCase) => {
+        const request = exportCase.exportRegion;
+        const coordinates = CARTA.CoordinateType[request.coordType];
+        const lastRegionId = exportCase.firstRegionId + assertItem.importedRegions.length - 1;
+
+        describe(`EXPORT_REGION in ${coordinates} coordinates to "${request.file}"`, () => {
+            test(
+                `EXPORT_REGION_ACK should succeed within ${EXPORT_REGION_TIMEOUT} ms, with no message and no contents`,
+                async () => {
+                    // The styles the regions were imported with, as the frontend keeps them
+                    const regionStyles = new Map<number, CARTA.IRegionStyle>(
+                        Object.entries(importRegionAck.regionStyles).map(([id, style]) => [Number(id), style])
+                    );
+                    const exportRegionAck = await msgController.exportRegion(
+                        request.directory,
+                        request.file,
+                        request.type,
+                        request.coordType,
+                        request.fileId,
+                        regionStyles
+                    );
+                    expect(exportRegionAck.success).toBe(true);
+                    expect(exportRegionAck.message ?? '').toEqual('');
+                    expect(exportRegionAck.contents ?? []).toEqual([]);
+                },
+                EXPORT_REGION_TIMEOUT
+            );
+
+            test(
+                `the file should hold the imported file's region lines, in ${exportCase.coordinateSystem} coordinates`,
+                async () => {
+                    const info = await msgController.getRegionFileInfo(SAVE_SUBDIRECTORY, request.file);
+                    expect(info.success).toBe(true);
+                    expect(info.fileInfo.type).toEqual(CARTA.FileType.DS9_REG);
+
+                    const [header, ...lines] = info.contents;
+                    const [, ...expectedLines] = assertItem.fileLines;
+                    expect(header).toMatch(DS9_HEADER_PATTERN);
+                    if (request.coordType === CARTA.CoordinateType.PIXEL) {
+                        expect(lines).toEqual(expectedLines);
+                    } else {
+                        expect(lines.map(withoutParameters)).toEqual(
+                            expectedLines.map((line) =>
+                                line === 'image' ? exportCase.coordinateSystem : withoutParameters(line)
+                            )
+                        );
+                    }
+                },
+                READ_FILE_TIMEOUT
+            );
+
+            describe(`IMPORT_REGION of the exported file`, () => {
+                let reimportAck: CARTA.IImportRegionAck;
+
+                test(
+                    `IMPORT_REGION_ACK should arrive within ${IMPORT_REGION_TIMEOUT} ms`,
+                    async () => {
+                        reimportAck = await msgController.importRegion(
+                            request.directory,
+                            request.file,
+                            CARTA.FileType.DS9_REG,
+                            request.fileId
+                        );
+                    },
+                    IMPORT_REGION_TIMEOUT
+                );
+
+                test(`IMPORT_REGION_ACK should succeed with regions ${exportCase.firstRegionId} to ${lastRegionId}, the imported regions and styles within ${exportCase.tolerance} pixel`, () => {
+                    expect(reimportAck.success).toBe(true);
+                    expect(reimportAck.message ?? '').toEqual('');
+                    assertRegionIds(reimportAck, exportCase.firstRegionId, assertItem.importedRegions.length);
+                    assertImportedRegions(reimportAck, exportCase.firstRegionId, exportCase.tolerance);
+                });
+            });
+        });
+    });
+
+    afterAll(() => msgController.closeConnection());
 });

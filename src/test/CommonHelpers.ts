@@ -10,6 +10,7 @@ import config from './config.json';
 export const TEST_SERVER_URL: string = config.serverURL0;
 export const TEST_SUBDIRECTORY: string = config.path.QA;
 export const REGION_SUBDIRECTORY: string = config.path.region;
+export const SAVE_SUBDIRECTORY: string = config.path.save;
 export const CATALOG_LARGE_SUBDIRECTORY: string = config.path.catalogLarge;
 export const CATALOG_ARTIFICIAL_SUBDIRECTORY: string = config.path.catalogArtificial;
 export const CONNECTION_TIMEOUT: number = config.timeout.connection;
@@ -28,6 +29,8 @@ export const CONTOUR_TIMEOUT: number = config.timeout.contour;
 export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
 export const IMPORT_REGION_TIMEOUT: number = config.timeout.import;
+export const EXPORT_REGION_TIMEOUT: number = config.timeout.export;
+export const SET_REGION_TIMEOUT: number = config.timeout.region;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
