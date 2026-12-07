@@ -221,6 +221,11 @@ jobs:
           ./build_proto.sh
           cd ../src/test
           perl -p -i -e 's/3002/${{ matrix.port }}/' config.json
+          # Each backend saves to its own folder: runners which share a host share /images, and two
+          # backends writing the same file in set_QA/tmp at once leave a corrupt image which crashes the
+          # backend that opens it.
+          perl -p -i -e 's#"set_QA/tmp"#"set_QA/tmp/${{ matrix.port }}"#' config.json
+          mkdir -p /images/set_QA/tmp/${{ matrix.port }}
 
       - name: Prepare ICD-RxJS (Linux)
         if: matrix.os == 'linux'
@@ -238,6 +243,11 @@ jobs:
             ./build_proto.sh && \
             cd ../src/test && \
             perl -p -i -e 's/3002/${{ matrix.port }}/' config.json"
+          # Each backend saves to its own folder: runners which share a host share /images, and two
+          # backends writing the same file in set_QA/tmp at once leave a corrupt image which crashes the
+          # backend that opens it.
+          perl -p -i -e 's#"set_QA/tmp"#"set_QA/tmp/${{ matrix.port }}"#' $BUILD_DIR/ICD-RxJS/src/test/config.json
+          mkdir -p /images/set_QA/tmp/${{ matrix.port }}
 
   File-Browser-ICD-Tests:
     name: File-Browser ${{ matrix.os_version }}
