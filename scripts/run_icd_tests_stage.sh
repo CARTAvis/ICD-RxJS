@@ -5,8 +5,8 @@
 #
 # animator.tests            cube_histogram.tests      moment.tests              region_statistics.tests
 # catalog.tests             file_browser.tests        pv_generator.tests        resume.tests
-# close_file.tests          image_fitting.tests       raster_tiles.tests        vector_overlay.tests
-# contour.tests             match.tests               region_manipulation.tests
+# close_file.tests          image_fitting.tests       raster_tiles.tests        save_image.tests
+# contour.tests             match.tests               region_manipulation.tests vector_overlay.tests
 # --------------------------------------------------------------------------------------------------
 
 # --------------------------------------------------------------------------------------------------
