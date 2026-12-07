@@ -1,245 +1,173 @@
 import { CARTA } from 'carta-protobuf';
-import config from './config.json';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
+import {
+    assertSameValue,
+    assertSameValues,
+    assertSpectralProgress,
+    collectCursorResponse,
+    CursorResponse,
+    finalSpectralProfileData,
+    spectralProfileValues,
+} from './CursorHelpers';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    CURSOR_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    READ_FILE_TIMEOUT,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+} from './CommonHelpers';
 
-let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
-let connectTimeout = config.timeout.connection;
-let openFileTimeout: number = config.timeout.openFile;
-let readFileTimeout = config.timeout.readFile;
-let cursorTimeout = config.timeout.mouseEvent;
-
-interface ISpectralProfileDataExt extends CARTA.ISpectralProfileData {
-    rawValuesFp32Length?: number;
-    rawValuesPoint?: { index?: number[]; values?: number[] };
+/**
+ * HH211_IQU is a 1049 x 1049 cube of 5 channels in Stokes I, Q and U, in FITS and HDF5. At the cursor
+ * below the first two channels are NaN in every Stokes, so each profile mixes NaN and finite values.
+ *
+ * Besides z, the profile in the current Stokes, the tests request Qz and Uz: profiles in a fixed
+ * Stokes, which the frontend asks for when the spectral profiler is set to a Stokes other than the
+ * image's current one. The backend answers each coordinate with its own SPECTRAL_PROFILE_DATA.
+ *
+ * The expected profiles were read from HH211_IQU.fits.
+ */
+interface ProfileCase {
+    coordinate: string;
+    spectrum: number[];
 }
+
 interface AssertItem {
-    filelist: CARTA.IFileListRequest;
-    openFile: CARTA.IOpenFile[];
-    addRequiredTiles: CARTA.IAddRequiredTiles[];
-    setCursor: CARTA.ISetCursor[][];
-    setSpectralRequirements: CARTA.ISetSpectralRequirements[];
-    spectralProfileData: ISpectralProfileDataExt[][];
-    precisionDigits: number;
+    openFiles: CARTA.IOpenFile[];
+    cursor: CARTA.IPoint;
+    profiles: ProfileCase[];
 }
+
 let assertItem: AssertItem = {
-    filelist: { directory: testSubdirectory },
-    openFile: [
+    openFiles: [
         {
-            directory: testSubdirectory,
+            directory: TEST_SUBDIRECTORY,
             file: 'HH211_IQU.fits',
-            fileId: 0,
             hdu: '0',
+            fileId: 0,
             renderMode: CARTA.RenderMode.RASTER,
         },
         {
-            directory: testSubdirectory,
+            directory: TEST_SUBDIRECTORY,
             file: 'HH211_IQU.hdf5',
             hdu: '0',
-            fileId: 1,
+            fileId: 0,
             renderMode: CARTA.RenderMode.RASTER,
         },
     ],
-    addRequiredTiles: [
+    cursor: { x: 1006, y: 478 },
+    profiles: [
+        { coordinate: 'z', spectrum: [NaN, NaN, -0.00118628004565835, -0.0067349644377827644, 0.006951151881366968] },
         {
-            fileId: 0,
-            compressionType: CARTA.CompressionType.ZFP,
-            compressionQuality: 11,
-            tiles: [0],
+            coordinate: 'Qz',
+            spectrum: [NaN, NaN, 0.003923092968761921, 0.00012125656940042973, -0.004181644879281521],
         },
         {
-            fileId: 1,
-            compressionType: CARTA.CompressionType.ZFP,
-            compressionQuality: 11,
-            tiles: [0],
+            coordinate: 'Uz',
+            spectrum: [NaN, NaN, 3.524100247886963e-5, -0.008856683038175106, -0.007101964205503464],
         },
     ],
-    setCursor: [
-        [
-            {
-                fileId: 0,
-                point: { x: 1006, y: 478 },
-            },
-        ],
-        [
-            {
-                fileId: 1,
-                point: { x: 1006, y: 478 },
-            },
-        ],
-    ],
-    setSpectralRequirements: [
-        {
-            fileId: 0,
-            regionId: 0,
-            spectralProfiles: [{ coordinate: 'z', statsTypes: [CARTA.StatsType.Sum] }],
-        },
-        {
-            fileId: 1,
-            regionId: 0,
-            spectralProfiles: [{ coordinate: 'z', statsTypes: [CARTA.StatsType.Sum] }],
-        },
-    ],
-    spectralProfileData: [
-        [
-            {
-                fileId: 0,
-                regionId: 0,
-                progress: 1,
-                profiles: [{ coordinate: 'z', statsType: CARTA.StatsType.Sum }],
-                rawValuesFp32Length: 20,
-                rawValuesPoint: {
-                    index: [0, 5, 10, 15, 19],
-                    values: [255, 255, 155, 187, 59],
-                },
-            },
-        ],
-        [
-            {
-                fileId: 1,
-                regionId: 0,
-                progress: 1,
-                profiles: [{ coordinate: 'z', statsType: CARTA.StatsType.Sum }],
-                rawValuesFp32Length: 20,
-                rawValuesPoint: {
-                    index: [0, 5, 10, 15, 19],
-                    values: [255, 255, 155, 187, 59],
-                },
-            },
-        ],
-    ],
-    precisionDigits: 4,
 };
 
-describe('CURSOR_SPECTRAL_PROFILE_NaN: Testing if full resolution cursor z profile with NaN channels is delivered correctly', () => {
+const spectralRequirements: CARTA.ISetSpectralRequirements = {
+    fileId: 0,
+    regionId: 0,
+    spectralProfiles: assertItem.profiles.map((profile) => ({
+        coordinate: profile.coordinate,
+        statsTypes: [CARTA.StatsType.Sum],
+    })),
+};
+
+describe('CURSOR_SPECTRAL_PROFILE_NaN: Testing if cursor spectral profiles with NaN channels are delivered correctly in each Stokes', () => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
-        await msgController.connect(testServerUrl);
-    }, connectTimeout);
+        await msgController.connect(TEST_SERVER_URL);
+    }, CONNECTION_TIMEOUT);
 
     checkConnection();
 
-    let basepath: string;
-    assertItem.openFile.map((openFile, index) => {
-        describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
-            test(
-                `Get basepath and modify the directory path`,
-                async () => {
-                    let fileListResponse = await msgController.getFileList('$BASE', 0);
-                    basepath = fileListResponse.directory;
-                    assertItem.openFile[index].directory = basepath + '/' + assertItem.openFile[index].directory;
-                },
-                readFileTimeout
-            );
-        });
+    test(`Get the base path and prefix the image directory with it`, async () => {
+        await assertBasePath(assertItem.openFiles);
+    });
 
-        describe(`read the file "${openFile.file}"`, () => {
-            let regionHistogramData = [];
+    assertItem.openFiles.forEach((openFile) => {
+        describe(`"${openFile.file}"`, () => {
             test(
-                `Check OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms | `,
+                `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
                 async () => {
                     msgController.closeFile(-1);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile[index]);
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                resolve(regionHistogramData);
-                            },
-                        });
-                    });
-                    OpenFileResponse = await msgController.loadFile(assertItem.openFile[index]);
-                    let RegionHistogramData = await regionHistogramDataPromise;
+                    const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
+                    const openFileAck = await msgController.loadFile(openFile);
+                    await regionHistogramDataStream;
 
-                    expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile[index].file);
+                    expect(openFileAck.success).toBe(true);
+                    expect(openFileAck.fileInfo.name).toEqual(openFile.file);
                 },
-                openFileTimeout
+                OPEN_FILE_TIMEOUT
             );
 
-            assertItem.spectralProfileData[index].map((spectralProfile, idx) => {
-                describe(`set cursor on {${assertItem.setCursor[index][idx].point.x}, ${assertItem.setCursor[index][idx].point.y}}`, () => {
-                    test(
-                        `set addRequiredTiles & set Cursor`,
-                        async () => {
-                            msgController.addRequiredTiles(assertItem.addRequiredTiles[index]);
-                            let RasterTileDataResponse = await Stream(
-                                CARTA.RasterTileData,
-                                assertItem.addRequiredTiles[index].tiles.length + 2
-                            );
-                            msgController.setCursor(
-                                assertItem.setCursor[index][idx].fileId,
-                                assertItem.setCursor[index][idx].point.x,
-                                assertItem.setCursor[index][idx].point.y
-                            );
-                            let SpatialProfileDataResponse1 = await Stream(CARTA.SpatialProfileData, 1);
-                        },
-                        cursorTimeout
-                    );
+            // The backend reads the cursor value from the tiles or the image it has loaded, so the
+            // image is rendered first, as the frontend does
+            test(
+                `RASTER_TILE_DATA should arrive within ${READ_FILE_TIMEOUT} ms`,
+                async () => {
+                    const addTilesReq: CARTA.IAddRequiredTiles = {
+                        fileId: 0,
+                        compressionQuality: 11,
+                        compressionType: CARTA.CompressionType.ZFP,
+                        tiles: [0],
+                    };
+                    const rasterTileDataStream = Stream(CARTA.RasterTileData, addTilesReq.tiles!.length + 2);
+                    msgController.addRequiredTiles(addTilesReq);
+                    const rasterTileData = await rasterTileDataStream;
+                    expect(rasterTileData.length).toEqual(addTilesReq.tiles!.length + 2);
+                },
+                READ_FILE_TIMEOUT
+            );
 
-                    let SpectralProfileDataResponse: any;
-                    test(
-                        `SPECTRAL_PROFILE_DATA should not arrive within ${cursorTimeout} ms`,
-                        async () => {
-                            msgController.setSpectralRequirements(assertItem.setSpectralRequirements[index]);
-                            let SpectralProfileDataStreamPromise = new Promise((resolve) => {
-                                msgController.spectralProfileStream.subscribe({
-                                    next: (data) => {
-                                        if (data.progress === 1) {
-                                            resolve(data);
-                                        }
-                                    },
-                                });
-                            });
-                            SpectralProfileDataResponse = await SpectralProfileDataStreamPromise;
-                            expect(SpectralProfileDataResponse.progress).toEqual(spectralProfile.progress);
-                        },
-                        cursorTimeout
-                    );
+            describe(`SET_CURSOR {${assertItem.cursor.x}, ${assertItem.cursor.y}}, then SET_SPECTRAL_REQUIREMENTS for ${assertItem.profiles.map((profile) => profile.coordinate).join(', ')}`, () => {
+                const coordinates = assertItem.profiles.map((profile) => profile.coordinate);
+                let cursorResponse: CursorResponse;
+                let requirementsResponse: CursorResponse;
 
-                    test(`SPECTRAL_PROFILE_DATA.file_id = ${spectralProfile.fileId}`, () => {
-                        expect(SpectralProfileDataResponse.fileId).toEqual(spectralProfile.fileId);
-                    });
+                test(
+                    `SET_CURSOR should return SPATIAL_PROFILE_DATA, and SET_SPECTRAL_REQUIREMENTS one SPECTRAL_PROFILE_DATA per coordinate, within ${CURSOR_TIMEOUT} ms`,
+                    async () => {
+                        const cursorStream = collectCursorResponse(1);
+                        msgController.setCursor(0, assertItem.cursor.x!, assertItem.cursor.y!);
+                        cursorResponse = await cursorStream;
 
-                    test(`SPECTRAL_PROFILE_DATA.region_id = ${spectralProfile.regionId}`, () => {
-                        expect(SpectralProfileDataResponse.regionId).toEqual(spectralProfile.regionId);
-                    });
+                        const requirementsStream = collectCursorResponse(0, coordinates);
+                        msgController.setSpectralRequirements(spectralRequirements);
+                        requirementsResponse = await requirementsStream;
+                    },
+                    CURSOR_TIMEOUT
+                );
 
-                    if (spectralProfile.stokes) {
-                        test(`SPECTRAL_PROFILE_DATA.stokes = ${spectralProfile.stokes}`, () => {
-                            expect(SpectralProfileDataResponse.stokes).toEqual(spectralProfile.stokes);
-                        });
-                    }
+                test(`SPATIAL_PROFILE_DATA.value should be the pixel's value in channel 0 of Stokes I, which is NaN`, () => {
+                    expect(cursorResponse.spatial.length).toEqual(1);
+                    const message = cursorResponse.spatial[0];
+                    expect(message.x).toEqual(assertItem.cursor.x);
+                    expect(message.y).toEqual(assertItem.cursor.y);
+                    expect(message.channel).toEqual(0);
+                    expect(message.stokes).toEqual(0);
+                    assertSameValue(message.value, assertItem.profiles[0].spectrum[0]);
+                });
 
-                    test(`Length of SPECTRAL_PROFILE_DATA.profiles = ${spectralProfile.profiles.length}`, () => {
-                        expect(SpectralProfileDataResponse.profiles.length).toEqual(spectralProfile.profiles.length);
-                    });
-
-                    test(`SPECTRAL_PROFILE_DATA.profiles.coordinate = "${spectralProfile.profiles[0].coordinate}"`, () => {
-                        expect(
-                            SpectralProfileDataResponse.profiles.find((f) => f.coordinate === 'z').coordinate
-                        ).toEqual(spectralProfile.profiles.find((f) => f.coordinate === 'z').coordinate);
-                    });
-
-                    test(`SPECTRAL_PROFILE_DATA.profiles.statsType = ${CARTA.StatsType[spectralProfile.profiles[0].statsType]}`, () => {
-                        expect(
-                            SpectralProfileDataResponse.profiles.find((f) => f.coordinate === 'z').statsType
-                        ).toEqual(spectralProfile.profiles.find((f) => f.coordinate === 'z').statsType);
-                    });
-
-                    test(`Length of SPECTRAL_PROFILE_DATA.profiles.rawValuesFp32.values = ${spectralProfile.rawValuesFp32Length}`, () => {
-                        expect(
-                            SpectralProfileDataResponse.profiles.find((f) => f.coordinate === 'z').rawValuesFp32.length
-                        ).toEqual(spectralProfile.rawValuesFp32Length);
-                    });
-
-                    test('Check SPECTRAL_PROFILE_DATA.profiles.rawValuesFp32 value of z coordinate', () => {
-                        spectralProfile.rawValuesPoint.index.map((f, index) => {
-                            expect(
-                                SpectralProfileDataResponse.profiles.find((f) => f.coordinate === 'z').rawValuesFp32[f]
-                            ).toEqual(spectralProfile.rawValuesPoint.values[index]);
-                        });
+                assertItem.profiles.forEach((profileCase) => {
+                    test(`the ${profileCase.coordinate} profile should be [${profileCase.spectrum.join(', ')}]`, () => {
+                        assertSpectralProgress(requirementsResponse, profileCase.coordinate);
+                        const message = finalSpectralProfileData(requirementsResponse, profileCase.coordinate);
+                        expect(message.fileId).toEqual(0);
+                        expect(message.regionId).toEqual(0);
+                        // The Stokes the image is showing, not the one the profile is in
+                        expect(message.stokes).toEqual(0);
+                        expect(message.profiles.length).toEqual(1);
+                        expect(message.profiles[0].statsType).toEqual(CARTA.StatsType.Sum);
+                        assertSameValues(spectralProfileValues(message.profiles[0]), profileCase.spectrum);
                     });
                 });
             });

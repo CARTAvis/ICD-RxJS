@@ -25,6 +25,8 @@ export const CONTOUR_TIMEOUT: number = config.timeout.contour;
 // sanitizer build 20-40 s to trace
 export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
+// For the profiles which one SET_CURSOR, or one change of profile requirements, draws
+export const CURSOR_TIMEOUT: number = config.timeout.mouseEvent;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
