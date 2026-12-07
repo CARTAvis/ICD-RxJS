@@ -26,7 +26,7 @@ Save Image
     User <-- Frontend: Displays image
     deactivate Frontend
 
-    User -> Frontend: Save/export image
+    User -> Frontend: Save image
     activate Frontend
     Frontend -> Backend : 3. SAVE_FILE
     activate Backend
@@ -34,462 +34,223 @@ Save Image
     deactivate Backend
     deactivate Frontend
 
-    User -> Frontend: Verify exported file
+    User -> Frontend: Open saved image
     activate Frontend
-    Frontend -> Backend : 5. OPEN_FILE (exported)
+    Frontend -> Backend : 5. OPEN_FILE (saved image)
     activate Backend
     Frontend <--[#red] Backend : <font color="red">6. OPEN_FILE_ACK [Check 2]</font>
     deactivate Backend
-    User <-- Frontend: Displays exported image
+    Frontend -> Backend : 7. SET_STATS_REQUIREMENTS, SET_IMAGE_CHANNELS
+    activate Backend
+    Frontend <--[#red] Backend : <font color="red">8. REGION_STATS_DATA [Check 3]</font>
+    deactivate Backend
+    User <-- Frontend: Displays saved image
     deactivate Frontend
+
+How the tests check a saved image
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each save goes through the same steps, in ``SaveImageHelpers.ts``:
+
+1. Frontend sends: **SAVE_FILE** to ``set_QA/tmp``, with ``overwrite = true`` and, unless the test
+   changes it, ``rest_freq = NaN``, as the frontend sends when the user keeps the image's rest
+   frequency. The backend changes the rest frequency for any other value, 0 included.
+
+:red-text:`Check 1:` SAVE_FILE_ACK arrives within 3000 ms, with success = True, the file_id of the image
+saved, and no message
+
+2. Frontend sends: **OPEN_FILE** for the saved image
+
+:red-text:`Check 2:` OPEN_FILE_ACK.success = True with the saved file's name, and:
+
+   - the "Shape" computed entry and NAXIS give the expected shape
+
+   - the header and computed entries the test lists have the expected values: reference pixels,
+     RESTFRQ and SPECSYS, or the Stokes coverage
+
+3. Frontend sends: **SET_STATS_REQUIREMENTS** for the whole image (``region_id = -1``, coordinate
+   ``z``, NumPixels, Sum, Min and Max), then **SET_IMAGE_CHANNELS** for each other plane checked
+
+:red-text:`Check 3:` for each plane checked, REGION_STATS_DATA has region_id = -1, the plane's channel
+and stokes, and the number of finite pixels, their sum, minimum and maximum of the plane of the source
+image it was cut from: the sum within a relative 1e-9, the rest exactly. The expected values were
+computed from the source FITS files.
+
+4. Frontend sends: **CLOSE_FILE** for the saved image, so the next save may overwrite it
 
 SAVE_IMAGE_ORIGINAL
 ~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_ORIGINAL.test.ts>`__.
 
-This test verifies that a full image can be exported without modification, preserving the original dimensions and data, in both FITS and CASA formats.
+This test verifies the save of a whole image, unchanged, and with a new rest frequency.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.fits``, a
+   640 x 800 x 25 x 1 cube, as file 0
 
-   .. code-block:: protobuf
+2. Frontend sends: **SAVE_FILE** of file 0, each saved image opened as file 1:
 
-     file_id = -1
+   .. code-block:: text
 
-2. Frontend sends: **OPEN_FILE** (``OpenFile``)
+     M17_SWex_Original.fits            FITS, keep_degenerate = true
+     M17_SWex_Original.image           CASA, keep_degenerate = true
+     M17_SWex_Original_RestFreq.fits   FITS, keep_degenerate = true, rest_freq = 86e9
 
-   .. code-block:: protobuf
+:red-text:`Check:` each saved image has shape [640, 800, 25, 1], CRPIX1 = 321, CRPIX2 = 401,
+CRPIX3 = 1, SPECSYS = LSRK, and RESTFRQ = 8.675429000000E+10, or 8.600000000000E+10 for the third.
+Channels 0 and 24 (channel 0 for the third) have these statistics:
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     hdu = ""
-     file_id = 200
-     render_mode = RASTER
+   .. code-block:: text
 
-3. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.fileInfo.name = "M17_SWex.fits"
-
-**Case 1: Save as FITS**
-
-4. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 200
-     output_file_name = "M17_SWex_Original.fits"
-     output_file_type = FITS
-     keep_degenerate = true
-
-5. Frontend sends: **OPEN_FILE** to reopen the exported file
-
-   .. code-block:: protobuf
-
-     file = "M17_SWex_Original.fits"
-     file_id = 300
-     render_mode = RASTER
-
-6. Backend returns: **OPEN_FILE_ACK** and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 2:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[640, 800, 25, 1]"
-
-7. Frontend sends: **SET_IMAGE_CHANNELS** with **ADD_REQUIRED_TILES**
-
-8. Backend returns: **RASTER_TILE_DATA**
-
-:red-text:`Check 3:` RASTER_TILE_DATA tiles count should match requested tiles
-
-**Case 2: Save as CASA**
-
-9. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 200
-     output_file_name = "M17_SWex_Original.image"
-     output_file_type = CASA
-     keep_degenerate = true
-
-10. Frontend reopens the exported file and verifies the same checks
-
-:red-text:`Check 4:` the OPEN_FILE_ACK should satisfy:
-
-    - fileInfoExtended.computedEntries['Shape'] = "[640, 800, 25, 1]"
+     channel 0:  216248 pixels, sum -7.625355903486325, min -0.03958672657608986, max 0.04523611068725586
+     channel 24: 216171 pixels, sum 2.3909954551549237, min -0.03389069437980652, max 0.03377661108970642
 
 SAVE_IMAGE_CHANNEL
 ~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_CHANNEL.test.ts>`__.
 
-This test verifies that a partial spectral range (channels 5-20) can be exported from an image cube.
+This test verifies the save of a range of channels. ``channels = [5, 20, 1]`` keeps channels 5 to 20,
+both included, so the saved cube has 16 channels and its channel 0 is channel 5 of the source.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as
+   file 0
 
-   .. code-block:: protobuf
+2. Frontend sends: **SAVE_FILE** of file 0 with ``channels = [5, 20, 1]`` and
+   ``keep_degenerate = true``, as ``M17_SWex_Partial.image`` (CASA) and ``M17_SWex_Partial.fits``
+   (FITS), each opened as file 1
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check:` each saved image has shape [640, 800, 16, 1], CRPIX3 = -4 and CRVAL3 =
+8.675139618840E+10, so each channel keeps its frequency, and the rest frequency and spectral frame of
+the source. Its channels 0 and 15 have the statistics of channels 5 and 20 of the source:
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+   .. code-block:: text
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-
-**Case 1: Save as CASA with partial channel range**
-
-3. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_Partial.image"
-     output_file_type = CASA
-     channels = [5, 20, 1]
-     keep_degenerate = true
-
-4. Frontend reopens the exported file
-
-:red-text:`Check 2:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[640, 800, 16, 1]"
-
-**Case 2: Save as FITS with partial channel range**
-
-5. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_Partial.fits"
-     output_file_type = FITS
-     channels = [5, 20, 1]
-     keep_degenerate = true
-
-6. Frontend reopens the exported file
-
-:red-text:`Check 3:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[640, 800, 16, 1]"
+     channel 0:  216171 pixels, sum -6.045401262677018, min -0.037339769303798676, max 0.03981146216392517
+     channel 15: 216171 pixels, sum -6.857599157962202, min -0.03299679979681969, max 0.03232492879033089
 
 SAVE_IMAGE_STOKES
 ~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_STOKES.test.ts>`__.
 
-This test verifies that specific Stokes parameters can be exported from an image containing multiple Stokes planes.
+This test verifies the save of a range of channels and Stokes. ``HH211_IQU.fits`` is a 1049 x 1049
+cube of 5 channels in Stokes I, Q and U. ``stokes = [1, 2, 1]`` is what the frontend sends for the
+Stokes option "BC".
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/HH211_IQU.fits`` as
+   file 0
 
-   .. code-block:: protobuf
+2. Frontend sends: **SAVE_FILE** of file 0 with ``channels = [0, 2, 1]``, ``stokes = [1, 2, 1]`` and
+   ``keep_degenerate = true``, as ``HH211_QU_test.image`` (CASA) and ``HH211_QU_test.fits`` (FITS),
+   each opened as file 1
 
-     directory = "set_QA"
-     file = "HH211_IQU.fits"
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check:` each saved image has shape [1049, 1049, 3, 2], Stokes coverage [Q, U],
+RESTFRQ = 3.465910000000E+11 and SPECSYS = LSRK. Its Stokes 0 is Q and Stokes 1 is U:
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+   .. code-block:: text
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-
-**Case 1: Save as CASA with Stokes Q and U**
-
-3. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "HH211_QU_test.image"
-     output_file_type = CASA
-     channels = [0, 2, 1]
-     stokes = [1, 2, 1]
-     keep_degenerate = true
-
-4. Frontend reopens the exported file
-
-:red-text:`Check 2:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[1049, 1049, 3, 2]"
-
-**Case 2: Save as FITS with Stokes Q and U**
-
-5. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "HH211_QU_test.fits"
-     output_file_type = FITS
-     channels = [0, 2, 1]
-     stokes = [1, 2, 1]
-     keep_degenerate = true
-
-6. Frontend reopens the exported file
-
-:red-text:`Check 3:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[1049, 1049, 3, 2]"
+     channel 0, stokes 0 (Q): 736449 pixels, sum -1.9796675131322985, min -0.1289738267660141, max 0.13780106604099274
+     channel 2, stokes 1 (U): 736617 pixels, sum -2.785858446918472, min -0.017408672720193863, max 0.016369016841053963
 
 SAVE_IMAGE_CHOP
 ~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_CHOP.test.ts>`__.
 
-This test verifies that an image can be exported with spatial cropping using a region. Both rectangle and polygon region types are tested.
+This test verifies the save of the part of an image inside a region, as the frontend does when a
+region is chosen in the save dialog.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as
+   file 0
 
-   .. code-block:: protobuf
+2. Frontend sends: **SET_REGION** on file 0 for a rectangle centred on (200, 600) with size 350 x 350,
+   then a polygon with corners (25, 775), (375, 775), (375, 425), (25, 425)
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check 1:` both SET_REGION_ACKs succeed, with ids 1 and 2
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+3. Frontend sends: **SAVE_FILE** of file 0 with ``region_id`` 1, then 2, each as FITS and as CASA,
+   to ``M17_SWex_Chop_Rectangle.fits``, ``M17_SWex_Chop_Rectangle.image``,
+   ``M17_SWex_Chop_Polygon.fits`` and ``M17_SWex_Chop_Polygon.image``, each opened as file 1
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+:red-text:`Check 2:` both regions cover pixels 25 to 375 in x and 425 to 775 in y. Each saved image has
+shape [351, 351, 25, 1], CRPIX1 = 296 and CRPIX2 = -24 (321 - 25 and 401 - 425, so each pixel keeps
+its world coordinates), CRPIX3 = 1, and the rest frequency and spectral frame of the source. Its
+channels 0 and 24 have the statistics of that box of the source:
 
-   - OPEN_FILE_ACK.success = True
+   .. code-block:: text
 
-**Region 1: RECTANGLE**
-
-3. Frontend sends: **SET_REGION** (``SetRegion``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = -1
-     region_type = RECTANGLE
-     control_points = [{x: 200.0, y: 600.0}, {x: 350.0, y: 350.0}]
-     rotation = 0.0
-
-:red-text:`Check 2:` SET_REGION_ACK.success = True
-
-4. Frontend sends: **SAVE_FILE** (``SaveFile``) with regionId = 1
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_Chop.fits"
-     output_file_type = FITS
-     keep_degenerate = true
-
-5. Frontend reopens the exported file
-
-:red-text:`Check 3:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[351, 351, 25, 1]"
-
-6. Frontend sends: **SET_IMAGE_CHANNELS** with **ADD_REQUIRED_TILES**
-
-7. Backend returns: **RASTER_TILE_DATA**
-
-8. Same steps repeated for CASA format export
-
-**Region 2: POLYGON**
-
-9. Frontend sends: **SET_REGION** (``SetRegion``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = -1
-     region_type = POLYGON
-     control_points = [{x: 25.0, y: 775.0}, {x: 375.0, y: 775.0}, {x: 375.0, y: 425.0}, {x: 25.0, y: 425.0}]
-     rotation = 0.0
-
-10. Same export and verification steps for both FITS and CASA formats
-
-:red-text:`Check 4:` the exported shapes should match "[351, 351, 25, 1]"
+     channel 0:  61833 pixels, sum -0.05308750101945492, min -0.028237944468855858, max 0.03493321314454079
+     channel 24: 61811 pixels, sum 2.281100309002184, min -0.03328254818916321, max 0.02802731841802597
 
 SAVE_IMAGE_CHOP_SHARED
-~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_CHOP_SHARED.test.ts>`__.
 
-This test verifies that a chopped image can be exported using a shared region (a region defined on one image applied to another matched image).
+This test verifies the save of the part of an image inside a region drawn on another image: the
+backend has to carry the region over.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``) for two images
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``), then **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as
+   file 0 and ``set_QA/M17_SWex.image``, the same cube in CASA format, as file 1
 
-   .. code-block:: protobuf
+2. Frontend sends: **SET_REGION** on file 0 for the rectangle and polygon of SAVE_IMAGE_CHOP
 
-     file = "M17_SWex.fits", file_id = 0
-     file = "M17_SWex.image", file_id = 1
+:red-text:`Check 1:` both SET_REGION_ACKs succeed, with ids 1 and 2
 
-2. Backend returns: **OPEN_FILE_ACK** for each file
+3. Frontend sends: **SAVE_FILE** of file 1 with ``region_id`` 1, then 2, each as FITS and as CASA, to
+   ``M17_SWex_Chop_Shared_Rectangle.fits`` and so on, each opened as file 2
 
-:red-text:`Check 1:` both OPEN_FILE_ACK.success = True
-
-**Region 1: RECTANGLE on file 0 (shared to file 1)**
-
-3. Frontend sends: **SET_REGION** (``SetRegion``) on file 0
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = -1
-     region_type = RECTANGLE
-     control_points = [{x: 200.0, y: 600.0}, {x: 350.0, y: 350.0}]
-     rotation = 0.0
-
-:red-text:`Check 2:` SET_REGION_ACK.success = True
-
-4. Frontend sends: **SAVE_FILE** (``SaveFile``) on file 1 using the shared region
-
-   .. code-block:: protobuf
-
-     file_id = 1
-     output_file_name = "M17_SWex_Chop_Shared.fits"
-     output_file_type = FITS
-     region_id = <shared region id>
-     keep_degenerate = true
-
-5. Frontend reopens the exported file
-
-:red-text:`Check 3:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[351, 351, 25, 1]"
-
-6. Same steps for CASA format and POLYGON region type
+:red-text:`Check 2:` each saved image is the one of SAVE_IMAGE_CHOP: the same shape, reference pixels,
+rest frequency, spectral frame, and statistics of channels 0 and 24
 
 SAVE_IMAGE_DROP_DEG
 ~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_DROP_DEG.test.ts>`__.
 
-This test verifies that degenerate axes (axes with size 1) can be dropped when exporting an image.
+This test verifies the save of a whole image without its degenerate axes. ``M17_SWex.fits`` has one
+Stokes, so ``keep_degenerate = false`` drops the Stokes axis.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as
+   file 0
 
-   .. code-block:: protobuf
+2. Frontend sends: **SAVE_FILE** of file 0 with ``keep_degenerate = false``, as
+   ``M17_SWex_Drop_Deg.fits`` (FITS) and ``M17_SWex_Drop_Deg.image`` (CASA), each opened as file 1
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     file_id = 0
-     render_mode = RASTER
-
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-
-**Case 1: Save as FITS with keepDegenerate = false**
-
-3. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_Drop_Deg.fits"
-     output_file_type = FITS
-     keep_degenerate = false
-
-4. Frontend reopens the exported file
-
-:red-text:`Check 2:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[640, 800, 25]"
-
-   (Note: Stokes axis with size 1 has been dropped, reducing from 4D to 3D)
-
-5. Frontend sends: **SET_IMAGE_CHANNELS** with **ADD_REQUIRED_TILES**
-
-6. Backend returns: **RASTER_TILE_DATA**
-
-**Case 2: Save as CASA with keepDegenerate = false**
-
-7. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_Drop_Deg.image"
-     output_file_type = CASA
-     keep_degenerate = false
-
-8. Frontend reopens the exported file
-
-:red-text:`Check 3:` the OPEN_FILE_ACK should satisfy:
-
-   - fileInfoExtended.computedEntries['Shape'] = "[640, 800, 25]"
+:red-text:`Check:` each saved image has shape [640, 800, 25], NAXIS = 3, the Shape entry
+"[640, 800, 25] (RA, DEC, FREQ)", the rest frequency and spectral frame of the source, and channels 0
+and 24 with the statistics given for SAVE_IMAGE_ORIGINAL
 
 SAVE_IMAGE_ERROR_MESSAGE
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_ERROR_MESSAGE.test.ts>`__.
 
-This test verifies that appropriate error messages are returned when attempting to export an image with an invalid region (entirely outside the image bounds).
+This test verifies saves which have to fail with a message which says why.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as
+   file 0
 
-   .. code-block:: protobuf
+2. Frontend sends: **SET_REGION** on file 0 for a rectangle centred on (-100, 35) with size 50 x 50,
+   entirely left of the image
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check 1:` SET_REGION_ACK succeeds with id 1
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+3. Frontend sends: **SAVE_FILE** of region 1, as ``M17_SWex_error.fits`` (FITS) and
+   ``M17_SWex_error.image`` (CASA)
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+:red-text:`Check 2:` each SAVE_FILE_ACK has success = False, file_id = 0 and message = "The selected region
+is entirely outside the image."
 
-   - OPEN_FILE_ACK.success = True
+4. Frontend sends: **SAVE_FILE** of file 0 to ``set_QA/M17_SWex.fits``, the source image, with
+   ``overwrite = true``
 
-3. Frontend sends: **SET_REGION** (``SetRegion``) with a region entirely outside the image
+:red-text:`Check 3:` SAVE_FILE_ACK has success = False and message = "Cannot overwrite the source image."
 
-   .. code-block:: protobuf
+5. Frontend sends: **SAVE_FILE** of file 0 to ``M17_SWex_Overwrite.fits`` with ``overwrite = true``,
+   then again with ``overwrite = false``, then again with ``overwrite = true``, as the frontend does
+   once the user confirms the overwrite
 
-     file_id = 0
-     region_id = -1
-     region_type = RECTANGLE
-     control_points = [{x: -100.0, y: 35.0}, {x: 50.0, y: 50.0}]
-     rotation = 0.0
-
-:red-text:`Check 2:` SET_REGION_ACK.success = True
-
-**Case 1: Save as FITS with out-of-bounds region**
-
-4. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_error.fits"
-     output_file_type = FITS
-     region_id = 1
-     channels = [0, 24, 1]
-     stokes = [1, 2, 1]
-     keep_degenerate = true
-
-:red-text:`Check 3:` the SAVE_FILE response should satisfy:
-
-   - Error message should contain "The selected region is entirely outside the image."
-
-**Case 2: Save as CASA with out-of-bounds region**
-
-5. Frontend sends: **SAVE_FILE** (``SaveFile``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     output_file_name = "M17_SWex_error.image"
-     output_file_type = CASA
-     region_id = 1
-     channels = [0, 24, 1]
-     stokes = [1, 2, 1]
-     keep_degenerate = true
-
-:red-text:`Check 4:` the SAVE_FILE response should satisfy:
-
-   - Error message should contain "The selected region is entirely outside the image."
+:red-text:`Check 4:` the first and last succeed. The second has success = False, message = "Cannot
+overwrite existing image." and overwrite_confirmation_required = True
