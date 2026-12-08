@@ -1212,7 +1212,7 @@ export class MessageController {
                 fileListType: fileListType,
             });
             this.logEvent(CARTA.EventType.STOP_FILE_LIST, this.eventCounter, message, false);
-            if (this.sendEvent(CARTA.EventType.STOP_FILE_LIST, new Uint8Array())) {
+            if (this.sendEvent(CARTA.EventType.STOP_FILE_LIST, CARTA.StopFileList.encode(message).finish())) {
                 return true;
             }
             return throwError(new Error('Could not send event'));

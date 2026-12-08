@@ -21,7 +21,7 @@ File List Progress
     activate Frontend
     Frontend -> Backend : 1. FILE_LIST_REQUEST
     activate Backend
-    Frontend <-- Backend : 2. LIST_PROGRESS (repeated)
+    Frontend <--[#red] Backend : <font color="red">2. LIST_PROGRESS (after 6 s, then every 3 s) [Check 3]</font>
     Frontend <--[#red] Backend : <font color="red">3. FILE_LIST_RESPONSE [Check 1]</font>
     deactivate Backend
     User <-- Frontend: Displays file list
@@ -33,84 +33,107 @@ File List Progress
     activate Frontend
     Frontend -> Backend : 4. FILE_LIST_REQUEST
     activate Backend
-    Frontend <-- Backend : 5. LIST_PROGRESS
-    Frontend -> Backend : 6. STOP_FILE_LIST
+    Frontend -> Backend : 5. STOP_FILE_LIST
     deactivate Backend
     User <-- Frontend: Loading cancelled
     deactivate Frontend
 
-    Frontend -> Backend : 7. FILE_LIST_REQUEST (different folder)
+    Frontend -> Backend : 6. FILE_LIST_REQUEST (different folder)
     activate Backend
-    Frontend <--[#red] Backend : <font color="red">8. FILE_LIST_RESPONSE [Check 2]</font>
+    Frontend <--[#red] Backend : <font color="red">7. FILE_LIST_RESPONSE, and none for step 4 [Check 3]</font>
     deactivate Backend
+
+How the backend reports progress
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+While it lists a folder, the backend sends **LIST_PROGRESS** (``ListProgress``) once the listing has run
+for more than 5 whole seconds, then each time more than 2 whole seconds have passed since the last one:
+in practice at 6 s, 9 s, 12 s and so on. Each one gives ``file_list_type = Image``, the number of
+entries in the folder (``total_count``), the number checked so far (``checked_count``), and their
+ratio (``percentage``, from 0 to 1).
+
+A listing which ends sooner sends none. ``set_QA/set_lotsFiles2`` has about 45,000 entries and lists in
+about 3 s on a fast machine, so the tests cannot count on LIST_PROGRESS arriving.
+
+A listing stopped by **STOP_FILE_LIST** (``StopFileList``) sends no FILE_LIST_RESPONSE at all. The
+frontend offers to stop only once LIST_PROGRESS has arrived.
 
 FILE_LIST_PROGRESS_COMPLETE
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/FILE_LIST_PROGRESS_COMPLETE.test.ts>`__.
 
-This test verifies that requesting a file list for a folder containing many files sends a series of ``ListProgress`` messages until the full ``FileListResponse`` arrives, and that the backend remains responsive afterward.
+This test verifies a listing of a folder of many files, run to the end, as the file browser requests it.
+The Content listing is checked against the AllFiles listing of the same folder, which lists every
+entry, so the test holds for any copy of the folder.
 
-1. Frontend sends: **FILE_LIST_REQUEST** (``FileListRequest``) for a large folder
+1. Frontend sends: **FILE_LIST_REQUEST** (``FileListRequest``), recording every LIST_PROGRESS
 
    .. code-block:: protobuf
 
      directory = "set_QA/set_lotsFiles2"
+     filter_mode = Content
 
-2. Backend returns: a series of **LIST_PROGRESS** (``ListProgress``) messages followed by **FILE_LIST_RESPONSE** (``FileListResponse``)
+:red-text:`Check 1:` FILE_LIST_RESPONSE arrives within 60000 ms, with success = True, no message,
+directory = "set_QA/set_lotsFiles2" and parent = "set_QA"
 
-:red-text:`Check 1:` the FILE_LIST_RESPONSE should satisfy:
+2. Frontend sends: **FILE_LIST_REQUEST** for the same folder with ``filter_mode = AllFiles``
 
-   - Should arrive within 60000 ms
-   - FILE_LIST_RESPONSE.success = True
+:red-text:`Check 2:` the AllFiles listing succeeds and holds both FITS files and text, region, Python or
+log files. Against it, the Content listing has to satisfy:
 
-3. Frontend sends: **FILE_LIST_REQUEST** (``FileListRequest``) for a different folder to verify backend health
+   - every entry is an entry of the folder, listed once, and none is hidden
+   - every subdirectory is a folder
+   - every file is a FITS, CASA, MIRIAD or HDF5 image; no ``.txt``, ``.crtf``, ``.py``, ``.log`` or
+     ``.last`` file is listed
+   - every FITS file of the folder (``*.fits`` and ``*.fits copy``) is listed, as FITS
 
-   .. code-block:: protobuf
+:red-text:`Check 3:` each LIST_PROGRESS which arrived:
 
-     directory = "set_QA"
+   - came before the FILE_LIST_RESPONSE, and the first no sooner than 5000 ms
+   - has file_list_type = Image and the same total_count, at least the number of entries AllFiles lists
+   - has a checked_count larger than the one before and at most total_count
+   - has percentage = checked_count / total_count
 
-:red-text:`Check 2:` the backend health check should satisfy:
+   A listing of 7000 ms or more has to have sent at least one.
 
-   - FILE_LIST_RESPONSE is defined
-   - FILE_LIST_RESPONSE.success = True
-   - FILE_LIST_RESPONSE.directory contains "set_QA"
+3. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA``
+
+:red-text:`Check 4:` FILE_LIST_RESPONSE arrives within 1200 ms, with success = True, directory =
+"set_QA", and ``set_lotsFiles2`` among its subdirectories
 
 FILE_LIST_PROGRESS_CANCELLATION
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/FILE_LIST_PROGRESS_CANCELLATION.test.ts>`__.
 
-This test verifies that a file list request for a large folder can be cancelled mid-progress using ``StopFileList``, and that the backend remains responsive after cancellation.
+This test verifies STOP_FILE_LIST in the middle of a listing. Since LIST_PROGRESS may never arrive,
+the test times the stop: it learns how long a listing takes, then stops one a third of the way through.
 
-1. Frontend sends: **FILE_LIST_REQUEST** (``FileListRequest``) for a large folder
+1. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` with ``filter_mode = Content``,
+   twice, each run to the end
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` both succeed with the same number of files and subdirectories. The shorter of the
+two, T, has to be at least 300 ms.
 
-     directory = "set_QA/set_lotsFiles2"
-     filter_mode = 0
-
-2. Backend begins returning: **LIST_PROGRESS** (``ListProgress``) messages
-
-3. After receiving the first ``ListProgress`` message, Frontend sends: **STOP_FILE_LIST** (``StopFileList``)
-
-   .. code-block:: protobuf
-
-     file_list_filter_mode = 0
-
-:red-text:`Check 1:` the cancellation should succeed:
-
-   - At least one LIST_PROGRESS message should have been received before cancellation
-   - The LIST_PROGRESS.percentage field should be defined
-
-4. Frontend sends: **FILE_LIST_REQUEST** (``FileListRequest``) for a different folder to verify backend health
+2. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` again, then, after T / 3 (at
+   least 100 ms), **STOP_FILE_LIST**
 
    .. code-block:: protobuf
 
-     directory = "set_QA"
+     file_list_type = Image
 
-:red-text:`Check 2:` the backend health check should satisfy:
+   A stop sent before the backend starts the listing would be lost: the backend clears the stop
+   flag when a listing starts.
 
-   - FILE_LIST_RESPONSE is defined
-   - FILE_LIST_RESPONSE.success = True
-   - FILE_LIST_RESPONSE.directory contains "set_QA"
+3. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA``
+
+:red-text:`Check 2:` FILE_LIST_RESPONSE succeeds with directory = "set_QA" less than T after step 2's
+request. The backend lists one folder at a time, so this shows the stopped listing ended early.
+
+:red-text:`Check 3:` no FILE_LIST_RESPONSE arrives for step 2's request, even 2 T + 1000 ms after it
+
+4. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` again, then for ``set_QA``
+
+:red-text:`Check 4:` the first runs to the end with as many files as in step 1, so the stop does not
+carry over, and the second succeeds within 1200 ms

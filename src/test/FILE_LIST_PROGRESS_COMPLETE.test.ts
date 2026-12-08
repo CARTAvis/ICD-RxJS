@@ -1,70 +1,159 @@
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
+import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
-import config from './config.json';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    LARGE_FILES_SUBDIRECTORY,
+    LIST_FILE_TIMEOUT,
+    OPEN_LARGE_FILES_TIMEOUT,
+    TEST_SUBDIRECTORY,
+    TEST_SERVER_URL,
+} from './CommonHelpers';
+import {
+    assertListProgress,
+    entryNames,
+    IMAGE_FILE_TYPES,
+    listWithProgress,
+    PROGRESS_EXPECTED_AFTER_MS,
+    relativeDirectory,
+    TimedListing,
+} from './FileListHelpers';
 
-let testServerUrl: string = config.serverURL0;
-let testSubdirectory: string = config.path.large_files;
-let testBackendSubdirectory: string = config.path.QA;
-let connectTimeout: number = config.timeout.connection;
-let openLargeFilesTimeout: number = config.timeout.openLargeFiles;
-
+/**
+ * A listing of a folder of many files, run to the end, as the file browser requests it: filter mode
+ * Content, the frontend's default, which reads each file to tell whether it is an image.
+ *
+ * The folder holds FITS, CASA and MIRIAD images, copies of them, and text, CRTF region, Python and
+ * log files. The listing is checked against the AllFiles listing of the same folder, which lists
+ * every entry, so the test holds for any copy of the folder: the Content listing has to hold only
+ * images and folders, every one of them an entry of the folder, and every FITS file of the folder.
+ *
+ * LIST_PROGRESS arrives only if the listing runs more than 5 s; on a fast machine none does. Each
+ * one which arrives is checked, and a listing of 7 s or more has to have sent at least one.
+ */
 interface AssertItem {
-    filelist: CARTA.IFileListRequest;
-    checkBackendlist: CARTA.IFileListRequest;
+    largeFolder: CARTA.IFileListRequest;
+    otherFolder: CARTA.IFileListRequest;
 }
 
 let assertItem: AssertItem = {
-    filelist: { directory: testSubdirectory },
-    checkBackendlist: { directory: testBackendSubdirectory },
+    largeFolder: { directory: LARGE_FILES_SUBDIRECTORY, filterMode: CARTA.FileListFilterMode.Content },
+    otherFolder: { directory: TEST_SUBDIRECTORY, filterMode: CARTA.FileListFilterMode.Content },
 };
 
-let basepath: string;
-describe('FILE_LIST_PROGRESS_COMPLETE test: Test ListProgress with loading the folder which contains many files and wait until loading all files.', () => {
-    const msgController = MessageController.Instance;
-    describe(`Register a session`, () => {
-        beforeAll(async () => {
-            let registerViewerAck = await msgController.connect(testServerUrl);
-        }, connectTimeout);
+/** A FITS file of the folder or a copy of one, e.g. "image_7.fits" or "image_7.fits copy" */
+const FITS_NAME = /\.fits( copy)?$/;
+/** The files of the folder which are not images */
+const NON_IMAGE_NAME = /\.(txt|crtf|py|log|last)( copy)?$/;
 
-        checkConnection();
-        test(`Get basepath`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            assertItem.filelist.directory = basepath + '/' + assertItem.filelist.directory;
-            assertItem.checkBackendlist.directory = basepath + '/' + assertItem.checkBackendlist.directory;
+describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many files, run to the end', () => {
+    const msgController = MessageController.Instance;
+    beforeAll(async () => {
+        await msgController.connect(TEST_SERVER_URL);
+    }, CONNECTION_TIMEOUT);
+
+    checkConnection();
+
+    test(`Get the base path and prefix the folders with it`, async () => {
+        await assertBasePath([assertItem.largeFolder, assertItem.otherFolder]);
+    });
+
+    let listing: TimedListing;
+    let allFiles: CARTA.IFileListResponse;
+
+    describe(`FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}"`, () => {
+        test(
+            `FILE_LIST_RESPONSE should arrive within ${OPEN_LARGE_FILES_TIMEOUT} ms, with success = true`,
+            async () => {
+                listing = await listWithProgress(assertItem.largeFolder.directory, assertItem.largeFolder.filterMode);
+                expect(listing.response.success).toBe(true);
+                expect(listing.response.message ?? '').toEqual('');
+            },
+            OPEN_LARGE_FILES_TIMEOUT
+        );
+
+        test(`FILE_LIST_RESPONSE.directory should be "${LARGE_FILES_SUBDIRECTORY}" and its parent "${TEST_SUBDIRECTORY}"`, () => {
+            expect(relativeDirectory(listing.response.directory)).toEqual(LARGE_FILES_SUBDIRECTORY);
+            expect(listing.response.parent).toEqual(TEST_SUBDIRECTORY);
         });
 
-        describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
-            beforeAll(async () => {
-                msgController.closeFile(-1);
-            }, connectTimeout);
-
-            let Response: any;
-            test(
-                `Receive a series of ListProgress until the backend sent FileListResponse:`,
-                async () => {
-                    Response = await msgController.getFileList(
-                        assertItem.filelist.directory,
-                        assertItem.filelist.filterMode
-                    );
-                    expect(Response.success).toEqual(true);
-                },
-                openLargeFilesTimeout
-            );
-
-            test(`Check the backend is still alive:`, async () => {
-                //check the backend is still alive
-                let BackendStatus = await msgController.getFileList(
-                    assertItem.checkBackendlist.directory,
-                    assertItem.checkBackendlist.filterMode
+        test(
+            `FILE_LIST_RESPONSE of the same folder in AllFiles mode should arrive within ${OPEN_LARGE_FILES_TIMEOUT} ms`,
+            async () => {
+                allFiles = await msgController.getFileList(
+                    assertItem.largeFolder.directory,
+                    CARTA.FileListFilterMode.AllFiles
                 );
-                expect(BackendStatus).toBeDefined();
-                expect(BackendStatus.success).toBe(true);
-                expect(BackendStatus.directory).toContain('set_QA');
+                expect(allFiles.success).toBe(true);
+                // Without these, the checks below would hold for an empty folder
+                expect(allFiles.files.filter((file) => FITS_NAME.test(file.name)).length).toBeGreaterThan(0);
+                expect(allFiles.files.filter((file) => NON_IMAGE_NAME.test(file.name)).length).toBeGreaterThan(0);
+            },
+            OPEN_LARGE_FILES_TIMEOUT
+        );
+
+        test(`every entry listed should be an entry of the folder, listed once, and not hidden`, () => {
+            const names = entryNames(listing.response);
+            const folderEntries = new Set(entryNames(allFiles));
+            expect(names.length).toBeGreaterThan(0);
+            expect(new Set(names).size).toEqual(names.length);
+            expect(names.filter((name) => !folderEntries.has(name))).toEqual([]);
+            expect(names.filter((name) => name.startsWith('.'))).toEqual([]);
+        });
+
+        test(`every subdirectory listed should be a folder`, () => {
+            const folders = new Set(allFiles.subdirectories.map((dir) => dir.name));
+            expect(listing.response.subdirectories.filter((dir) => !folders.has(dir.name))).toEqual([]);
+        });
+
+        test(`every file listed should be a FITS, CASA, MIRIAD or HDF5 image, and no text, region, Python or log file`, () => {
+            const files = listing.response.files;
+            expect(files.filter((file) => !IMAGE_FILE_TYPES.includes(file.type))).toEqual([]);
+            expect(files.filter((file) => NON_IMAGE_NAME.test(file.name))).toEqual([]);
+        });
+
+        test(`every FITS file of the folder should be listed, as FITS`, () => {
+            const fitsInFolder = allFiles.files
+                .filter((file) => FITS_NAME.test(file.name))
+                .map((file) => file.name)
+                .sort();
+            const fitsListed = listing.response.files
+                .filter((file) => file.type === CARTA.FileType.FITS)
+                .map((file) => file.name)
+                .sort();
+            expect(fitsListed).toEqual(fitsInFolder);
+        });
+
+        test(`each LIST_PROGRESS should come before FILE_LIST_RESPONSE and count the entries checked; a listing of ${PROGRESS_EXPECTED_AFTER_MS} ms or more should send at least one`, () => {
+            const folderEntryCount = allFiles.files.length + allFiles.subdirectories.length;
+            console.log(
+                `Listing took ${listing.elapsedMs} ms and sent ${listing.progress.length} LIST_PROGRESS:`,
+                listing.progress.map(
+                    ({ progress, arrivedMs }) => `${progress.checkedCount}/${progress.totalCount} at ${arrivedMs} ms`
+                )
+            );
+            // nEntries also counts hidden entries, which AllFiles leaves out
+            assertListProgress(listing, Number.MAX_SAFE_INTEGER);
+            listing.progress.forEach(({ progress }) => {
+                expect(progress.totalCount).toBeGreaterThanOrEqual(folderEntryCount);
             });
         });
-
-        afterAll(() => msgController.closeConnection());
     });
+
+    test(
+        `FILE_LIST_REQUEST of "${TEST_SUBDIRECTORY}" afterwards should succeed within ${LIST_FILE_TIMEOUT} ms`,
+        async () => {
+            const response = await msgController.getFileList(
+                assertItem.otherFolder.directory,
+                assertItem.otherFolder.filterMode
+            );
+            expect(response.success).toBe(true);
+            expect(relativeDirectory(response.directory)).toEqual(TEST_SUBDIRECTORY);
+            expect(response.subdirectories.map((dir) => dir.name)).toContain('set_lotsFiles2');
+        },
+        LIST_FILE_TIMEOUT
+    );
+
+    afterAll(() => msgController.closeConnection());
 });

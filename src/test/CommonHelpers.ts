@@ -9,11 +9,13 @@ import config from './config.json';
 
 export const TEST_SERVER_URL: string = config.serverURL0;
 export const TEST_SUBDIRECTORY: string = config.path.QA;
+export const LARGE_FILES_SUBDIRECTORY: string = config.path.large_files;
 export const CATALOG_LARGE_SUBDIRECTORY: string = config.path.catalogLarge;
 export const CATALOG_ARTIFICIAL_SUBDIRECTORY: string = config.path.catalogArtificial;
 export const CONNECTION_TIMEOUT: number = config.timeout.connection;
 export const OPEN_FILE_TIMEOUT: number = config.timeout.openFile;
 export const READ_FILE_TIMEOUT: number = config.timeout.readFile;
+export const LIST_FILE_TIMEOUT: number = config.timeout.listFile;
 export const READ_LARGE_IMAGE_TIMEOUT: number = config.timeout.readLargeImage;
 export const OPEN_LARGE_FILES_TIMEOUT: number = config.timeout.openLargeFiles;
 export const OPEN_CATALOG_LARGE_TIMEOUT: number = config.timeout.openCatalogLarge;
