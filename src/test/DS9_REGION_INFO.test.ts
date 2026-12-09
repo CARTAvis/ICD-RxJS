@@ -4,13 +4,17 @@ import { MessageController } from './MessageController';
 import {
     assertBasePath,
     CONNECTION_TIMEOUT,
+    EXPORT_REGION_TIMEOUT,
     LIST_FILE_TIMEOUT,
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     REGION_SUBDIRECTORY,
+    SAVE_SUBDIRECTORY,
+    SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
 } from './CommonHelpers';
+import { runFileName } from './RegionHelpers';
 
 /**
  * The region file browser: REGION_LIST_REQUEST lists the region files of a folder, and
@@ -20,6 +24,10 @@ import {
  * The folder is given relative to the top-level folder, as the frontend sends the directory a list
  * response returned. The two files are DS9 region files written by CARTA, one in world and one in
  * pixel coordinates, which DS9_REGION_IMPORT_INTERNAL imports.
+ *
+ * The list is asked for in Content mode, in which the backend tells a region file by its first line
+ * rather than by its extension. To show that, a point region is exported as a DS9 file named ".txt",
+ * under a name unique to the run: Content mode has to list it as DS9_REG, and Extension mode not at all.
  */
 interface RegionFileCase {
     name: string;
@@ -35,6 +43,9 @@ interface AssertItem {
         parent: string;
     };
     regionFiles: RegionFileCase[];
+    /** A region file named for neither DS9 nor CRTF, but which starts with the DS9 header */
+    neutralExport: CARTA.IExportRegion;
+    neutralRegion: CARTA.IRegionInfo;
 }
 
 const HEADER = [
@@ -53,6 +64,18 @@ let assertItem: AssertItem = {
     regionList: {
         directory: REGION_SUBDIRECTORY,
         parent: TEST_SUBDIRECTORY,
+    },
+    neutralExport: {
+        directory: SAVE_SUBDIRECTORY,
+        file: runFileName('DS9_REGION_INFO_content.txt'),
+        type: CARTA.FileType.DS9_REG,
+        coordType: CARTA.CoordinateType.PIXEL,
+        fileId: 0,
+    },
+    neutralRegion: {
+        regionType: CARTA.RegionType.POINT,
+        controlPoints: [{ x: 320, y: 400 }],
+        rotation: 0,
     },
     regionFiles: [
         {
@@ -108,12 +131,6 @@ let assertItem: AssertItem = {
     ],
 };
 
-/** The region file type the backend gives a file whose header it recognises, by its extension. */
-const TYPE_BY_EXTENSION: { [extension: string]: CARTA.FileType } = {
-    reg: CARTA.FileType.DS9_REG,
-    crtf: CARTA.FileType.CRTF,
-};
-
 describe('DS9_REGION_INFO: Testing the list and info of DS9 region files', () => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
@@ -122,8 +139,8 @@ describe('DS9_REGION_INFO: Testing the list and info of DS9 region files', () =>
 
     checkConnection();
 
-    test(`Get the base path and prefix the image directory with it`, async () => {
-        await assertBasePath([assertItem.openFile]);
+    test(`Get the base path and prefix the image and save directories with it`, async () => {
+        await assertBasePath([assertItem.openFile, assertItem.neutralExport]);
     });
 
     // The frontend browses region files for an open image
@@ -162,10 +179,10 @@ describe('DS9_REGION_INFO: Testing the list and info of DS9 region files', () =>
             expect(regionListResponse.subdirectories ?? []).toEqual([]);
         });
 
-        test(`every file listed should be a .reg file of type DS9_REG or a .crtf file of type CRTF`, () => {
+        test(`every file listed should be of type DS9_REG or CRTF`, () => {
             expect(regionListResponse.files.length).toBeGreaterThan(0);
             const mistyped = regionListResponse.files
-                .filter((file) => file.type !== TYPE_BY_EXTENSION[file.name.split('.').pop()])
+                .filter((file) => file.type !== CARTA.FileType.DS9_REG && file.type !== CARTA.FileType.CRTF)
                 .map((file) => `${file.name}: ${CARTA.FileType[file.type]}`);
             expect(mistyped).toEqual([]);
         });
@@ -207,6 +224,53 @@ describe('DS9_REGION_INFO: Testing the list and info of DS9 region files', () =>
                 expect(regionFileInfoResponse.contents).toEqual(regionFile.contents);
             });
         });
+    });
+
+    describe(`A DS9 region file named "${assertItem.neutralExport.file}"`, () => {
+        const request = assertItem.neutralExport;
+        const listed = (response: CARTA.IRegionListResponse) =>
+            (response.files ?? []).filter((file) => file.name === request.file);
+
+        test(
+            `SET_REGION and EXPORT_REGION of a point in pixel coordinates should succeed`,
+            async () => {
+                const setRegionAck = await msgController.setRegion(request.fileId, -1, assertItem.neutralRegion);
+                expect(setRegionAck.success).toBe(true);
+                const exportRegionAck = await msgController.exportRegion(
+                    request.directory,
+                    request.file,
+                    request.type,
+                    request.coordType,
+                    request.fileId,
+                    new Map([[setRegionAck.regionId, { color: '#2EE6D6', lineWidth: 2, dashList: [], name: '' }]])
+                );
+                expect(exportRegionAck.success).toBe(true);
+            },
+            SET_REGION_TIMEOUT + EXPORT_REGION_TIMEOUT
+        );
+
+        test(
+            `REGION_LIST_REQUEST in Content mode should list it once, as DS9_REG, by its header`,
+            async () => {
+                const response = await msgController.getRegionList(request.directory, CARTA.FileListFilterMode.Content);
+                expect(response.success).toBe(true);
+                expect(listed(response).map((file) => CARTA.FileType[file.type])).toEqual(['DS9_REG']);
+            },
+            LIST_FILE_TIMEOUT
+        );
+
+        test(
+            `REGION_LIST_REQUEST in Extension mode should not list it, as ".txt" names no region file`,
+            async () => {
+                const response = await msgController.getRegionList(
+                    request.directory,
+                    CARTA.FileListFilterMode.Extension
+                );
+                expect(response.success).toBe(true);
+                expect(listed(response)).toEqual([]);
+            },
+            LIST_FILE_TIMEOUT
+        );
     });
 
     afterAll(() => msgController.closeConnection());

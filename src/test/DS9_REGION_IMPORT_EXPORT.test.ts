@@ -20,6 +20,7 @@ import {
     describeRegion,
     DS9_HEADER_PATTERN,
     ExpectedRegion,
+    runFileName,
 } from './RegionHelpers';
 
 /**
@@ -37,6 +38,8 @@ import {
  * ANNTEXT region, so the file's 11 region lines are 10 regions. The vector's end is computed from its
  * length and angle, so control points are compared within 0.0001 pixel for a pixel file, and within
  * 0.001 pixel for the world export, which passes through the coordinate conversion.
+ *
+ * Each export is written under a name unique to the run, so it is read back only if this run wrote it.
  */
 interface ImportedRegion extends ExpectedRegion {
     style: CARTA.IRegionStyle;
@@ -202,7 +205,7 @@ let assertItem: AssertItem = {
         {
             exportRegion: {
                 directory: SAVE_SUBDIRECTORY,
-                file: 'M17_SWex_testRegions_pix_export_to_world.reg',
+                file: runFileName('M17_SWex_testRegions_pix_export_to_world.reg'),
                 type: CARTA.FileType.DS9_REG,
                 coordType: CARTA.CoordinateType.WORLD,
                 fileId: 0,
@@ -214,7 +217,7 @@ let assertItem: AssertItem = {
         {
             exportRegion: {
                 directory: SAVE_SUBDIRECTORY,
-                file: 'M17_SWex_testRegions_pix_export_to_pix.reg',
+                file: runFileName('M17_SWex_testRegions_pix_export_to_pix.reg'),
                 type: CARTA.FileType.DS9_REG,
                 coordType: CARTA.CoordinateType.PIXEL,
                 fileId: 0,
@@ -329,7 +332,7 @@ describe('DS9_REGION_IMPORT_EXPORT: Testing a round trip of a DS9 region file th
             test(
                 `the file should hold the imported file's region lines, in ${exportCase.coordinateSystem} coordinates`,
                 async () => {
-                    const info = await msgController.getRegionFileInfo(SAVE_SUBDIRECTORY, request.file);
+                    const info = await msgController.getRegionFileInfo(request.directory, request.file);
                     expect(info.success).toBe(true);
                     expect(info.fileInfo.type).toEqual(CARTA.FileType.DS9_REG);
 

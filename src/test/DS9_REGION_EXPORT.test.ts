@@ -21,6 +21,7 @@ import {
     DS9_GLOBAL_LINE,
     DS9_HEADER_PATTERN,
     ExpectedRegion,
+    runFileName,
 } from './RegionHelpers';
 
 /**
@@ -42,7 +43,10 @@ import {
  * within 0.005 pixel from the pixel file, whose values are rounded to 2 decimals.
  *
  * The frontend asks before it overwrites a file: EXPORT_REGION with overwrite = false to an existing
- * file has to fail and ask for confirmation.
+ * file has to fail and ask for confirmation, and leave the file as it was. The refused export sends
+ * one region in another style, so a file written anyway would read differently.
+ *
+ * Each file is written under a name unique to the run, so it is read back only if this run wrote it.
  */
 interface ExportCase {
     exportRegion: CARTA.IExportRegion;
@@ -57,6 +61,8 @@ interface AssertItem {
     openFile: CARTA.IOpenFile;
     regions: ExpectedRegion[];
     regionStyle: CARTA.IRegionStyle;
+    /** The style of the export which may not overwrite the file */
+    refusedStyle: CARTA.IRegionStyle;
     exports: ExportCase[];
 }
 
@@ -201,11 +207,12 @@ let assertItem: AssertItem = {
     },
     regions: REGIONS,
     regionStyle: { color: '#2EE6D6', lineWidth: 2, dashList: [], name: '' },
+    refusedStyle: { color: '#FF0000', lineWidth: 5, dashList: [4, 2], name: '' },
     exports: [
         {
             exportRegion: {
                 directory: SAVE_SUBDIRECTORY,
-                file: 'M17_SWex_handMadeRegions_world.reg',
+                file: runFileName('M17_SWex_handMadeRegions_world.reg'),
                 type: CARTA.FileType.DS9_REG,
                 coordType: CARTA.CoordinateType.WORLD,
                 fileId: 0,
@@ -222,7 +229,7 @@ let assertItem: AssertItem = {
         {
             exportRegion: {
                 directory: SAVE_SUBDIRECTORY,
-                file: 'M17_SWex_handMadeRegions_pix.reg',
+                file: runFileName('M17_SWex_handMadeRegions_pix.reg'),
                 type: CARTA.FileType.DS9_REG,
                 coordType: CARTA.CoordinateType.PIXEL,
                 fileId: 0,
@@ -309,6 +316,7 @@ describe('DS9_REGION_EXPORT: Testing export of regions to DS9 region files', () 
         const request = exportCase.exportRegion;
         const coordinates = CARTA.CoordinateType[request.coordType];
         const lastRegionId = exportCase.firstRegionId + assertItem.regions.length - 1;
+        let exportedContents: string[];
 
         describe(`EXPORT_REGION in ${coordinates} coordinates to "${request.file}"`, () => {
             test(
@@ -334,9 +342,10 @@ describe('DS9_REGION_EXPORT: Testing export of regions to DS9 region files', () 
                     ? `the file should hold the DS9 header and the ${REGIONS.length} regions, line for line`
                     : `the file should hold the DS9 header and the ${REGIONS.length} regions, as ${REGION_NAMES.join(', ')}`,
                 async () => {
-                    const info = await msgController.getRegionFileInfo(SAVE_SUBDIRECTORY, request.file);
+                    const info = await msgController.getRegionFileInfo(request.directory, request.file);
                     expect(info.success).toBe(true);
                     expect(info.fileInfo.type).toEqual(CARTA.FileType.DS9_REG);
+                    exportedContents = info.contents;
 
                     const [header, ...lines] = info.contents;
                     expect(header).toMatch(DS9_HEADER_PATTERN);
@@ -350,7 +359,7 @@ describe('DS9_REGION_EXPORT: Testing export of regions to DS9 region files', () 
             );
 
             test(
-                `EXPORT_REGION to the same file with overwrite = false should fail and ask for confirmation`,
+                `EXPORT_REGION of region 1 in another style to the same file, with overwrite = false, should fail and ask for confirmation`,
                 async () => {
                     await expect(
                         msgController.exportRegion(
@@ -359,7 +368,7 @@ describe('DS9_REGION_EXPORT: Testing export of regions to DS9 region files', () 
                             request.type,
                             request.coordType,
                             request.fileId,
-                            regionStyles(),
+                            new Map([[1, assertItem.refusedStyle]]),
                             false
                         )
                     ).rejects.toMatchObject({
@@ -369,6 +378,17 @@ describe('DS9_REGION_EXPORT: Testing export of regions to DS9 region files', () 
                     });
                 },
                 EXPORT_REGION_TIMEOUT
+            );
+
+            test(
+                `the file should be as it was before the refused export`,
+                async () => {
+                    expect(exportedContents).toBeDefined();
+                    const info = await msgController.getRegionFileInfo(request.directory, request.file);
+                    expect(info.success).toBe(true);
+                    expect(info.contents).toEqual(exportedContents);
+                },
+                READ_FILE_TIMEOUT
             );
 
             describe(`IMPORT_REGION of the exported file`, () => {

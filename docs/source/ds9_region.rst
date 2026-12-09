@@ -89,7 +89,7 @@ and REGION_HISTOGRAM_DATA arrives
 
    - success = True, directory = "set_QA/regionTest", parent = "set_QA", and no subdirectories
 
-   - every file listed is a ``.reg`` file of type DS9_REG or a ``.crtf`` file of type CRTF
+   - every file listed is of type DS9_REG or CRTF
 
    - "M17_SWex_regionSet1_world_v4.reg" is listed once, as DS9_REG of 1536 bytes, and
      "M17_SWex_regionSet1_pix_v4.reg" once, as DS9_REG of 1201 bytes
@@ -109,6 +109,18 @@ and REGION_HISTOGRAM_DATA arrives
 
    - contents = every line of the file: the header, the global properties, the coordinate system
      (``icrs`` or ``image``), the 16 regions, and an empty last line, as the file ends with a newline
+
+4. Frontend sends: **SET_REGION** for a point at (320, 400), and **EXPORT_REGION** of it in pixel
+   coordinates to ``<base path>/set_QA/tmp/DS9_REGION_INFO_content_<run>.txt``, a DS9 file whose
+   extension names no region format. ``<run>`` is unique to each run, so the file is always new
+
+:red-text:`Check 4:` SET_REGION_ACK and EXPORT_REGION_ACK have success = True
+
+5. Frontend sends: **REGION_LIST_REQUEST** for ``<base path>/set_QA/tmp``, once with
+   ``filter_mode = Content`` and once with ``filter_mode = Extension``
+
+:red-text:`Check 5:` in Content mode, which reads each file's first line, the file is listed once,
+as DS9_REG; in Extension mode it is not listed
 
 DS9_REGION_IMPORT_INTERNAL
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -274,15 +286,16 @@ and REGION_HISTOGRAM_DATA arrives
      "CARTA REGION TEST", font "Helvetica", size 20, style "normal"
 
 3. Frontend sends: **EXPORT_REGION** to ``<base path>/set_QA/tmp``, with the styles of Check 2, once in
-   world coordinates to ``M17_SWex_testRegions_pix_export_to_world.reg`` and once in pixel coordinates
-   to ``M17_SWex_testRegions_pix_export_to_pix.reg``
+   world coordinates to ``M17_SWex_testRegions_pix_export_to_world_<run>.reg`` and once in pixel
+   coordinates to ``M17_SWex_testRegions_pix_export_to_pix_<run>.reg``. ``<run>`` is unique to each
+   run, so a file left by an earlier run is never read back
 
 :red-text:`Check 3:` for each export:
 
    - EXPORT_REGION_ACK arrives within 500 ms, with success = True, no message and no contents
 
-   - REGION_FILE_INFO_RESPONSE for the file has success = True, type = DS9_REG, and a header line
-     ``# Region file format: DS9 CARTA <version>``
+   - REGION_FILE_INFO_RESPONSE for the file, in the directory it was exported to, has success = True,
+     type = DS9_REG, and a header line ``# Region file format: DS9 CARTA <version>``
 
    - the pixel file's other lines are those of ``M17_SWex_testRegions_pix.reg``, exactly
 
@@ -326,15 +339,16 @@ and REGION_HISTOGRAM_DATA arrives
 
 3. Frontend sends: **EXPORT_REGION** of regions 1 to 16, each with style color = "#2EE6D6",
    line_width = 2, to ``<base path>/set_QA/tmp``: in world coordinates to
-   ``M17_SWex_handMadeRegions_world.reg``, then in pixel coordinates to
-   ``M17_SWex_handMadeRegions_pix.reg``
+   ``M17_SWex_handMadeRegions_world_<run>.reg``, then in pixel coordinates to
+   ``M17_SWex_handMadeRegions_pix_<run>.reg``. ``<run>`` is unique to each run, so a file left by an
+   earlier run is never read back
 
 :red-text:`Check 3:` for each export:
 
    - EXPORT_REGION_ACK arrives within 500 ms, with success = True, no message and no contents
 
-   - REGION_FILE_INFO_RESPONSE for the file has success = True, type = DS9_REG, a header line
-     ``# Region file format: DS9 CARTA <version>``, CARTA's global properties line, and the coordinate
+   - REGION_FILE_INFO_RESPONSE for the file, in the directory it was exported to, has success = True,
+     type = DS9_REG, a header line ``# Region file format: DS9 CARTA <version>``, CARTA's global properties line, and the coordinate
      system, ``icrs`` or ``image``
 
    - the pixel file's region lines are, exactly:
@@ -361,10 +375,12 @@ and REGION_HISTOGRAM_DATA arrives
    - the world file's region lines are the same regions, in the same order, with the same properties
 
 4. Frontend sends: **EXPORT_REGION** to the same file again, with ``overwrite = false``, as the
-   frontend does before it asks whether to overwrite
+   frontend does before it asks whether to overwrite. It sends region 1 only, with color = "#FF0000",
+   line_width = 5 and dash list [4, 2], so a file written anyway would read differently
 
 :red-text:`Check 4:` the export fails: success = False, message = "Export region failed: cannot
-overwrite existing file.", and overwrite_confirmation_required = True
+overwrite existing file.", and overwrite_confirmation_required = True; and REGION_FILE_INFO_RESPONSE
+for the file returns the same lines as in Check 3
 
 5. Frontend sends: **IMPORT_REGION** for the exported file
 
