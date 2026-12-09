@@ -66,8 +66,13 @@ itself are both NaN, but their bytes differ.
 
 The expected values are the image's own pixels, read from the FITS files, and are compared exactly:
 a cursor profile passes pixel values through unchanged. Where a profile is too long to write out, it
-is checked against its length, its number of NaN values, the sum of the others in index order, and a
-few values written out in full.
+is checked against its length, the exact runs of NaN values, the sum of the other values and the sum of
+each of them times its index, both in index order, and a few values written out in full. So a value
+which moves is caught even where no value is written out.
+
+Every response is collected until all the expected messages have arrived, then for 500 ms more, so
+that a message sent twice is caught. A request which should draw no reply has to have been sent: a
+client which could not send it would otherwise pass.
 
 Behaviour of the backend which the tests rely on:
 
@@ -205,14 +210,15 @@ column 321 (800 values, 275 NaN)
 :red-text:`Check 3:` for each, one SPATIAL_PROFILE_DATA within 3000 ms with x, y, channel = 0,
 stokes = 0 and:
 
-   - (314, 393): value = -0.004026404581964016; the x profile has 184 NaN of 640, the y profile 275
-     NaN of 800
+   - (314, 393): value = -0.004026404581964016; the x profile is NaN at 0–91 and 548–639, the y profile
+     at 0–137 and 663–799
 
-   - (596, 292): value = NaN; the x profile has 174 NaN of 640, and the y profile is NaN from end to
-     end
+   - (596, 292): value = NaN; the x profile is NaN at 0–86 and 553–639, and the y profile is NaN from
+     end to end
 
-   - each profile's finite values add up to the sum read from the file, a few values match it
-     exactly, and each profile holds the cursor value where it crosses the cursor
+   - each profile's finite values, and each of them times its index, add up to the sums read from the
+     file; a few values match it exactly; and each profile holds the cursor value where it crosses the
+     cursor
 
 CURSOR_SPECTRAL_PROFILE
 ~~~~~~~~~~~~~~~~~~~~~~~

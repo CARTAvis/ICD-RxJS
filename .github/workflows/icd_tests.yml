@@ -8,7 +8,7 @@ on:
         required: true
         default: 'dev'
       file_browser_animator_icd_tests:
-        description: 'File-Browser and Animator'
+        description: 'File-Browser, Animator, Contour and Cursor'
         required: false
         type: boolean
       region_statistics_manipulation_icd_tests:

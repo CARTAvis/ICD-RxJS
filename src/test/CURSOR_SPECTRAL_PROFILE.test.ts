@@ -180,7 +180,7 @@ describe('CURSOR_SPECTRAL_PROFILE: Testing if cursor spectral profiles are deliv
                         msgController.setSpectralRequirements(assertItem.spectralRequirements);
                         requirementsResponse = await requirementsStream;
                     },
-                    CURSOR_TIMEOUT
+                    CURSOR_TIMEOUT + 2 * QUIET_TIME
                 );
 
                 test(`SPATIAL_PROFILE_DATA.value should be the pixel's value in channel 0`, () => {
@@ -204,7 +204,7 @@ describe('CURSOR_SPECTRAL_PROFILE: Testing if cursor spectral profiles are deliv
                         msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                         response = await cursorStream;
                     },
-                    CURSOR_TIMEOUT
+                    CURSOR_TIMEOUT + QUIET_TIME
                 );
 
                 test(`SPATIAL_PROFILE_DATA.value should be NaN`, () => {

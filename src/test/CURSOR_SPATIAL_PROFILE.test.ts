@@ -226,7 +226,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                 response = await cursorResponse;
             },
-            CURSOR_TIMEOUT
+            CURSOR_TIMEOUT + QUIET_TIME
         );
 
         test(`it should carry the value at pixel (${cursor.pixel.x}, ${cursor.pixel.y}) and no profiles`, () => {
@@ -246,7 +246,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 msgController.setSpatialRequirements(spatialRequirements(FULL_RESOLUTION));
                 response = await cursorResponse;
             },
-            CURSOR_TIMEOUT
+            CURSOR_TIMEOUT + QUIET_TIME
         );
 
         test(`it should carry row ${pixel.y} as the x profile and column ${pixel.x} as the y profile`, () => {
@@ -265,7 +265,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                     msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                     response = await cursorResponse;
                 },
-                CURSOR_TIMEOUT
+                CURSOR_TIMEOUT + QUIET_TIME
             );
 
             test(`it should be for pixel (${cursor.pixel.x}, ${cursor.pixel.y}), with row ${cursor.pixel.y} and column ${cursor.pixel.x} as its profiles`, () => {
@@ -301,7 +301,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                 assertCursorMessage(await cursorResponse, cursor.pixel);
             },
-            CURSOR_TIMEOUT
+            CURSOR_TIMEOUT + QUIET_TIME
         );
 
         test(
@@ -325,7 +325,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 msgController.setSpatialRequirements(spatialRequirements(requests));
                 response = await cursorResponse;
             },
-            CURSOR_TIMEOUT
+            CURSOR_TIMEOUT + QUIET_TIME
         );
 
         test(`the x profile should be pixels ${requests.x.start} to ${requests.x.end - 1} of row ${pixel.y}, the y profile pixels ${requests.y.start} to ${requests.y.end - 1} of column ${pixel.x}`, () => {
@@ -345,7 +345,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 msgController.setSpatialRequirements(spatialRequirements(requests));
                 response = await cursorResponse;
             },
-            CURSOR_TIMEOUT
+            CURSOR_TIMEOUT + QUIET_TIME
         );
 
         // The image has no mipmap dataset, so the backend decimates the full-resolution profile

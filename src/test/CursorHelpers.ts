@@ -1,5 +1,6 @@
 import { CARTA } from 'carta-protobuf';
 import { MessageController } from './MessageController';
+import { QUIET_TIME } from './CommonHelpers';
 
 /**
  * Shared steps for the CURSOR_* tests. A profile arrives as the bytes of a float array, so the tests
@@ -90,31 +91,58 @@ export function assertSameValue(value: number, expected: number) {
 
 /**
  * What a long profile is checked against when writing out every value would bury the test in numbers:
- * how many values are NaN, the sum of the others in index order, and a few values written out in full.
- * Together these change if any value moves, appears or disappears.
+ * exactly which values are NaN, the sum of the others in index order, the sum of each of them times
+ * its index, and a few values written out in full.
+ *
+ * The NaN runs pin every NaN to its place, so a NaN which trades places with a finite value is caught
+ * even where no sample is taken. The index-weighted sum changes if two finite values trade places.
  */
 export interface ProfileSummary {
     length: number;
-    nanCount: number;
+    /** Each run of NaN values as [first index, index after the last], in order */
+    nanRuns: [number, number][];
     finiteSum: number;
+    /** The sum over finite values of index * value, in index order */
+    indexWeightedSum: number;
     samples: { [index: number]: number };
+}
+
+/** The number of NaN values a summary describes */
+export function nanCount(summary: ProfileSummary): number {
+    return summary.nanRuns.reduce((count, [first, after]) => count + after - first, 0);
+}
+
+/** Each run of NaN values in a profile, as [first index, index after the last] */
+export function nanRuns(values: ArrayLike<number>): [number, number][] {
+    const runs: [number, number][] = [];
+    for (let i = 0; i < values.length; i++) {
+        if (Number.isNaN(values[i])) {
+            if (runs.length && runs[runs.length - 1][1] === i) {
+                runs[runs.length - 1][1] = i + 1;
+            } else {
+                runs.push([i, i + 1]);
+            }
+        }
+    }
+    return runs;
 }
 
 export function assertProfileSummary(values: ArrayLike<number>, summary: ProfileSummary) {
     expect(values.length).toEqual(summary.length);
+    expect(nanRuns(values)).toEqual(summary.nanRuns);
 
-    let nanCount = 0;
     let finiteSum = 0;
+    let indexWeightedSum = 0;
     for (let i = 0; i < values.length; i++) {
-        if (Number.isNaN(values[i])) {
-            nanCount++;
-        } else {
+        if (!Number.isNaN(values[i])) {
             finiteSum += values[i];
+            indexWeightedSum += i * values[i];
         }
     }
-    expect(nanCount).toEqual(summary.nanCount);
-    // Added in the same order as the expected sum, so the two agree to the last few bits
+    // Added in the same order as the expected sums, so the two agree to the last few bits
     expect(finiteSum).toBeCloseTo(summary.finiteSum, 12);
+    // Up to about 100 in size; two neighbouring values trading places change it by about 1e-4
+    expect(indexWeightedSum).toBeCloseTo(summary.indexWeightedSum, 9);
 
     Object.entries(summary.samples).forEach(([index, expected]) => assertSameValue(values[Number(index)], expected));
 }
@@ -173,22 +201,30 @@ export interface CursorResponse {
  * coordinate given, its messages up to the one reporting progress = 1. Call this before sending the
  * request: the streams have to be subscribed first, or a quick response arrives before anything is
  * listening.
+ *
+ * Once all of that has arrived, keep listening for settleTime more, so that a message sent twice, or
+ * a second final profile, is collected too, and fails the checks on the count of messages.
  */
 export function collectCursorResponse(
     spatialCount: number,
-    spectralCoordinates: string[] = []
+    spectralCoordinates: string[] = [],
+    settleTime: number = QUIET_TIME
 ): Promise<CursorResponse> {
     const msgController = MessageController.Instance;
     const response: CursorResponse = { spatial: [], spectral: [] };
     const pendingCoordinates = new Set(spectralCoordinates);
 
     return new Promise((resolve) => {
+        let settling = false;
         const done = () => response.spatial.length >= spatialCount && pendingCoordinates.size === 0;
         const finish = () => {
-            if (done()) {
-                spatialSubscription.unsubscribe();
-                spectralSubscription.unsubscribe();
-                resolve(response);
+            if (done() && !settling) {
+                settling = true;
+                setTimeout(() => {
+                    spatialSubscription.unsubscribe();
+                    spectralSubscription.unsubscribe();
+                    resolve(response);
+                }, settleTime);
             }
         };
         const spatialSubscription = msgController.spatialProfileStream.subscribe((data) => {
@@ -237,12 +273,13 @@ export function assertSpectralProgress(response: CursorResponse, coordinate: str
 
 /**
  * Send a request and check that the backend answers it with nothing at all within the given time.
- * The count is taken before sending, so an answer however quick is counted.
+ * The count is taken before sending, so an answer however quick is counted. send has to report
+ * whether the request went out: silence from a client which could not send proves nothing.
  */
-export async function assertNoResponse(send: () => void, quietTime: number) {
+export async function assertNoResponse(send: () => boolean, quietTime: number) {
     const msgController = MessageController.Instance;
     const countBefore = msgController.messageReceiving();
-    send();
+    expect(send()).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, quietTime));
     expect(msgController.messageReceiving()).toEqual(countBefore);
 }

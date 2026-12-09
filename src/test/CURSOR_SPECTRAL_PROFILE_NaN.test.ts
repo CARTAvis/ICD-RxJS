@@ -14,6 +14,7 @@ import {
     assertBasePath,
     CONNECTION_TIMEOUT,
     CURSOR_TIMEOUT,
+    QUIET_TIME,
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     TEST_SERVER_URL,
@@ -144,7 +145,7 @@ describe('CURSOR_SPECTRAL_PROFILE_NaN: Testing if cursor spectral profiles with 
                         msgController.setSpectralRequirements(spectralRequirements);
                         requirementsResponse = await requirementsStream;
                     },
-                    CURSOR_TIMEOUT
+                    CURSOR_TIMEOUT + 2 * QUIET_TIME
                 );
 
                 test(`SPATIAL_PROFILE_DATA.value should be the pixel's value in channel 0 of Stokes I, which is NaN`, () => {

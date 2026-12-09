@@ -6,6 +6,7 @@ import {
     assertSameValue,
     collectCursorResponse,
     CursorResponse,
+    nanCount,
     ProfileSummary,
     spatialProfile,
     spatialProfileValues,
@@ -14,6 +15,7 @@ import {
     assertBasePath,
     CONNECTION_TIMEOUT,
     CURSOR_TIMEOUT,
+    QUIET_TIME,
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     TEST_SERVER_URL,
@@ -26,8 +28,9 @@ import {
  * NaN pixel of a column which is NaN from end to end.
  *
  * The expected values were read from channel 0 of the FITS file itself. A profile is checked against
- * its length, its number of NaN values, the sum of the others in index order, and a few values written
- * out in full: writing out all 640 or 800 values would bury the test in numbers.
+ * its length, the runs of NaN values, the sum of the others and of each of them times its index, in
+ * index order, and a few values written out in full: writing out all 640 or 800 values would bury the
+ * test in numbers.
  */
 const IMAGE_WIDTH = 640;
 const IMAGE_HEIGHT = 800;
@@ -74,8 +77,12 @@ let assertItem: AssertItem = {
         value: -0.0031492840498685837,
         xProfile: {
             length: IMAGE_WIDTH,
-            nanCount: 184,
+            nanRuns: [
+                [0, 92],
+                [548, 640],
+            ],
             finiteSum: -0.10585475269476774,
+            indexWeightedSum: -108.75972636722577,
             samples: {
                 0: NaN,
                 125: 0.0006966486107558012,
@@ -87,8 +94,12 @@ let assertItem: AssertItem = {
         },
         yProfile: {
             length: IMAGE_HEIGHT,
-            nanCount: 275,
+            nanRuns: [
+                [0, 138],
+                [663, 800],
+            ],
             finiteSum: -0.04289796949842639,
+            indexWeightedSum: -18.9394048171107,
             samples: {
                 0: NaN,
                 160: -0.004946411587297916,
@@ -105,8 +116,12 @@ let assertItem: AssertItem = {
             value: -0.004026404581964016,
             xProfile: {
                 length: IMAGE_WIDTH,
-                nanCount: 184,
+                nanRuns: [
+                    [0, 92],
+                    [548, 640],
+                ],
                 finiteSum: 0.2965424596113735,
+                indexWeightedSum: 48.01107315281479,
                 samples: {
                     0: NaN,
                     125: 0.001472692470997572,
@@ -118,8 +133,12 @@ let assertItem: AssertItem = {
             },
             yProfile: {
                 length: IMAGE_HEIGHT,
-                nanCount: 275,
+                nanRuns: [
+                    [0, 138],
+                    [663, 800],
+                ],
                 finiteSum: -0.17708201149662273,
+                indexWeightedSum: -154.46635715958246,
                 samples: {
                     0: NaN,
                     160: 0.001032545231282711,
@@ -136,8 +155,12 @@ let assertItem: AssertItem = {
             value: NaN,
             xProfile: {
                 length: IMAGE_WIDTH,
-                nanCount: 174,
+                nanRuns: [
+                    [0, 87],
+                    [553, 640],
+                ],
                 finiteSum: 0.2647479773509076,
+                indexWeightedSum: 50.34412564792683,
                 samples: {
                     0: NaN,
                     125: 0.01219400204718113,
@@ -149,8 +172,9 @@ let assertItem: AssertItem = {
             },
             yProfile: {
                 length: IMAGE_HEIGHT,
-                nanCount: IMAGE_HEIGHT,
+                nanRuns: [[0, IMAGE_HEIGHT]],
                 finiteSum: 0,
+                indexWeightedSum: 0,
                 samples: { 0: NaN, 400: NaN, 799: NaN },
             },
         },
@@ -251,7 +275,7 @@ describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossin
                 msgController.setSpatialRequirements(assertItem.spatialRequirements);
                 requirementsResponse = await requirementsStream;
             },
-            CURSOR_TIMEOUT
+            CURSOR_TIMEOUT + 2 * QUIET_TIME
         );
 
         test(`the first should carry the cursor value and no profiles`, () => {
@@ -274,14 +298,14 @@ describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossin
                     msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                     response = await cursorResponse;
                 },
-                CURSOR_TIMEOUT
+                CURSOR_TIMEOUT + QUIET_TIME
             );
 
             test(`SPATIAL_PROFILE_DATA.value should be ${cursor.value}`, () => {
                 assertCursorMessage(response, cursor);
             });
 
-            test(`the x profile should hold ${cursor.xProfile.nanCount} NaN of ${IMAGE_WIDTH}, the y profile ${cursor.yProfile.nanCount} NaN of ${IMAGE_HEIGHT}`, () => {
+            test(`the x profile should hold ${nanCount(cursor.xProfile)} NaN of ${IMAGE_WIDTH}, the y profile ${nanCount(cursor.yProfile)} NaN of ${IMAGE_HEIGHT}`, () => {
                 assertProfiles(response.spatial[0], cursor);
             });
         });
