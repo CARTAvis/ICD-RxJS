@@ -33,20 +33,66 @@ export const PROGRESS_EXPECTED_AFTER_MS = 7000;
 /** The file types a listing in Content or Extension mode may hold */
 export const IMAGE_FILE_TYPES = [CARTA.FileType.FITS, CARTA.FileType.CASA, CARTA.FileType.MIRIAD, CARTA.FileType.HDF5];
 
-/** FILE_LIST_REQUEST, after subscribing to LIST_PROGRESS, recording each message and when it came */
-export async function listWithProgress(directory: string, filterMode: CARTA.FileListFilterMode): Promise<TimedListing> {
+/** Time the jest test needs beyond a listing's own limit, to send STOP_FILE_LIST and fail cleanly */
+export const STOP_MARGIN_MS = 5000;
+
+/**
+ * Write a line to stdout at once. Jest holds console.log output until the test file ends, and loses
+ * it if CI cancels the job first, which is when it is needed most.
+ */
+export function logNow(line: string) {
+    process.stdout.write(`[FILE_LIST] ${new Date().toISOString()} ${line}\n`);
+}
+
+/**
+ * FILE_LIST_REQUEST, after subscribing to LIST_PROGRESS, recording each message and when it came,
+ * and logging each one as it arrives.
+ *
+ * If no FILE_LIST_RESPONSE arrives within timeoutMs, send STOP_FILE_LIST and reject. The backend
+ * goes on listing after the client gives up, and lists one folder at a time for every session, so an
+ * abandoned listing would hold up every later FILE_LIST_REQUEST, of any folder, until it ends. Give
+ * the jest test timeoutMs + STOP_MARGIN_MS, so that this runs before jest times the test out.
+ */
+export async function listWithProgress(
+    directory: string,
+    filterMode: CARTA.FileListFilterMode,
+    timeoutMs: number
+): Promise<TimedListing> {
     const msgController = MessageController.Instance;
     const progress: TimedProgress[] = [];
+    const mode = CARTA.FileListFilterMode[filterMode];
     let responded = false;
+    let timer: ReturnType<typeof setTimeout>;
     const start = Date.now();
     const subscription = msgController.listProgressStream.subscribe((message) => {
-        progress.push({ progress: message, arrivedMs: Date.now() - start, afterResponse: responded });
+        const arrivedMs = Date.now() - start;
+        progress.push({ progress: message, arrivedMs, afterResponse: responded });
+        logNow(
+            `LIST_PROGRESS of "${directory}" (${mode}): ${message.checkedCount}/${message.totalCount} at ${arrivedMs} ms`
+        );
+    });
+    logNow(`FILE_LIST_REQUEST of "${directory}" (${mode}), allowed ${timeoutMs} ms`);
+    const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            logNow(`no FILE_LIST_RESPONSE of "${directory}" (${mode}) after ${timeoutMs} ms; sending STOP_FILE_LIST`);
+            msgController.cancelRequestingFileList(CARTA.FileListType.Image);
+            reject(
+                new Error(
+                    `No FILE_LIST_RESPONSE of "${directory}" within ${timeoutMs} ms, after ${progress.length} LIST_PROGRESS; sent STOP_FILE_LIST`
+                )
+            );
+        }, timeoutMs);
     });
     try {
-        const response = await msgController.getFileList(directory, filterMode);
+        const response = await Promise.race([msgController.getFileList(directory, filterMode), timedOut]);
         responded = true;
-        return { response, progress, elapsedMs: Date.now() - start };
+        const elapsedMs = Date.now() - start;
+        logNow(
+            `FILE_LIST_RESPONSE of "${directory}" (${mode}) after ${elapsedMs} ms and ${progress.length} LIST_PROGRESS`
+        );
+        return { response, progress, elapsedMs };
     } finally {
+        clearTimeout(timer);
         subscription.unsubscribe();
     }
 }

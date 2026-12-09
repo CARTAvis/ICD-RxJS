@@ -6,6 +6,7 @@ import {
     CONNECTION_TIMEOUT,
     LARGE_FILES_SUBDIRECTORY,
     LIST_FILE_TIMEOUT,
+    LIST_LARGE_FOLDER_COLD_TIMEOUT,
     OPEN_LARGE_FILES_TIMEOUT,
     TEST_SUBDIRECTORY,
     TEST_SERVER_URL,
@@ -17,6 +18,7 @@ import {
     listWithProgress,
     PROGRESS_EXPECTED_AFTER_MS,
     relativeDirectory,
+    STOP_MARGIN_MS,
     TimedListing,
 } from './FileListHelpers';
 
@@ -31,6 +33,11 @@ import {
  *
  * LIST_PROGRESS arrives only if the listing runs more than 5 s; on a fast machine none does. Each
  * one which arrives is checked, and a listing of 7 s or more has to have sent at least one.
+ *
+ * The first listing may find the file system cache cold, so it is allowed
+ * LIST_LARGE_FOLDER_COLD_TIMEOUT; the AllFiles listing which follows, OPEN_LARGE_FILES_TIMEOUT. A
+ * listing which runs out of time is stopped, and once one has failed no other is sent, so that the
+ * backend is not left listing for the tests which follow.
  */
 interface AssertItem {
     largeFolder: CARTA.IFileListRequest;
@@ -64,13 +71,17 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
 
     describe(`FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}"`, () => {
         test(
-            `FILE_LIST_RESPONSE should arrive within ${OPEN_LARGE_FILES_TIMEOUT} ms, with success = true`,
+            `FILE_LIST_RESPONSE should arrive within ${LIST_LARGE_FOLDER_COLD_TIMEOUT} ms, with success = true`,
             async () => {
-                listing = await listWithProgress(assertItem.largeFolder.directory, assertItem.largeFolder.filterMode);
+                listing = await listWithProgress(
+                    assertItem.largeFolder.directory,
+                    assertItem.largeFolder.filterMode,
+                    LIST_LARGE_FOLDER_COLD_TIMEOUT
+                );
                 expect(listing.response.success).toBe(true);
                 expect(listing.response.message ?? '').toEqual('');
             },
-            OPEN_LARGE_FILES_TIMEOUT
+            LIST_LARGE_FOLDER_COLD_TIMEOUT + STOP_MARGIN_MS
         );
 
         test(`FILE_LIST_RESPONSE.directory should be "${LARGE_FILES_SUBDIRECTORY}" and its parent "${TEST_SUBDIRECTORY}"`, () => {
@@ -81,16 +92,21 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
         test(
             `FILE_LIST_RESPONSE of the same folder in AllFiles mode should arrive within ${OPEN_LARGE_FILES_TIMEOUT} ms`,
             async () => {
-                allFiles = await msgController.getFileList(
-                    assertItem.largeFolder.directory,
-                    CARTA.FileListFilterMode.AllFiles
-                );
+                // Another listing would only keep the backend busy for the tests which follow
+                expect(listing).toBeDefined();
+                allFiles = (
+                    await listWithProgress(
+                        assertItem.largeFolder.directory,
+                        CARTA.FileListFilterMode.AllFiles,
+                        OPEN_LARGE_FILES_TIMEOUT
+                    )
+                ).response;
                 expect(allFiles.success).toBe(true);
                 // Without these, the checks below would hold for an empty folder
                 expect(allFiles.files.filter((file) => FITS_NAME.test(file.name)).length).toBeGreaterThan(0);
                 expect(allFiles.files.filter((file) => NON_IMAGE_NAME.test(file.name)).length).toBeGreaterThan(0);
             },
-            OPEN_LARGE_FILES_TIMEOUT
+            OPEN_LARGE_FILES_TIMEOUT + STOP_MARGIN_MS
         );
 
         test(`every entry listed should be an entry of the folder, listed once, and not hidden`, () => {
@@ -127,12 +143,6 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
 
         test(`each LIST_PROGRESS should come before FILE_LIST_RESPONSE and count the entries checked; a listing of ${PROGRESS_EXPECTED_AFTER_MS} ms or more should send at least one`, () => {
             const folderEntryCount = allFiles.files.length + allFiles.subdirectories.length;
-            console.log(
-                `Listing took ${listing.elapsedMs} ms and sent ${listing.progress.length} LIST_PROGRESS:`,
-                listing.progress.map(
-                    ({ progress, arrivedMs }) => `${progress.checkedCount}/${progress.totalCount} at ${arrivedMs} ms`
-                )
-            );
             // nEntries also counts hidden entries, which AllFiles leaves out
             assertListProgress(listing, Number.MAX_SAFE_INTEGER);
             listing.progress.forEach(({ progress }) => {

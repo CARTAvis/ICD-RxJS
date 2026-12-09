@@ -58,6 +58,13 @@ about 3 s on a fast machine, so the tests cannot count on LIST_PROGRESS arriving
 A listing stopped by **STOP_FILE_LIST** (``StopFileList``) sends no FILE_LIST_RESPONSE at all. The
 frontend offers to stop only once LIST_PROGRESS has arrived.
 
+The backend lists one folder at a time, for every session, and goes on listing after the client gives
+up. So both tests send STOP_FILE_LIST for any listing which runs out of time, and, once a listing has
+failed, send no other listing of the large folder: otherwise the backend would still be busy when
+the next request, or the next test, arrives. The first listing of the folder in each test may find
+the file system cache cold, so it is allowed 120000 ms; later ones, 60000 ms. The tests log each
+request, LIST_PROGRESS, response and stop as it happens, prefixed ``[FILE_LIST]``.
+
 FILE_LIST_PROGRESS_COMPLETE
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -74,10 +81,11 @@ entry, so the test holds for any copy of the folder.
      directory = "set_QA/set_lotsFiles2"
      filter_mode = Content
 
-:red-text:`Check 1:` FILE_LIST_RESPONSE arrives within 60000 ms, with success = True, no message,
+:red-text:`Check 1:` FILE_LIST_RESPONSE arrives within 120000 ms, with success = True, no message,
 directory = "set_QA/set_lotsFiles2" and parent = "set_QA"
 
-2. Frontend sends: **FILE_LIST_REQUEST** for the same folder with ``filter_mode = AllFiles``
+2. Frontend sends: **FILE_LIST_REQUEST** for the same folder with ``filter_mode = AllFiles``, which has
+   to arrive within 60000 ms
 
 :red-text:`Check 2:` the AllFiles listing succeeds and holds both FITS files and text, region, Python or
 log files. Against it, the Content listing has to satisfy:
@@ -113,8 +121,8 @@ the test times the stop: it learns how long a listing takes, then stops one a th
 1. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` with ``filter_mode = Content``,
    twice, each run to the end
 
-:red-text:`Check 1:` both succeed with the same number of files and subdirectories. The shorter of the
-two, T, has to be at least 300 ms.
+:red-text:`Check 1:` both succeed, the first within 120000 ms and the second within 60000 ms, with the
+same number of files and subdirectories. The shorter of the two, T, has to be at least 300 ms.
 
 2. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` again, then, after T / 3 (at
    least 100 ms), **STOP_FILE_LIST**
@@ -135,5 +143,5 @@ request. The backend lists one folder at a time, so this shows the stopped listi
 
 4. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` again, then for ``set_QA``
 
-:red-text:`Check 4:` the first runs to the end with as many files as in step 1, so the stop does not
+:red-text:`Check 4:` the first runs to the end within 60000 ms, with as many files as in step 1, so the stop does not
 carry over, and the second succeeds within 1200 ms

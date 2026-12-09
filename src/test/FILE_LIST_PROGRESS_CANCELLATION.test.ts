@@ -6,11 +6,12 @@ import {
     CONNECTION_TIMEOUT,
     LARGE_FILES_SUBDIRECTORY,
     LIST_FILE_TIMEOUT,
+    LIST_LARGE_FOLDER_COLD_TIMEOUT,
     OPEN_LARGE_FILES_TIMEOUT,
     TEST_SUBDIRECTORY,
     TEST_SERVER_URL,
 } from './CommonHelpers';
-import { listWithProgress, relativeDirectory } from './FileListHelpers';
+import { listWithProgress, logNow, relativeDirectory, STOP_MARGIN_MS } from './FileListHelpers';
 
 /**
  * STOP_FILE_LIST in the middle of a listing of a folder of many files.
@@ -27,6 +28,11 @@ import { listWithProgress, relativeDirectory } from './FileListHelpers';
  *
  * A stop sent before the backend starts the listing is lost (the backend clears the stop flag when
  * a listing starts), so it is not sent sooner than MIN_STOP_DELAY_MS.
+ *
+ * The first listing may find the file system cache cold, so it is allowed
+ * LIST_LARGE_FOLDER_COLD_TIMEOUT; later ones, OPEN_LARGE_FILES_TIMEOUT. A listing which runs out of
+ * time is stopped, and once the timing listings have failed no other large listing is sent, so that
+ * the backend is not left listing for the tests which follow.
  */
 interface AssertItem {
     largeFolder: CARTA.IFileListRequest;
@@ -61,8 +67,16 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
     test(
         `FILE_LIST_RESPONSE of "${LARGE_FILES_SUBDIRECTORY}", listed twice to the end, should succeed with the same entries, taking at least ${MIN_LISTING_MS} ms`,
         async () => {
-            const first = await listWithProgress(assertItem.largeFolder.directory, assertItem.largeFolder.filterMode);
-            const second = await listWithProgress(assertItem.largeFolder.directory, assertItem.largeFolder.filterMode);
+            const first = await listWithProgress(
+                assertItem.largeFolder.directory,
+                assertItem.largeFolder.filterMode,
+                LIST_LARGE_FOLDER_COLD_TIMEOUT
+            );
+            const second = await listWithProgress(
+                assertItem.largeFolder.directory,
+                assertItem.largeFolder.filterMode,
+                OPEN_LARGE_FILES_TIMEOUT
+            );
             expect(first.response.success).toBe(true);
             expect(second.response.success).toBe(true);
             expect(second.response.files.length).toEqual(first.response.files.length);
@@ -70,10 +84,10 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
             // The second listing has the warm file system cache the stopped one will have
             listingMs = Math.min(first.elapsedMs, second.elapsedMs);
             fileCount = first.response.files.length;
-            console.log(`Listing "${LARGE_FILES_SUBDIRECTORY}" took ${first.elapsedMs} and ${second.elapsedMs} ms`);
+            logNow(`listing "${LARGE_FILES_SUBDIRECTORY}" took ${first.elapsedMs} and ${second.elapsedMs} ms`);
             expect(listingMs).toBeGreaterThanOrEqual(MIN_LISTING_MS);
         },
-        3 * OPEN_LARGE_FILES_TIMEOUT
+        LIST_LARGE_FOLDER_COLD_TIMEOUT + OPEN_LARGE_FILES_TIMEOUT + 2 * STOP_MARGIN_MS
     );
 
     describe(`FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}", then STOP_FILE_LIST a third of the way through`, () => {
@@ -83,19 +97,26 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
         test(
             `FILE_LIST_REQUEST of "${TEST_SUBDIRECTORY}" sent after STOP_FILE_LIST should succeed before the whole folder could have been listed`,
             async () => {
+                // Without a timing there is nothing to stop a third of the way through
+                expect(listingMs).toBeDefined();
                 stoppedListing = { state: 'pending' };
                 requestSentAt = Date.now();
+                logNow(`FILE_LIST_REQUEST of "${assertItem.largeFolder.directory}", to be stopped`);
                 msgController.getFileList(assertItem.largeFolder.directory, assertItem.largeFolder.filterMode).then(
                     () => (stoppedListing.state = 'resolved'),
                     () => (stoppedListing.state = 'rejected')
                 );
                 await sleep(Math.max(Math.round(listingMs / 3), MIN_STOP_DELAY_MS));
                 expect(stoppedListing.state).toEqual('pending');
+                logNow(`sending STOP_FILE_LIST after ${Date.now() - requestSentAt} ms`);
                 expect(msgController.cancelRequestingFileList(CARTA.FileListType.Image)).toBe(true);
 
                 const response = await msgController.getFileList(
                     assertItem.otherFolder.directory,
                     assertItem.otherFolder.filterMode
+                );
+                logNow(
+                    `FILE_LIST_RESPONSE of "${assertItem.otherFolder.directory}" ${Date.now() - requestSentAt} ms after the stopped request`
                 );
                 expect(response.success).toBe(true);
                 expect(relativeDirectory(response.directory)).toEqual(TEST_SUBDIRECTORY);
@@ -107,6 +128,7 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
         test(
             `no FILE_LIST_RESPONSE should arrive for the stopped listing, even after twice the time a whole listing takes`,
             async () => {
+                expect(stoppedListing).toBeDefined();
                 await sleep(Math.max(0, requestSentAt + 2 * listingMs + 1000 - Date.now()));
                 expect(stoppedListing.state).toEqual('pending');
             },
@@ -117,11 +139,17 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
     test(
         `FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}" again should run to the end, with every file`,
         async () => {
-            const listing = await listWithProgress(assertItem.largeFolder.directory, assertItem.largeFolder.filterMode);
+            // Another listing would only keep the backend busy for the tests which follow
+            expect(fileCount).toBeDefined();
+            const listing = await listWithProgress(
+                assertItem.largeFolder.directory,
+                assertItem.largeFolder.filterMode,
+                OPEN_LARGE_FILES_TIMEOUT
+            );
             expect(listing.response.success).toBe(true);
             expect(listing.response.files.length).toEqual(fileCount);
         },
-        OPEN_LARGE_FILES_TIMEOUT
+        OPEN_LARGE_FILES_TIMEOUT + STOP_MARGIN_MS
     );
 
     test(
