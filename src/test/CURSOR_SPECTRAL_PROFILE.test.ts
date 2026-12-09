@@ -3,6 +3,7 @@ import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
     assertNoResponse,
+    assertOnlyRequested,
     assertSameValue,
     assertSameValues,
     assertSpectralProgress,
@@ -175,10 +176,12 @@ describe('CURSOR_SPECTRAL_PROFILE: Testing if cursor spectral profiles are deliv
                         const cursorStream = collectCursorResponse(1);
                         msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                         cursorResponse = await cursorStream;
+                        assertOnlyRequested(cursorResponse);
 
                         const requirementsStream = collectCursorResponse(0, ['z']);
                         msgController.setSpectralRequirements(assertItem.spectralRequirements);
                         requirementsResponse = await requirementsStream;
+                        assertOnlyRequested(requirementsResponse);
                     },
                     CURSOR_TIMEOUT + 2 * QUIET_TIME
                 );
@@ -203,6 +206,7 @@ describe('CURSOR_SPECTRAL_PROFILE: Testing if cursor spectral profiles are deliv
                         const cursorStream = collectCursorResponse(1, ['z']);
                         msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                         response = await cursorStream;
+                        assertOnlyRequested(response);
                     },
                     CURSOR_TIMEOUT + QUIET_TIME
                 );

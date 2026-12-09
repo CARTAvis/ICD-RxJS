@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
+    assertOnlyRequested,
     assertSameValue,
     assertSameValues,
     assertSpectralProgress,
@@ -140,10 +141,12 @@ describe('CURSOR_SPECTRAL_PROFILE_NaN: Testing if cursor spectral profiles with 
                         const cursorStream = collectCursorResponse(1);
                         msgController.setCursor(0, assertItem.cursor.x!, assertItem.cursor.y!);
                         cursorResponse = await cursorStream;
+                        assertOnlyRequested(cursorResponse);
 
                         const requirementsStream = collectCursorResponse(0, coordinates);
                         msgController.setSpectralRequirements(spectralRequirements);
                         requirementsResponse = await requirementsStream;
+                        assertOnlyRequested(requirementsResponse);
                     },
                     CURSOR_TIMEOUT + 2 * QUIET_TIME
                 );

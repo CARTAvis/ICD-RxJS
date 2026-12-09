@@ -3,6 +3,7 @@ import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
     assertNoResponse,
+    assertOnlyRequested,
     assertSameValues,
     collectCursorResponse,
     CursorResponse,
@@ -225,6 +226,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 const cursorResponse = collectCursorResponse(1);
                 msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                 response = await cursorResponse;
+                assertOnlyRequested(response);
             },
             CURSOR_TIMEOUT + QUIET_TIME
         );
@@ -245,6 +247,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 const cursorResponse = collectCursorResponse(1);
                 msgController.setSpatialRequirements(spatialRequirements(FULL_RESOLUTION));
                 response = await cursorResponse;
+                assertOnlyRequested(response);
             },
             CURSOR_TIMEOUT + QUIET_TIME
         );
@@ -264,6 +267,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                     const cursorResponse = collectCursorResponse(1);
                     msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                     response = await cursorResponse;
+                    assertOnlyRequested(response);
                 },
                 CURSOR_TIMEOUT + QUIET_TIME
             );
@@ -299,7 +303,9 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
             async () => {
                 const cursorResponse = collectCursorResponse(1);
                 msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
-                assertCursorMessage(await cursorResponse, cursor.pixel);
+                const response = await cursorResponse;
+                assertOnlyRequested(response);
+                assertCursorMessage(response, cursor.pixel);
             },
             CURSOR_TIMEOUT + QUIET_TIME
         );
@@ -324,6 +330,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 const cursorResponse = collectCursorResponse(1);
                 msgController.setSpatialRequirements(spatialRequirements(requests));
                 response = await cursorResponse;
+                assertOnlyRequested(response);
             },
             CURSOR_TIMEOUT + QUIET_TIME
         );
@@ -344,6 +351,7 @@ describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are deliver
                 const cursorResponse = collectCursorResponse(1);
                 msgController.setSpatialRequirements(spatialRequirements(requests));
                 response = await cursorResponse;
+                assertOnlyRequested(response);
             },
             CURSOR_TIMEOUT + QUIET_TIME
         );

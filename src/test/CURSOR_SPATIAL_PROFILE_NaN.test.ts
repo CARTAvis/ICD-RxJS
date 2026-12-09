@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import {
+    assertOnlyRequested,
     assertProfileSummary,
     assertSameValue,
     collectCursorResponse,
@@ -270,10 +271,12 @@ describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossin
                 const cursorStream = collectCursorResponse(1);
                 msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                 cursorResponse = await cursorStream;
+                assertOnlyRequested(cursorResponse);
 
                 const requirementsStream = collectCursorResponse(1);
                 msgController.setSpatialRequirements(assertItem.spatialRequirements);
                 requirementsResponse = await requirementsStream;
+                assertOnlyRequested(requirementsResponse);
             },
             CURSOR_TIMEOUT + 2 * QUIET_TIME
         );
@@ -297,6 +300,7 @@ describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossin
                     const cursorResponse = collectCursorResponse(1);
                     msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
                     response = await cursorResponse;
+                    assertOnlyRequested(response);
                 },
                 CURSOR_TIMEOUT + QUIET_TIME
             );

@@ -71,8 +71,11 @@ each of them times its index, both in index order, and a few values written out 
 which moves is caught even where no value is written out.
 
 Every response is collected until all the expected messages have arrived, then for 500 ms more, so
-that a message sent twice is caught. A request which should draw no reply has to have been sent: a
-client which could not send it would otherwise pass.
+that a message sent twice is caught. The response must hold exactly the expected number of
+SPATIAL_PROFILE_DATA, and SPECTRAL_PROFILE_DATA, partial or final, only for the requested coordinates.
+A request which should draw no reply has to have been sent: a client which could not send it would
+otherwise pass. The connection must also still be open at the end of the 500 ms, since a backend
+which closed it would send nothing too.
 
 Behaviour of the backend which the tests rely on:
 
@@ -261,7 +264,7 @@ whose 25 values are all NaN
 4. Frontend sends: **SET_CURSOR** ``{x: -10, y: -10}``, outside the image
 
 :red-text:`Check 4:` neither SPATIAL_PROFILE_DATA nor SPECTRAL_PROFILE_DATA, nor any other message,
-within 500 ms
+within 500 ms, and the connection is still open
 
 CURSOR_SPECTRAL_PROFILE_NaN
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

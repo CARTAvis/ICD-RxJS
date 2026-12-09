@@ -1,5 +1,5 @@
 import { CARTA } from 'carta-protobuf';
-import { MessageController } from './MessageController';
+import { ConnectionStatus, MessageController } from './MessageController';
 import { QUIET_TIME } from './CommonHelpers';
 
 /**
@@ -194,6 +194,8 @@ export interface CursorResponse {
     spatial: CARTA.SpatialProfileData[];
     /** Every SPECTRAL_PROFILE_DATA, partial and final, in the order they arrived. */
     spectral: CARTA.SpectralProfileData[];
+    /** What the collector was asked to wait for, which assertOnlyRequested holds the response to. */
+    requested: { spatialCount: number; spectralCoordinates: string[] };
 }
 
 /**
@@ -211,7 +213,11 @@ export function collectCursorResponse(
     settleTime: number = QUIET_TIME
 ): Promise<CursorResponse> {
     const msgController = MessageController.Instance;
-    const response: CursorResponse = { spatial: [], spectral: [] };
+    const response: CursorResponse = {
+        spatial: [],
+        spectral: [],
+        requested: { spatialCount, spectralCoordinates: [...spectralCoordinates] },
+    };
     const pendingCoordinates = new Set(spectralCoordinates);
 
     return new Promise((resolve) => {
@@ -240,6 +246,31 @@ export function collectCursorResponse(
         });
         finish();
     });
+}
+
+/**
+ * The response holds what was asked for and nothing else: exactly the number of SPATIAL_PROFILE_DATA
+ * the collector waited for, and SPECTRAL_PROFILE_DATA, partial or final, only for the coordinates it
+ * waited for. Each SPECTRAL_PROFILE_DATA has to carry at least one profile, so that it names its
+ * coordinate. The checks on each coordinate's messages look only at that coordinate, so without this
+ * a profile nobody asked for would pass unnoticed.
+ */
+export function assertOnlyRequested(response: CursorResponse) {
+    expect(response.spatial.length).toEqual(response.requested.spatialCount);
+    const requested = new Set(response.requested.spectralCoordinates);
+    const unrequested: string[] = [];
+    response.spectral.forEach((data, index) => {
+        const profiles = data.profiles ?? [];
+        if (profiles.length === 0) {
+            unrequested.push(`message ${index}: no profile`);
+        }
+        profiles
+            .filter((profile) => !requested.has(profile.coordinate!))
+            .forEach((profile) =>
+                unrequested.push(`message ${index}: ${profile.coordinate}, progress ${data.progress}`)
+            );
+    });
+    expect(unrequested).toEqual([]);
 }
 
 /** The final SPECTRAL_PROFILE_DATA of one coordinate, which has to be the only one reporting progress = 1. */
@@ -274,12 +305,16 @@ export function assertSpectralProgress(response: CursorResponse, coordinate: str
 /**
  * Send a request and check that the backend answers it with nothing at all within the given time.
  * The count is taken before sending, so an answer however quick is counted. send has to report
- * whether the request went out: silence from a client which could not send proves nothing.
+ * whether the request went out: silence from a client which could not send proves nothing. Nor does
+ * silence from a backend which closed the connection, so the connection has to be active before and
+ * still active after. Only connect() opens it again, so active after means it never closed.
  */
 export async function assertNoResponse(send: () => boolean, quietTime: number) {
     const msgController = MessageController.Instance;
+    expect(ConnectionStatus[msgController.checkConnectionStatus()]).toEqual('ACTIVE');
     const countBefore = msgController.messageReceiving();
     expect(send()).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, quietTime));
     expect(msgController.messageReceiving()).toEqual(countBefore);
+    expect(ConnectionStatus[msgController.checkConnectionStatus()]).toEqual('ACTIVE');
 }
