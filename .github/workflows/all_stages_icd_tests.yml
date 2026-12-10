@@ -1159,7 +1159,7 @@ jobs:
   File-List-ICD-Tests:
     name: File List ${{ matrix.os_version }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 15  # a cold listing still making progress may run 180 s; see FileListHelpers.ts
     strategy:
       fail-fast: false
       matrix:

@@ -6,6 +6,7 @@ import {
     CONNECTION_TIMEOUT,
     LARGE_FILES_SUBDIRECTORY,
     LIST_FILE_TIMEOUT,
+    LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT,
     LIST_LARGE_FOLDER_COLD_TIMEOUT,
     OPEN_LARGE_FILES_TIMEOUT,
     TEST_SUBDIRECTORY,
@@ -16,7 +17,7 @@ import {
     entryNames,
     IMAGE_FILE_TYPES,
     listWithProgress,
-    PROGRESS_EXPECTED_AFTER_MS,
+    PROGRESS_SETTLE_MS,
     relativeDirectory,
     STOP_MARGIN_MS,
     TimedListing,
@@ -32,12 +33,19 @@ import {
  * images and folders, every one of them an entry of the folder, and every FITS file of the folder.
  *
  * LIST_PROGRESS arrives only if the listing runs more than 5 s; on a fast machine none does. Each
- * one which arrives is checked, and a listing of 7 s or more has to have sent at least one.
+ * one which arrives under the listing's request id is checked, up to PROGRESS_SETTLE_MS after the
+ * response, and none may arrive under another. A listing is not required to send any, as the client
+ * cannot tell how long the backend's timed scan ran.
  *
  * The first listing may find the file system cache cold, so it is allowed
- * LIST_LARGE_FOLDER_COLD_TIMEOUT; the AllFiles listing which follows, OPEN_LARGE_FILES_TIMEOUT. A
- * listing which runs out of time is stopped, and once one has failed no other is sent, so that the
- * backend is not left listing for the tests which follow.
+ * LIST_LARGE_FOLDER_COLD_TIMEOUT, and up to LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT while it still sends
+ * LIST_PROGRESS; the AllFiles listing which follows, OPEN_LARGE_FILES_TIMEOUT. A listing which runs out
+ * of time is stopped, and once one has failed no other is sent, so that the backend is not left
+ * listing for the tests which follow.
+ *
+ * The response's directory and parent are compared with the requests' directories, once
+ * assertBasePath has prefixed them: the backend echoes them relative to its top-level folder, which
+ * may be above the base folder.
  */
 interface AssertItem {
     largeFolder: CARTA.IFileListRequest;
@@ -71,22 +79,27 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
 
     describe(`FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}"`, () => {
         test(
-            `FILE_LIST_RESPONSE should arrive within ${LIST_LARGE_FOLDER_COLD_TIMEOUT} ms, with success = true`,
+            `FILE_LIST_RESPONSE should arrive within ${LIST_LARGE_FOLDER_COLD_TIMEOUT} ms, or ${LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT} ms while sending LIST_PROGRESS, with success = true`,
             async () => {
                 listing = await listWithProgress(
                     assertItem.largeFolder.directory,
                     assertItem.largeFolder.filterMode,
-                    LIST_LARGE_FOLDER_COLD_TIMEOUT
+                    LIST_LARGE_FOLDER_COLD_TIMEOUT,
+                    LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT
                 );
                 expect(listing.response.success).toBe(true);
                 expect(listing.response.message ?? '').toEqual('');
             },
-            LIST_LARGE_FOLDER_COLD_TIMEOUT + STOP_MARGIN_MS
+            LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT + PROGRESS_SETTLE_MS + STOP_MARGIN_MS
         );
 
-        test(`FILE_LIST_RESPONSE.directory should be "${LARGE_FILES_SUBDIRECTORY}" and its parent "${TEST_SUBDIRECTORY}"`, () => {
-            expect(relativeDirectory(listing.response.directory)).toEqual(LARGE_FILES_SUBDIRECTORY);
-            expect(listing.response.parent).toEqual(TEST_SUBDIRECTORY);
+        test(`FILE_LIST_RESPONSE.directory should be the requested "${LARGE_FILES_SUBDIRECTORY}" and its parent "${TEST_SUBDIRECTORY}", under the base folder`, () => {
+            expect(relativeDirectory(listing.response.directory)).toEqual(
+                relativeDirectory(assertItem.largeFolder.directory)
+            );
+            expect(relativeDirectory(listing.response.parent)).toEqual(
+                relativeDirectory(assertItem.otherFolder.directory)
+            );
         });
 
         test(
@@ -106,7 +119,7 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
                 expect(allFiles.files.filter((file) => FITS_NAME.test(file.name)).length).toBeGreaterThan(0);
                 expect(allFiles.files.filter((file) => NON_IMAGE_NAME.test(file.name)).length).toBeGreaterThan(0);
             },
-            OPEN_LARGE_FILES_TIMEOUT + STOP_MARGIN_MS
+            OPEN_LARGE_FILES_TIMEOUT + PROGRESS_SETTLE_MS + STOP_MARGIN_MS
         );
 
         test(`every entry listed should be an entry of the folder, listed once, and not hidden`, () => {
@@ -141,7 +154,7 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
             expect(fitsListed).toEqual(fitsInFolder);
         });
 
-        test(`each LIST_PROGRESS should come before FILE_LIST_RESPONSE and count the entries checked; a listing of ${PROGRESS_EXPECTED_AFTER_MS} ms or more should send at least one`, () => {
+        test(`each LIST_PROGRESS of the listing should come before FILE_LIST_RESPONSE and count the entries checked, and none should come under another request id`, () => {
             const folderEntryCount = allFiles.files.length + allFiles.subdirectories.length;
             // nEntries also counts hidden entries, which AllFiles leaves out
             assertListProgress(listing, Number.MAX_SAFE_INTEGER);
@@ -159,7 +172,7 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
                 assertItem.otherFolder.filterMode
             );
             expect(response.success).toBe(true);
-            expect(relativeDirectory(response.directory)).toEqual(TEST_SUBDIRECTORY);
+            expect(relativeDirectory(response.directory)).toEqual(relativeDirectory(assertItem.otherFolder.directory));
             expect(response.subdirectories.map((dir) => dir.name)).toContain('set_lotsFiles2');
         },
         LIST_FILE_TIMEOUT

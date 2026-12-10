@@ -22,6 +22,8 @@ export const READ_LARGE_IMAGE_TIMEOUT: number = config.timeout.readLargeImage;
 export const OPEN_LARGE_FILES_TIMEOUT: number = config.timeout.openLargeFiles;
 /** The first listing of a large folder, which may find the file system cache cold */
 export const LIST_LARGE_FOLDER_COLD_TIMEOUT: number = config.timeout.listLargeFolderCold;
+/** How long that listing may go on past LIST_LARGE_FOLDER_COLD_TIMEOUT while it still sends LIST_PROGRESS */
+export const LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT: number = config.timeout.listLargeFolderColdMax;
 export const OPEN_CATALOG_LARGE_TIMEOUT: number = config.timeout.openCatalogLarge;
 export const PLAY_ANIMATOR_TIMEOUT: number = config.timeout.playAnimator;
 export const CONCAT_STOKES_TIMEOUT: number = config.timeout.concatStokes;

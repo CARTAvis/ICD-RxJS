@@ -62,8 +62,17 @@ The backend lists one folder at a time, for every session, and goes on listing a
 up. So both tests send STOP_FILE_LIST for any listing which runs out of time, and, once a listing has
 failed, send no other listing of the large folder: otherwise the backend would still be busy when
 the next request, or the next test, arrives. The first listing of the folder in each test may find
-the file system cache cold, so it is allowed 120000 ms; later ones, 60000 ms. The tests log each
-request, LIST_PROGRESS, response and stop as it happens, prefixed ``[FILE_LIST]``.
+the file system cache cold, so it is allowed 120000 ms, and up to 180000 ms as long as a LIST_PROGRESS
+has arrived in the last 10000 ms; later ones, 60000 ms. The tests log each request, LIST_PROGRESS,
+response and stop as it happens, prefixed ``[FILE_LIST]``.
+
+The backend sends each LIST_PROGRESS under the request id of the FILE_LIST_REQUEST it reports on. The
+tests record each one with its id, and keep watching for 500 ms after the response, so that one which
+comes late, or under another listing's id, is caught.
+
+The tests send each directory under the base folder (``$BASE``), and the backend echoes it relative to
+its top-level folder. So a response's directory and parent are compared with the directories the tests
+sent, which holds wherever the base folder is.
 
 FILE_LIST_PROGRESS_COMPLETE
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -78,11 +87,12 @@ entry, so the test holds for any copy of the folder.
 
    .. code-block:: protobuf
 
-     directory = "set_QA/set_lotsFiles2"
+     directory = "<base path>/set_QA/set_lotsFiles2"
      filter_mode = Content
 
-:red-text:`Check 1:` FILE_LIST_RESPONSE arrives within 120000 ms, with success = True, no message,
-directory = "set_QA/set_lotsFiles2" and parent = "set_QA"
+:red-text:`Check 1:` FILE_LIST_RESPONSE arrives within 120000 ms (180000 ms while LIST_PROGRESS keeps
+arriving), with success = True, no message, directory = "<base path>/set_QA/set_lotsFiles2" and
+parent = "<base path>/set_QA"
 
 2. Frontend sends: **FILE_LIST_REQUEST** for the same folder with ``filter_mode = AllFiles``, which has
    to arrive within 60000 ms
@@ -96,19 +106,22 @@ log files. Against it, the Content listing has to satisfy:
      ``.last`` file is listed
    - every FITS file of the folder (``*.fits`` and ``*.fits copy``) is listed, as FITS
 
-:red-text:`Check 3:` each LIST_PROGRESS which arrived:
+:red-text:`Check 3:` no LIST_PROGRESS arrived under another request id, and each one which arrived under
+the listing's own id:
 
-   - came before the FILE_LIST_RESPONSE, and the first no sooner than 5000 ms
+   - came before the FILE_LIST_RESPONSE, and none in the 500 ms after it; the first no sooner than
+     5000 ms
    - has file_list_type = Image and the same total_count, at least the number of entries AllFiles lists
    - has a checked_count larger than the one before and at most total_count
    - has percentage = checked_count / total_count
 
-   A listing of 7000 ms or more has to have sent at least one.
+   A listing need not have sent any. The backend starts its clock only once it has counted the
+   folder's entries, so how long the client waited does not show that the timed part ran past 5 s.
 
 3. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA``
 
 :red-text:`Check 4:` FILE_LIST_RESPONSE arrives within 1200 ms, with success = True, directory =
-"set_QA", and ``set_lotsFiles2`` among its subdirectories
+"<base path>/set_QA", and ``set_lotsFiles2`` among its subdirectories
 
 FILE_LIST_PROGRESS_CANCELLATION
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -121,7 +134,8 @@ the test times the stop: it learns how long a listing takes, then stops one a th
 1. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` with ``filter_mode = Content``,
    twice, each run to the end
 
-:red-text:`Check 1:` both succeed, the first within 120000 ms and the second within 60000 ms, with the
+:red-text:`Check 1:` both succeed, the first within 120000 ms (180000 ms while LIST_PROGRESS keeps
+arriving) and the second within 60000 ms, with the
 same number of files and subdirectories. The shorter of the two, T, has to be at least 300 ms.
 
 2. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA/set_lotsFiles2`` again, then, after T / 3 (at
@@ -136,7 +150,7 @@ same number of files and subdirectories. The shorter of the two, T, has to be at
 
 3. Frontend sends: **FILE_LIST_REQUEST** for ``set_QA``
 
-:red-text:`Check 2:` FILE_LIST_RESPONSE succeeds with directory = "set_QA" less than T after step 2's
+:red-text:`Check 2:` FILE_LIST_RESPONSE succeeds with directory = "<base path>/set_QA" less than T after step 2's
 request. The backend lists one folder at a time, so this shows the stopped listing ended early.
 
 :red-text:`Check 3:` no FILE_LIST_RESPONSE arrives for step 2's request, even 2 T + 1000 ms after it

@@ -1197,7 +1197,7 @@ jobs:
   File-List-ICD-Tests:
     name: File List ${{ matrix.os_version }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 15  # a cold listing still making progress may run 180 s; see FileListHelpers.ts
     strategy:
       fail-fast: false
       matrix:
@@ -1235,7 +1235,7 @@ jobs:
             image: /opt/apptainer/almalinux9-mar2026.sif
             port: 9005
     needs: [Build, Prepare-ICD-RxJS]
-    if: ${{ github.event.inputs.job_name == 'File-List-ICD-Tests' }}      
+    if: ${{ github.event.inputs.job_name == 'File-List-ICD-Tests' }}
     steps:
       # macOS steps
       - name: File List ICD tests

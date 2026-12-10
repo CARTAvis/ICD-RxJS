@@ -6,12 +6,13 @@ import {
     CONNECTION_TIMEOUT,
     LARGE_FILES_SUBDIRECTORY,
     LIST_FILE_TIMEOUT,
+    LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT,
     LIST_LARGE_FOLDER_COLD_TIMEOUT,
     OPEN_LARGE_FILES_TIMEOUT,
     TEST_SUBDIRECTORY,
     TEST_SERVER_URL,
 } from './CommonHelpers';
-import { listWithProgress, logNow, relativeDirectory, STOP_MARGIN_MS } from './FileListHelpers';
+import { listWithProgress, logNow, PROGRESS_SETTLE_MS, relativeDirectory, STOP_MARGIN_MS } from './FileListHelpers';
 
 /**
  * STOP_FILE_LIST in the middle of a listing of a folder of many files.
@@ -30,7 +31,8 @@ import { listWithProgress, logNow, relativeDirectory, STOP_MARGIN_MS } from './F
  * a listing starts), so it is not sent sooner than MIN_STOP_DELAY_MS.
  *
  * The first listing may find the file system cache cold, so it is allowed
- * LIST_LARGE_FOLDER_COLD_TIMEOUT; later ones, OPEN_LARGE_FILES_TIMEOUT. A listing which runs out of
+ * LIST_LARGE_FOLDER_COLD_TIMEOUT, and up to LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT while it still sends
+ * LIST_PROGRESS; later ones, OPEN_LARGE_FILES_TIMEOUT. A listing which runs out of
  * time is stopped, and once the timing listings have failed no other large listing is sent, so that
  * the backend is not left listing for the tests which follow.
  */
@@ -70,7 +72,8 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
             const first = await listWithProgress(
                 assertItem.largeFolder.directory,
                 assertItem.largeFolder.filterMode,
-                LIST_LARGE_FOLDER_COLD_TIMEOUT
+                LIST_LARGE_FOLDER_COLD_TIMEOUT,
+                LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT
             );
             const second = await listWithProgress(
                 assertItem.largeFolder.directory,
@@ -87,7 +90,7 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
             logNow(`listing "${LARGE_FILES_SUBDIRECTORY}" took ${first.elapsedMs} and ${second.elapsedMs} ms`);
             expect(listingMs).toBeGreaterThanOrEqual(MIN_LISTING_MS);
         },
-        LIST_LARGE_FOLDER_COLD_TIMEOUT + OPEN_LARGE_FILES_TIMEOUT + 2 * STOP_MARGIN_MS
+        LIST_LARGE_FOLDER_COLD_MAX_TIMEOUT + OPEN_LARGE_FILES_TIMEOUT + 2 * (PROGRESS_SETTLE_MS + STOP_MARGIN_MS)
     );
 
     describe(`FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}", then STOP_FILE_LIST a third of the way through`, () => {
@@ -119,7 +122,9 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
                     `FILE_LIST_RESPONSE of "${assertItem.otherFolder.directory}" ${Date.now() - requestSentAt} ms after the stopped request`
                 );
                 expect(response.success).toBe(true);
-                expect(relativeDirectory(response.directory)).toEqual(TEST_SUBDIRECTORY);
+                expect(relativeDirectory(response.directory)).toEqual(
+                    relativeDirectory(assertItem.otherFolder.directory)
+                );
                 expect(Date.now() - requestSentAt).toBeLessThan(listingMs);
             },
             OPEN_LARGE_FILES_TIMEOUT
@@ -149,7 +154,7 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
             expect(listing.response.success).toBe(true);
             expect(listing.response.files.length).toEqual(fileCount);
         },
-        OPEN_LARGE_FILES_TIMEOUT + STOP_MARGIN_MS
+        OPEN_LARGE_FILES_TIMEOUT + PROGRESS_SETTLE_MS + STOP_MARGIN_MS
     );
 
     test(
@@ -160,7 +165,7 @@ describe('FILE_LIST_PROGRESS_CANCELLATION: Testing STOP_FILE_LIST in the middle 
                 assertItem.otherFolder.filterMode
             );
             expect(response.success).toBe(true);
-            expect(relativeDirectory(response.directory)).toEqual(TEST_SUBDIRECTORY);
+            expect(relativeDirectory(response.directory)).toEqual(relativeDirectory(assertItem.otherFolder.directory));
         },
         LIST_FILE_TIMEOUT
     );
