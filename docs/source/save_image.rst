@@ -247,10 +247,15 @@ This test verifies saves which have to fail with a message which says why.
 :red-text:`Check 2:` each SAVE_FILE_ACK has success = False, file_id = 0 and message = "The selected region
 is entirely outside the image."
 
-4. Frontend sends: **SAVE_FILE** of file 0 to ``<base path>/set_QA/M17_SWex.fits``, the source image,
-   with ``overwrite = true``
+4. Frontend sends: **SAVE_FILE** of file 0 as ``M17_SWex_Source_<run>.fits`` with ``overwrite = false``,
+   then **OPEN_FILE** of that copy as file 2, then **SAVE_FILE** of file 2 over its own file, with
+   ``rest_freq = 86e9`` and ``overwrite = true``, then **CLOSE_FILE** and **OPEN_FILE** of the copy
+   again. The source is a copy the test saved, not the shared ``M17_SWex.fits``: if the guard failed,
+   the save would replace the file it was tried on
 
-:red-text:`Check 3:` SAVE_FILE_ACK has success = False and message = "Cannot overwrite the source image."
+:red-text:`Check 3:` the copy is saved and opens with RESTFRQ = 8.675429000000E+10. The save over it has
+success = False and message = "Cannot overwrite the source image.", and the copy still has
+RESTFRQ = 8.675429000000E+10
 
 5. Frontend sends: **SAVE_FILE** of file 0 to ``M17_SWex_Overwrite_<run>.fits`` with
    ``overwrite = false``, a new file, then **OPEN_FILE** of it as file 1 and **CLOSE_FILE**

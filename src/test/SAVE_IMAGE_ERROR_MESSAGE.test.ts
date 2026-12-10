@@ -18,7 +18,8 @@ import { headerEntry, M17_SPECTRAL_HEADER, openImage, openSavedImage, saveImage 
  * MessageController rejects a failed save with its SAVE_FILE_ACK.
  *
  * - A region entirely outside the image leaves nothing to save.
- * - The source image cannot be overwritten, even with overwrite = true.
+ * - The source image cannot be overwritten, even with overwrite = true. This is tried on a copy the
+ *   test saves and opens, not on the shared fixture, which a failing guard would let the save replace.
  * - An existing image is overwritten only with overwrite = true. Without it the save fails and asks
  *   for confirmation, and the frontend, once the user confirms, sends it again with overwrite = true.
  *   The file is saved first with the image's own rest frequency, then overwritten with another, and
@@ -29,6 +30,8 @@ import { headerEntry, M17_SPECTRAL_HEADER, openImage, openSavedImage, saveImage 
 interface AssertItem {
     sourceFile: CARTA.IOpenFile;
     regionOutsideImage: CARTA.IRegionInfo;
+    /** The copy of the source which the source-overwrite save is tried on */
+    sourceCopy: string;
     overwrittenFile: string;
     /** The rest frequency the overwrite sends, and how the saved header writes it */
     newRestFreq: number;
@@ -52,6 +55,7 @@ let assertItem: AssertItem = {
         ],
         rotation: 0,
     },
+    sourceCopy: runFileName('M17_SWex_Source.fits'),
     overwrittenFile: runFileName('M17_SWex_Overwrite.fits'),
     newRestFreq: 86e9,
     newRestFreqHeader: '8.600000000000E+10',
@@ -109,27 +113,48 @@ describe('SAVE_IMAGE_ERROR_MESSAGE: Testing saves which have to fail with a mess
         });
     });
 
-    // To the directory the source was opened from, so the save names the source file itself
-    test(
-        `SAVE_FILE over the source image should fail with "Cannot overwrite the source image."`,
-        async () => {
-            await expect(
-                msgController.saveFile(
-                    0,
-                    assertItem.sourceFile.directory,
-                    assertItem.sourceFile.file,
-                    CARTA.FileType.FITS,
-                    0,
-                    [],
-                    [],
-                    true,
-                    NaN,
-                    true
-                )
-            ).rejects.toMatchObject({ success: false, message: 'Cannot overwrite the source image.' });
-        },
-        SAVE_FILE_TIMEOUT
-    );
+    // Not the shared fixture: should the guard ever fail, the FITS writer would replace the file, which
+    // later tests, and other runners sharing the image folder, read. So the source is a copy the test
+    // saves and owns, under a name unique to the run.
+    describe(`Saving over the source image, a copy "${assertItem.sourceCopy}" opened as file 2`, () => {
+        const copy: CARTA.ISaveFile = {
+            fileId: 0,
+            outputFileName: assertItem.sourceCopy,
+            outputFileType: CARTA.FileType.FITS,
+        };
+
+        test(
+            `SAVE_FILE of file 0 as the copy should succeed, and the copy open as file 2`,
+            async () => {
+                const saveFileAck = await saveImage(copy, false);
+                expect(saveFileAck.success).toBe(true);
+                const openFileAck = await openSavedImage(copy.outputFileName, copy.outputFileType, 2);
+                expect(headerEntry(openFileAck, 'RESTFRQ')).toEqual(M17_SPECTRAL_HEADER.RESTFRQ);
+            },
+            SAVE_FILE_TIMEOUT + OPEN_FILE_TIMEOUT
+        );
+
+        test(
+            `SAVE_FILE of file 2 over its own file, with overwrite = true and rest frequency ${assertItem.newRestFreq}, should fail with "Cannot overwrite the source image."`,
+            async () => {
+                await expect(
+                    saveImage({ ...copy, fileId: 2, restFreq: assertItem.newRestFreq }, true)
+                ).rejects.toMatchObject({ success: false, fileId: 2, message: 'Cannot overwrite the source image.' });
+            },
+            SAVE_FILE_TIMEOUT
+        );
+
+        test(
+            `the copy should be as it was, with RESTFRQ = ${M17_SPECTRAL_HEADER.RESTFRQ}`,
+            async () => {
+                expect(msgController.closeFile(2)).toBe(true);
+                const openFileAck = await openSavedImage(copy.outputFileName, copy.outputFileType, 2);
+                expect(headerEntry(openFileAck, 'RESTFRQ')).toEqual(M17_SPECTRAL_HEADER.RESTFRQ);
+                expect(msgController.closeFile(2)).toBe(true);
+            },
+            OPEN_FILE_TIMEOUT
+        );
+    });
 
     describe(`Overwriting "${assertItem.overwrittenFile}"`, () => {
         const saveFile: CARTA.ISaveFile = {
