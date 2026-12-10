@@ -598,6 +598,69 @@ describe('CASA_REGION_IMPORT_EXPORT: Testing import/export of CASA region format
                     });
                 });
             });
+
+            // Written with four decimals, both radii of this annulus would become 2.0000pix, and it could not be read back.
+            describe(`Export and import a pixel annulus with close inner and outer radii`, () => {
+                const annulus: CARTA.IRegionInfo = {
+                    regionType: CARTA.RegionType.ANNULUS,
+                    rotation: 0,
+                    controlPoints: [
+                        { x: 300, y: 300 },
+                        { x: 2.00002, y: 2.00002 },
+                        { x: 1.99998, y: 1.99998 },
+                    ],
+                };
+                let regionId: number;
+                let exportRegionAck: CARTA.IExportRegionAck;
+                test(`SET_REGION_ACK.success = true`, async () => {
+                    const setRegionAck = await msgController.setRegion(assertItem.openFile.fileId, -1, annulus);
+                    expect(setRegionAck.success).toBe(true);
+                    regionId = setRegionAck.regionId;
+                });
+
+                test(
+                    `EXPORT_REGION_ACK.contents should write both radii in full`,
+                    async () => {
+                        const regionStyle = new Map<number, CARTA.IRegionStyle>([
+                            [regionId, { color: '#2EE6D6', dashList: [], lineWidth: 2, name: '' }],
+                        ]);
+                        exportRegionAck = await msgController.exportRegion(
+                            '',
+                            '',
+                            CARTA.FileType.CRTF,
+                            CARTA.CoordinateType.PIXEL,
+                            assertItem.openFile.fileId,
+                            regionStyle
+                        );
+                        expect(exportRegionAck.success).toBe(true);
+                        // Float radii are written in full, such as 1.99997997pix.
+                        expect(exportRegionAck.contents.join('\n')).toMatch(
+                            /annulus\[\[300pix, 300pix\], \[1\.9999\d+pix, 2\.0000\d+pix\]\]/
+                        );
+                    },
+                    exportTimeout
+                );
+
+                test(
+                    `IMPORT_REGION_ACK should keep both radii`,
+                    async () => {
+                        const importRegionAck = await msgController.importRegion(
+                            '',
+                            '',
+                            CARTA.FileType.CRTF,
+                            assertItem.openFile.fileId,
+                            exportRegionAck.contents
+                        );
+                        expect(importRegionAck.success).toBe(true);
+                        const regions = Object.values(importRegionAck.regions);
+                        expect(regions.length).toEqual(1);
+                        expect(regions[0].regionType).toEqual(CARTA.RegionType.ANNULUS);
+                        expect(regions[0].controlPoints[1].x).toBeCloseTo(2.00002, 5);
+                        expect(regions[0].controlPoints[2].x).toBeCloseTo(1.99998, 5);
+                    },
+                    importTimeout
+                );
+            });
         });
 
         afterAll(() => msgController.closeConnection());
