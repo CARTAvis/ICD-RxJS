@@ -8,6 +8,7 @@ import {
     IMPORT_REGION_TIMEOUT,
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
+    runFileName,
     SAVE_SUBDIRECTORY,
     SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
@@ -21,7 +22,6 @@ import {
     DS9_GLOBAL_LINE,
     DS9_HEADER_PATTERN,
     ExpectedRegion,
-    runFileName,
 } from './RegionHelpers';
 
 /**

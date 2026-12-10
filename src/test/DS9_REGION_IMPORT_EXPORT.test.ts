@@ -9,6 +9,7 @@ import {
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     REGION_SUBDIRECTORY,
+    runFileName,
     SAVE_SUBDIRECTORY,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
@@ -20,7 +21,6 @@ import {
     describeRegion,
     DS9_HEADER_PATTERN,
     ExpectedRegion,
-    runFileName,
 } from './RegionHelpers';
 
 /**

@@ -18,19 +18,6 @@ export interface ExpectedRegion {
  */
 export const DS9_HEADER_PATTERN = /^# Region file format: DS9 CARTA \S+$/;
 
-/** Unique to this test file's run: the time it started and its process id */
-const RUN_ID = `${Date.now().toString(36)}_${process.pid.toString(36)}`;
-
-/**
- * The name with a suffix unique to this run before its extension, e.g. "regions_<run>.reg". There is
- * no message to delete a file, so a file written in an earlier run is left behind: an export written
- * under a fresh name is read back only if this run wrote it.
- */
-export function runFileName(name: string): string {
-    const dot = name.lastIndexOf('.');
-    return `${name.slice(0, dot)}_${RUN_ID}${name.slice(dot)}`;
-}
-
 /** The global properties line CARTA writes after the header of a DS9 region file */
 export const DS9_GLOBAL_LINE =
     'global color=green dashlist=8 3 width=1 font="helvetica 10 normal roman" select=1 highlite=1 dash=0 fixed=0 edit=1 move=1 delete=1 include=1 source=1';

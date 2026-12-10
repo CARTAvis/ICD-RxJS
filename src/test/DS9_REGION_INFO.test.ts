@@ -9,12 +9,12 @@ import {
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     REGION_SUBDIRECTORY,
+    runFileName,
     SAVE_SUBDIRECTORY,
     SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
 } from './CommonHelpers';
-import { runFileName } from './RegionHelpers';
 
 /**
  * The region file browser: REGION_LIST_REQUEST lists the region files of a folder, and
