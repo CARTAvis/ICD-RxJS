@@ -24,7 +24,6 @@ interface AssertItem {
     checkedChannels: number[];
     spectralSum: number[];
     imageSum: number;
-    precisionDigits: number;
 }
 
 let assertItem: AssertItem = {
@@ -83,12 +82,12 @@ let assertItem: AssertItem = {
     checkedChannels: [0, 50, 100, 150, 221],
     spectralSum: [],
     imageSum: NaN,
-    precisionDigits: 4,
 };
 
-// Returns the value with `digits` significant digits of precision kept, for toBeCloseTo
-function relativeDigits(value: number, digits: number) {
-    return digits - Math.ceil(Math.log10(Math.max(Math.abs(value), 1)));
+// Checks that `received` is within `tolerance` × |expected| of `expected`
+function expectRelativelyClose(received: number, expected: number, tolerance: number) {
+    expect(isFinite(received)).toBe(true);
+    expect(Math.abs(received - expected)).toBeLessThanOrEqual(tolerance * Math.abs(expected));
 }
 
 let basepath: string;
@@ -165,16 +164,10 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
                         assertItem.spectralSum[i] = sumValues[channel];
                     } else {
                         // The HDF5 image has the same data as the FITS image
-                        expect(sumValues[channel]).toBeCloseTo(
-                            assertItem.spectralSum[i],
-                            relativeDigits(assertItem.spectralSum[i], 6)
-                        );
+                        expectRelativelyClose(sumValues[channel], assertItem.spectralSum[i], 1e-6);
                     }
                     let expected = sumValues[channel] * pixelAreaArcsec2;
-                    expect(fluxValues[channel]).toBeCloseTo(
-                        expected,
-                        relativeDigits(expected, assertItem.precisionDigits + 2)
-                    );
+                    expectRelativelyClose(fluxValues[channel], expected, 1e-6);
                 });
             });
 
@@ -198,10 +191,10 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
                     assertItem.imageSum = sum;
                 } else {
                     // The HDF5 file stores the sum in single precision
-                    expect(sum).toBeCloseTo(assertItem.imageSum, relativeDigits(assertItem.imageSum, 5));
+                    expectRelativelyClose(sum, assertItem.imageSum, 1e-5);
                 }
                 let expected = sum * pixelAreaArcsec2;
-                expect(flux).toBeCloseTo(expected, relativeDigits(expected, assertItem.precisionDigits + 2));
+                expectRelativelyClose(flux, expected, 1e-6);
             });
 
             afterAll(() => msgController.closeConnection());
