@@ -213,6 +213,7 @@ jobs:
           ./build_proto.sh
           cd ../src/test
           perl -p -i -e 's/3002/${{ matrix.port }}/' config.json
+          bash $ICD_DIR/scripts/prepare_save_folder.sh $ICD_DIR/src/test/config.json ${{ matrix.port }}
 
       - name: Prepare ICD-RxJS (Linux)
         if: matrix.os == 'linux'
@@ -230,6 +231,7 @@ jobs:
             ./build_proto.sh && \
             cd ../src/test && \
             perl -p -i -e 's/3002/${{ matrix.port }}/' config.json"
+          bash $BUILD_DIR/ICD-RxJS/scripts/prepare_save_folder.sh $BUILD_DIR/ICD-RxJS/src/test/config.json ${{ matrix.port }}
 
   File-Browser-ICD-Tests:
     name: File-Browser ${{ matrix.os_version }}
