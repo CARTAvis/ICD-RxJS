@@ -251,3 +251,46 @@ Tested on both ``M17_SWex.image`` and ``M17_SWex.hdf5``.
 :red-text:`Check 2:` the REGION_STATS_DATA for region_id = -1 should satisfy:
 
    - NumPixels = 216248, Mean = -3.52620875e-5, Min = -0.03958673, Max = 0.04523611
+
+FLUX_DENSITY_HDF5_UNIT
+~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/FLUX_DENSITY_HDF5_UNIT.test.ts>`__.
+
+This test verifies that FluxDensity follows the image unit for an HDF5 image, as for a FITS image. The image ``supermosaic.10`` has ``BUNIT = 'K'`` and no beam, so FluxDensity is the sum times the pixel area in arcsec\ :sup:`2` (18" × 18" = 324 arcsec\ :sup:`2`).
+For the HDF5 image, the spectral profile of a small region comes from its swizzled data, and the image statistics come from the statistics stored in the file.
+
+Tested on both ``supermosaic.10.fits`` and ``supermosaic.10.hdf5``.
+
+1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+
+   .. code-block:: protobuf
+
+     directory = "set_QA"
+     file = "supermosaic.10.fits" (or "supermosaic.10.hdf5")
+     file_id = 0
+     render_mode = RASTER
+
+2. Frontend sends: **SET_REGION** (``SetRegion``)
+
+   .. code-block:: protobuf
+
+     region_type = RECTANGLE
+     control_points = [{x: 2112, y: 912}, {x: 4, y: 4}]
+     rotation = 0.0
+
+3. Frontend sends: **SET_SPECTRAL_REQUIREMENTS** (``SetSpectralRequirements``) for region 1, ``coordinate = "z"``, stats types Sum and FluxDensity
+
+:red-text:`Check 1:` the SPECTRAL_PROFILE_DATA with progress = 1 should satisfy, for channels 0, 50, 100, 150 and 221:
+
+   - FluxDensity = Sum × 324
+
+   - The HDF5 Sum equals the FITS Sum
+
+4. Frontend sends: **SET_STATS_REQUIREMENTS** (``SetStatsRequirements``) for region_id = -1, stats types Sum and FluxDensity
+
+:red-text:`Check 2:` the REGION_STATS_DATA for region_id = -1 should satisfy:
+
+   - FluxDensity = Sum × 324
+
+   - The HDF5 Sum equals the FITS Sum
