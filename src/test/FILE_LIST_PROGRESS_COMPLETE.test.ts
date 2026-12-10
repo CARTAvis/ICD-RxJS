@@ -75,6 +75,7 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
     });
 
     let listing: TimedListing;
+    let allFilesListing: TimedListing;
     let allFiles: CARTA.IFileListResponse;
 
     describe(`FILE_LIST_REQUEST of "${LARGE_FILES_SUBDIRECTORY}"`, () => {
@@ -107,13 +108,12 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
             async () => {
                 // Another listing would only keep the backend busy for the tests which follow
                 expect(listing).toBeDefined();
-                allFiles = (
-                    await listWithProgress(
-                        assertItem.largeFolder.directory,
-                        CARTA.FileListFilterMode.AllFiles,
-                        OPEN_LARGE_FILES_TIMEOUT
-                    )
-                ).response;
+                allFilesListing = await listWithProgress(
+                    assertItem.largeFolder.directory,
+                    CARTA.FileListFilterMode.AllFiles,
+                    OPEN_LARGE_FILES_TIMEOUT
+                );
+                allFiles = allFilesListing.response;
                 expect(allFiles.success).toBe(true);
                 // Without these, the checks below would hold for an empty folder
                 expect(allFiles.files.filter((file) => FITS_NAME.test(file.name)).length).toBeGreaterThan(0);
@@ -154,12 +154,19 @@ describe('FILE_LIST_PROGRESS_COMPLETE: Testing a listing of a folder of many fil
             expect(fitsListed).toEqual(fitsInFolder);
         });
 
-        test(`each LIST_PROGRESS of the listing should come before FILE_LIST_RESPONSE and count the entries checked, and none should come under another request id`, () => {
-            const folderEntryCount = allFiles.files.length + allFiles.subdirectories.length;
-            // nEntries also counts hidden entries, which AllFiles leaves out
-            assertListProgress(listing, Number.MAX_SAFE_INTEGER);
-            listing.progress.forEach(({ progress }) => {
-                expect(progress.totalCount).toBeGreaterThanOrEqual(folderEntryCount);
+        // The AllFiles listing is a listing too: its LIST_PROGRESS is held to the same rules
+        [
+            { mode: 'Content', timedListing: () => listing },
+            { mode: 'AllFiles', timedListing: () => allFilesListing },
+        ].forEach(({ mode, timedListing }) => {
+            test(`each LIST_PROGRESS of the ${mode} listing should come before FILE_LIST_RESPONSE and count the entries checked, and none should come under another request id`, () => {
+                expect(timedListing()).toBeDefined();
+                const folderEntryCount = allFiles.files.length + allFiles.subdirectories.length;
+                // nEntries also counts hidden entries, which AllFiles leaves out
+                assertListProgress(timedListing(), Number.MAX_SAFE_INTEGER);
+                timedListing().progress.forEach(({ progress }) => {
+                    expect(progress.totalCount).toBeGreaterThanOrEqual(folderEntryCount);
+                });
             });
         });
     });

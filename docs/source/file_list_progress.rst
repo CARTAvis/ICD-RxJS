@@ -106,8 +106,8 @@ log files. Against it, the Content listing has to satisfy:
      ``.last`` file is listed
    - every FITS file of the folder (``*.fits`` and ``*.fits copy``) is listed, as FITS
 
-:red-text:`Check 3:` no LIST_PROGRESS arrived under another request id, and each one which arrived under
-the listing's own id:
+:red-text:`Check 3:` for each of the two listings, Content and AllFiles, no LIST_PROGRESS arrived under
+another request id, and each one which arrived under the listing's own id:
 
    - came before the FILE_LIST_RESPONSE, and none in the 500 ms after it; the first no sooner than
      5000 ms
