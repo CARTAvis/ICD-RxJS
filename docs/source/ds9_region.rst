@@ -67,452 +67,324 @@ DS9_REGION_INFO
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/DS9_REGION_INFO.test.ts>`__.
 
-This test verifies that DS9 region file listing and file info retrieval work correctly.
+This test verifies the region file browser: the list of region files in a folder, and the info and
+lines of a file, which the frontend shows before the file is imported. The folder is given relative to
+the top-level folder, as the frontend sends the directory a list response returned.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.image``
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True and OPEN_FILE_ACK.file_info.name = "M17_SWex.image",
+and REGION_HISTOGRAM_DATA arrives
 
-     directory = "set_QA"
-     file = "M17_SWex.image"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
-
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-
-3. Frontend sends: **REGION_LIST_REQUEST** (``RegionListRequest``)
+2. Frontend sends: **REGION_LIST_REQUEST**
 
    .. code-block:: protobuf
 
-     directory = "<region_subdirectory>"
-
-4. Backend returns: **REGION_LIST_RESPONSE** (``RegionListResponse``)
+     directory = "set_QA/regionTest"
+     filter_mode = Content
 
 :red-text:`Check 2:` the REGION_LIST_RESPONSE should satisfy:
 
-   - REGION_LIST_RESPONSE.success = True
-   - REGION_LIST_RESPONSE.directory contains the region subdirectory path
-   - REGION_LIST_RESPONSE.subdirectories = [] (empty)
-   - REGION_LIST_RESPONSE.files should contain:
+   - Should arrive within 1200 ms
 
-     - "M17_SWex_regionSet1_pix_v4.reg" (type = DS9_REG)
-     - "M17_SWex_regionSet1_world_v4.reg" (type = DS9_REG)
+   - success = True, directory = "set_QA/regionTest", parent = "set_QA", and no subdirectories
 
-5. Frontend sends: **REGION_FILE_INFO_REQUEST** (``RegionFileInfoRequest``) for each region file
+   - every file listed is of type DS9_REG or CRTF
 
-   File 1:
+   - "M17_SWex_regionSet1_world_v4.reg" is listed once, as DS9_REG of 1536 bytes, and
+     "M17_SWex_regionSet1_pix_v4.reg" once, as DS9_REG of 1201 bytes
 
-   .. code-block:: protobuf
-
-     directory = "<region_subdirectory>"
-     file = "M17_SWex_regionSet1_world_v4.reg"
-
-   File 2:
+3. Frontend sends: **REGION_FILE_INFO_REQUEST** for each of the two files
 
    .. code-block:: protobuf
 
-     directory = "<region_subdirectory>"
-     file = "M17_SWex_regionSet1_pix_v4.reg"
+     directory = "set_QA/regionTest"
+     file = "M17_SWex_regionSet1_world_v4.reg"  (then "M17_SWex_regionSet1_pix_v4.reg")
 
-6. Backend returns: **REGION_FILE_INFO_RESPONSE** (``RegionFileInfoResponse``) for each file
-
-:red-text:`Check 3:` the REGION_FILE_INFO_RESPONSE for the world coordinate file should satisfy:
+:red-text:`Check 3:` for each file, the REGION_FILE_INFO_RESPONSE should satisfy:
 
    - Should arrive within 6000 ms
-   - REGION_FILE_INFO_RESPONSE.success = True
-   - REGION_FILE_INFO_RESPONSE.file_info.name = "M17_SWex_regionSet1_world_v4.reg"
-   - REGION_FILE_INFO_RESPONSE.file_info.type = DS9_REG
-   - REGION_FILE_INFO_RESPONSE.contents should contain 19 lines of DS9 region definitions (header, global, coordinate system, and 16 region entries)
 
-:red-text:`Check 4:` the REGION_FILE_INFO_RESPONSE for the pixel coordinate file should satisfy:
+   - success = True, no message, and file_info with the file's name, type = DS9_REG and its size
 
-   - REGION_FILE_INFO_RESPONSE.success = True
-   - REGION_FILE_INFO_RESPONSE.file_info.name = "M17_SWex_regionSet1_pix_v4.reg"
-   - REGION_FILE_INFO_RESPONSE.file_info.type = DS9_REG
-   - REGION_FILE_INFO_RESPONSE.contents should contain 19 lines of DS9 region definitions
-   - Contents should match expected DS9 format entries for point, box, circle, ellipse, and polygon region types
+   - contents = every line of the file: the header, the global properties, the coordinate system
+     (``icrs`` or ``image``), the 16 regions, and an empty last line, as the file ends with a newline
+
+4. Frontend sends: **SET_REGION** for a point at (320, 400), and **EXPORT_REGION** of it in pixel
+   coordinates to ``<base path>/set_QA/tmp/DS9_REGION_INFO_content_<run>.txt``, a DS9 file whose
+   extension names no region format. ``<run>`` is unique to each run, so the file is always new
+
+:red-text:`Check 4:` SET_REGION_ACK and EXPORT_REGION_ACK have success = True
+
+5. Frontend sends: **REGION_LIST_REQUEST** for ``<base path>/set_QA/tmp``, once with
+   ``filter_mode = Content`` and once with ``filter_mode = Extension``
+
+:red-text:`Check 5:` in Content mode, which reads each file's first line, the file is listed once,
+as DS9_REG; in Extension mode it is not listed
 
 DS9_REGION_IMPORT_INTERNAL
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/DS9_REGION_IMPORT_INTERNAL.test.ts>`__.
 
-This test verifies that DS9 region files created with CARTA can be imported correctly, comparing both world and pixel coordinate formats.
+This test verifies the import of DS9 region files written by CARTA: the same 16 regions of
+``M17_SWex.image``, saved once in world (``icrs``) and once in pixel (``image``) coordinates.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
+The expected regions follow from what the backend's DS9 importer does with each line:
+
+   - Pixel coordinates in a DS9 file start at 1 and CARTA's at 0, so a centre or vertex in the pixel
+     file is one less in IMPORT_REGION_ACK. Sizes and radii are kept as they are.
+
+   - A box keeps its angle as its rotation. A circle becomes an ellipse with both radii equal and
+     rotation 0. An ellipse with unequal radii has its DS9 angle less 90 as its rotation, so 90
+     becomes 0 and 135 becomes 45.
+
+   - World coordinates and arcsecond lengths are converted with the image's coordinate system, at
+     0.4" per pixel.
+
+   - The style comes from the line's properties, ``color=#2EE6D6 width=2``, with no dash list, as the
+     global properties have ``dash=0``.
+
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.image``
+
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True and OPEN_FILE_ACK.file_info.name = "M17_SWex.image",
+and REGION_HISTOGRAM_DATA arrives
+
+2. Frontend sends: **IMPORT_REGION** for the world coordinate file
 
    .. code-block:: protobuf
 
-     directory = "set_QA"
-     file = "M17_SWex.image"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
-
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-
-**Import world coordinate region file:**
-
-3. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<region_subdirectory>"
+     directory = "<base path>/set_QA/regionTest"
      file = "M17_SWex_regionSet1_world_v4.reg"
      type = DS9_REG
      group_id = 0
 
-4. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 2:` the IMPORT_REGION_ACK for the world coordinate file should satisfy:
+:red-text:`Check 2:` the IMPORT_REGION_ACK should satisfy:
 
    - Should arrive within 500 ms
-   - IMPORT_REGION_ACK.success = True
-   - Length of regions = 16
-   - Regions should include the following types with correct control points (precision = 0 digits):
 
-     - Region 1: POINT at (-103.8, 613.1)
-     - Region 2: RECTANGLE at (-106.4, 528.9), size (75.1, 75.1), rotation = 0
-     - Region 3: RECTANGLE at (-118.0, 412.4), size (137.2, 54.4), rotation = 0
-     - Region 4: RECTANGLE at (-120.6, 251.9), size (173.5, 44.0), rotation = 45
-     - Region 5: ELLIPSE at (758.3, 635.1), semi-axes (50.5, 50.5), rotation = 0
-     - Region 6: ELLIPSE at (749.3, 486.2), semi-axes (29.8, 69.9), rotation = 0
-     - Region 7: ELLIPSE at (745.4, 369.7), semi-axes (18.1, 79.0), rotation = 45
-     - Region 8: POLYGON with vertices (757.0, 270.1), (715.6, 118.6), (829.5, 191.1)
-     - Regions 9-16: duplicate set (POINT, RECTANGLE x3, ELLIPSE x3, POLYGON)
+   - success = True and no message
 
-**Import pixel coordinate region file:**
+   - regions and region_styles both hold regions 1 to 16, and nothing else
 
-5. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
+   - each region has the type, rotation and control points below, within 0.0005 pixel, and the style
+     color = "#2EE6D6", line_width = 2, no dash list and no name:
 
-   .. code-block:: protobuf
+     .. code-block:: protobuf
 
-     directory = "<region_subdirectory>"
-     file = "M17_SWex_regionSet1_pix_v4.reg"
-     type = DS9_REG
-     group_id = 0
+       1:  POINT     (-103.8, 613.1)
+       2:  RECTANGLE (-106.4, 528.9), size (75.1, 75.1),   rotation 0
+       3:  RECTANGLE (-118.0, 412.4), size (137.2, 54.4),  rotation 0
+       4:  RECTANGLE (-120.6, 251.9), size (173.5, 44.0),  rotation 45
+       5:  ELLIPSE   (758.3, 635.1),  radii (50.5, 50.5),  rotation 0   (a circle)
+       6:  ELLIPSE   (749.3, 486.2),  radii (29.8, 69.9),  rotation 0   (DS9 angle 90)
+       7:  ELLIPSE   (745.4, 369.7),  radii (18.1, 79.0),  rotation 45  (DS9 angle 135)
+       8:  POLYGON   (757.0, 270.1), (715.6, 118.6), (829.5, 191.1)
+       9:  POINT     (175.8, 591.1)
+       10: RECTANGLE (168.0, 519.9),  size (57.0, 57.0),   rotation 0
+       11: RECTANGLE (130.5, 429.3),  size (121.7, 36.208), rotation 0
+       12: RECTANGLE (100.7, 284.3),  size (137.2, 36.2),  rotation 45
+       13: ELLIPSE   (496.8, 574.3),  radii (49.2, 49.2),  rotation 0   (a circle)
+       14: ELLIPSE   (533.1, 435.7),  radii (25.9, 69.9),  rotation 0   (DS9 angle 90)
+       15: ELLIPSE   (522.7, 307.6),  radii (22.0, 80.3),  rotation 45  (DS9 angle 135)
+       16: POLYGON   (491.6, 228.6), (416.5, 110.8), (586.1, 106.9)
 
-6. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
+3. Frontend sends: **IMPORT_REGION** for the pixel coordinate file,
+   ``M17_SWex_regionSet1_pix_v4.reg``, with the same directory, type and group_id
 
-:red-text:`Check 3:` the IMPORT_REGION_ACK for the pixel coordinate file should satisfy:
+:red-text:`Check 3:` the IMPORT_REGION_ACK should satisfy:
 
-   - IMPORT_REGION_ACK.success = True
-   - Length of regions = 16
-   - Region IDs continue from 17 to 32 (appended to existing regions)
-   - Regions should match the same types and control points as the world coordinate import
+   - success = True and no message
+
+   - regions and region_styles both hold regions 17 to 32: the ids go on from the regions already
+     imported
+
+   - each region is the same as in Check 2, in the same order, with the same style, except that the
+     height of region 27 is 36.21, as the pixel file rounds it. The control points and rotation are
+     the file's values as float32 exactly
 
 DS9_REGION_IMPORT_EXCEPTION
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/DS9_REGION_IMPORT_EXCEPTION.test.ts>`__.
 
-This test verifies that importing invalid DS9 region files produces appropriate error messages.
+This test verifies that imports which cannot succeed fail with a message which says why, and set no
+region. ``M17_SWex_regionSet2_pix.reg`` and ``M17_SWex_regionSet2_world.reg`` each hold two ``symbol``
+lines, a shape DS9 does not have, and no other region.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.image``
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True and OPEN_FILE_ACK.file_info.name = "M17_SWex.image",
+and REGION_HISTOGRAM_DATA arrives
 
-     directory = "set_QA"
-     file = "M17_SWex.image"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+2. Frontend sends: **IMPORT_REGION** with ``type = DS9_REG`` and ``group_id = 0``, for each of these
+   files in ``<base path>/set_QA/regionTest``
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+:red-text:`Check 2:` each IMPORT_REGION_ACK arrives within 500 ms with success = False and this message:
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+   .. code-block:: text
 
-   - OPEN_FILE_ACK.success = True
+     M17_SWex_regionSet2_pix.reg:          "Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n"
+     M17_SWex_regionSet2_world.reg:        "Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n"
+     M17_SWex_regionSet_nonexistent.reg:   "Import region failed: File M17_SWex_regionSet_nonexistent.reg does not exist."
+     "" (no file name):                    "Import region failed: cannot import by filename or contents."
 
-**Case 1: Import invalid pixel coordinate region file**
+3. Frontend sends: **IMPORT_REGION** for ``M17_SWex_regionSet1_pix_v4.reg``, a valid file
 
-3. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<region_subdirectory>"
-     file = "M17_SWex_regionSet2_pix.reg"
-     type = DS9_REG
-     group_id = 0
-
-:red-text:`Check 2:` the IMPORT_REGION_ACK should satisfy:
-
-   - The import should fail with error message containing: "Invalid DS9 region syntax:"
-
-**Case 2: Import invalid world coordinate region file**
-
-4. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<region_subdirectory>"
-     file = "M17_SWex_regionSet2_world.reg"
-     type = DS9_REG
-     group_id = 0
-
-:red-text:`Check 3:` the IMPORT_REGION_ACK should satisfy:
-
-   - The import should fail with error message containing: "Invalid DS9 region syntax:"
+:red-text:`Check 3:` IMPORT_REGION_ACK.success = True with no message, and regions and region_styles hold
+regions 1 to 16: the failed imports set no region
 
 DS9_REGION_IMPORT_EXPORT
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/DS9_REGION_IMPORT_EXPORT.test.ts>`__.
 
-This test verifies the full round-trip of importing a DS9 region file, exporting it to both world and pixel coordinates, and re-importing the exported files. It uses a region file containing 10 region types including rectangles, ellipses, polygons, lines, vectors, text annotations, and points.
+This test verifies a round trip of a DS9 region file through CARTA. ``M17_SWex_testRegions_pix.reg``
+holds one region of each kind CARTA can import. It is imported, the regions are exported in world and
+in pixel coordinates with the styles they were imported with, as the frontend does, and both exports
+are imported again.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
+CARTA writes a text annotation as a ``# textbox`` line and a ``# text`` line, which import as one
+ANNTEXT region, so the file's 11 region lines are 10 regions.
 
-   .. code-block:: protobuf
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.image``
 
-     directory = "set_QA"
-     file = "M17_SWex.image"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True and OPEN_FILE_ACK.file_info.name = "M17_SWex.image",
+and REGION_HISTOGRAM_DATA arrives
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-
-3. Frontend sends: **ADD_REQUIRED_TILES** and **SET_CURSOR**
+2. Frontend sends: **IMPORT_REGION**
 
    .. code-block:: protobuf
 
-     file_id = 0
-     tiles = [0]
-     point = {x: 1.0, y: 1.0}
-
-**Import initial region file:**
-
-4. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<region_subdirectory>"
+     directory = "<base path>/set_QA/regionTest"
      file = "M17_SWex_testRegions_pix.reg"
      type = DS9_REG
      group_id = 0
 
-5. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
 :red-text:`Check 2:` the IMPORT_REGION_ACK should satisfy:
 
-   - IMPORT_REGION_ACK.success = True
-   - Length of regions = 10
-   - Regions should include:
+   - Should arrive within 500 ms, with success = True and no message
 
-     - Region 1: RECTANGLE at (320, 400), size (40, 100)
-     - Region 2: RECTANGLE at (320, 400), size (100, 40)
-     - Region 3: RECTANGLE at (320, 400), size (200, 40), rotation = 45
-     - Region 4: POLYGON with vertices (320, 400), (320, 600), (400, 400)
-     - Region 5: ELLIPSE at (320, 400), semi-axes (200, 200)
-     - Region 6: ELLIPSE at (320, 400), semi-axes (100, 20), rotation = 45
-     - Region 7: LINE from (320, 400) to (320, 300)
-     - Region 8: ANNVECTOR from (320, 400) to (370, 450)
-     - Region 9: ANNTEXT at (320, 400) with label "CARTA REGION TEST"
-     - Region 10: POINT at (320, 300)
+   - regions and region_styles hold regions 1 to 10, with these control points (within 0.0001 pixel)
+     and rotations:
 
-**Export to world coordinates:**
+     .. code-block:: text
 
-6. Frontend sends: **EXPORT_REGION** (``ExportRegion``)
+       1:  RECTANGLE (320, 400), size (40, 100)
+       2:  RECTANGLE (320, 400), size (100, 40)
+       3:  RECTANGLE (320, 400), size (200, 40), rotation 45
+       4:  POLYGON   (320, 400), (320, 600), (400, 400)
+       5:  ELLIPSE   (320, 400), radii (200, 200)         (a circle)
+       6:  ELLIPSE   (320, 400), radii (100, 20), rotation 45   (DS9 angle 135)
+       7:  LINE      (320, 400), (320, 300)
+       8:  ANNVECTOR (320, 400), (369.9995, 449.9995)     (length 70.71 at 45 degrees)
+       9:  ANNTEXT   (320, 400), (0, 0)                   (size 0 lets the frontend size the text)
+       10: POINT     (320, 300)
 
-   .. code-block:: protobuf
+   - every style has color = "green", line_width = 1, no dash list and no name. The vector's
+     annotation style has font "Helvetica", size 10, style "normal"; the text's has text_label0 =
+     "CARTA REGION TEST", font "Helvetica", size 20, style "normal"
 
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_testRegions_pix_export_to_world.reg"
-     type = DS9_REG
-     coord_type = WORLD
-     file_id = 0
+3. Frontend sends: **EXPORT_REGION** to ``<base path>/set_QA/tmp``, with the styles of Check 2, once in
+   world coordinates to ``M17_SWex_testRegions_pix_export_to_world_<run>.reg`` and once in pixel
+   coordinates to ``M17_SWex_testRegions_pix_export_to_pix_<run>.reg``. ``<run>`` is unique to each
+   run, so a file left by an earlier run is never read back
 
-7. Backend returns: **EXPORT_REGION_ACK** (``ExportRegionAck``)
+:red-text:`Check 3:` for each export:
 
-:red-text:`Check 3:` the EXPORT_REGION_ACK should satisfy:
+   - EXPORT_REGION_ACK arrives within 500 ms, with success = True, no message and no contents
 
-   - EXPORT_REGION_ACK.success = True
-   - EXPORT_REGION_ACK.contents = [] (empty, written to file)
+   - REGION_FILE_INFO_RESPONSE for the file, in the directory it was exported to, has success = True,
+     type = DS9_REG, and a header line ``# Region file format: DS9 CARTA <version>``
 
-**Export to pixel coordinates:**
+   - the pixel file's other lines are those of ``M17_SWex_testRegions_pix.reg``, exactly
 
-8. Frontend sends: **EXPORT_REGION** (``ExportRegion``)
+   - the world file's other lines are the same regions, in the same order, with the same properties
+     after them, and ``icrs`` for ``image``
 
-   .. code-block:: protobuf
+4. Frontend sends: **IMPORT_REGION** for each exported file
 
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_testRegions_pix_export_to_pix.reg"
-     type = DS9_REG
-     coord_type = PIXEL
-     file_id = 0
-
-9. Backend returns: **EXPORT_REGION_ACK** (``ExportRegionAck``)
-
-:red-text:`Check 4:` the EXPORT_REGION_ACK should satisfy:
-
-   - EXPORT_REGION_ACK.success = True
-   - EXPORT_REGION_ACK.contents = [] (empty, written to file)
-
-**Re-import exported world coordinate file:**
-
-10. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-    .. code-block:: protobuf
-
-      directory = "<save_subdirectory>"
-      file = "M17_SWex_testRegions_pix_export_to_world.reg"
-      type = DS9_REG
-      group_id = 0
-
-11. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 5:` the re-imported world coordinate IMPORT_REGION_ACK should satisfy:
-
-    - IMPORT_REGION_ACK.success = True
-    - Length of regions = 10
-    - Last region ID = 20
-
-**Re-import exported pixel coordinate file:**
-
-12. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-    .. code-block:: protobuf
-
-      directory = "<save_subdirectory>"
-      file = "M17_SWex_testRegions_pix_export_to_pix.reg"
-      type = DS9_REG
-      group_id = 0
-
-13. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 6:` the re-imported pixel coordinate IMPORT_REGION_ACK should satisfy:
-
-    - IMPORT_REGION_ACK.success = True
-    - Length of regions = 10
-    - Last region ID = 30
+:red-text:`Check 4:` each IMPORT_REGION_ACK has success = True and no message, holds regions 11 to 20
+(world) and 21 to 30 (pixel), and they are the regions and styles of Check 2: within 0.001 pixel for
+the world file, which passes through the coordinate conversion, and 0.0001 pixel for the pixel file
 
 DS9_REGION_EXPORT
 ~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/DS9_REGION_EXPORT.test.ts>`__.
 
-This test verifies that hand-created regions can be exported to DS9 region format (.reg) and re-imported correctly. It creates 16 regions programmatically (points, rectangles, ellipses, and polygons with various rotations), exports them to both world and pixel coordinate files, and re-imports them.
+This test verifies the export of regions drawn in CARTA to DS9 region files. 16 regions are set with
+SET_REGION, as the frontend does when they are drawn, exported in world and in pixel coordinates, and
+imported again.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
+What the backend's DS9 exporter writes for each region:
 
-   .. code-block:: protobuf
+   - Centres and vertices are one more in a pixel file, as DS9 counts pixels from 1, and every value
+     has 2 decimals. In a world file, centres and vertices are in degrees and sizes in arcseconds.
 
-     directory = "set_QA"
-     file = "M17_SWex.image"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+   - A box keeps its rotation as its angle. An ellipse with equal radii is a circle; otherwise its
+     angle is its rotation plus 90.
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+   - The style becomes the line's properties, ``# color=#2EE6D6 width=2``.
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.image``
 
-   - OPEN_FILE_ACK.success = True
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True and OPEN_FILE_ACK.file_info.name = "M17_SWex.image",
+and REGION_HISTOGRAM_DATA arrives
 
-**Create 16 regions programmatically:**
+2. Frontend sends: **SET_REGION** with ``file_id = 0`` and ``region_id = -1`` for each of 16 regions:
+   2 points, 6 rectangles, 6 ellipses (2 of them circles) and 2 polygons, with rotations 0 and 45
 
-3. Frontend sends: **SET_REGION** (``SetRegion``) 16 times for the following region types:
+:red-text:`Check 2:` each SET_REGION_ACK has success = True, and the regions get ids 1 to 16
 
-   - Region 1: POINT at (-109.579, 618.563)
-   - Region 2: RECTANGLE at (-114.748, 508.708), size (90.468, 90.468), rotation = 0
-   - Region 3: RECTANGLE at (-114.748, 332.941), size (170.597, 64.62), rotation = 0
-   - Region 4: RECTANGLE at (-126.38, 167.512), size (149.919, 38.772), rotation = 45
-   - Region 5: ELLIPSE at (758.918, 634.071), semi-axes (62.035, 62.035), rotation = 0
-   - Region 6: ELLIPSE at (751.163, 444.088), semi-axes (29.725, 93.053), rotation = 0
-   - Region 7: ELLIPSE at (749.871, 290.291), semi-axes (25.848, 84.006), rotation = 45
-   - Region 8: POLYGON with vertices (757.626, 184.314), (698.175, 66.7051), (831.293, 106.769)
-   - Regions 9-16: second set (POINT, RECTANGLE x3, ELLIPSE x3, POLYGON)
+3. Frontend sends: **EXPORT_REGION** of regions 1 to 16, each with style color = "#2EE6D6",
+   line_width = 2, to ``<base path>/set_QA/tmp``: in world coordinates to
+   ``M17_SWex_handMadeRegions_world_<run>.reg``, then in pixel coordinates to
+   ``M17_SWex_handMadeRegions_pix_<run>.reg``. ``<run>`` is unique to each run, so a file left by an
+   earlier run is never read back
 
-:red-text:`Check 2:` all SET_REGION_ACK should satisfy:
+:red-text:`Check 3:` for each export:
 
-   - All SET_REGION_ACK.success = True
+   - EXPORT_REGION_ACK arrives within 500 ms, with success = True, no message and no contents
 
-**Export to world coordinates:**
+   - REGION_FILE_INFO_RESPONSE for the file, in the directory it was exported to, has success = True,
+     type = DS9_REG, a header line ``# Region file format: DS9 CARTA <version>``, CARTA's global properties line, and the coordinate
+     system, ``icrs`` or ``image``
 
-4. Frontend sends: **EXPORT_REGION** (``ExportRegion``)
+   - the pixel file's region lines are, exactly:
 
-   .. code-block:: protobuf
+     .. code-block:: text
 
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_handMadeRegions_world.reg"
-     type = DS9_REG
-     coord_type = WORLD
-     file_id = 0
+       point(-108.58, 619.56) # color=#2EE6D6 width=2
+       box(-113.75, 509.71, 90.47, 90.47, 0) # color=#2EE6D6 width=2
+       box(-113.75, 333.94, 170.60, 64.62, 0) # color=#2EE6D6 width=2
+       box(-125.38, 168.51, 149.92, 38.77, 45) # color=#2EE6D6 width=2
+       circle(759.92, 635.07, 62.03) # color=#2EE6D6 width=2
+       ellipse(752.16, 445.09, 29.73, 93.05, 90) # color=#2EE6D6 width=2
+       ellipse(750.87, 291.29, 25.85, 84.01, 135) # color=#2EE6D6 width=2
+       polygon(758.63, 185.31, 699.17, 67.71, 832.29, 107.77) # color=#2EE6D6 width=2
+       point(200.31, 566.57) # color=#2EE6D6 width=2
+       box(193.84, 474.81, 67.21, 67.21, 0) # color=#2EE6D6 width=2
+       box(175.75, 361.08, 118.90, 46.53, 0) # color=#2EE6D6 width=2
+       box(205.48, 255.10, 121.49, 46.53, 45) # color=#2EE6D6 width=2
+       circle(416.14, 554.94, 45.23) # color=#2EE6D6 width=2
+       ellipse(407.09, 424.41, 20.68, 68.50, 90) # color=#2EE6D6 width=2
+       ellipse(400.63, 332.65, 19.39, 71.08, 135) # color=#2EE6D6 width=2
+       polygon(417.43, 230.55, 336.01, 93.55, 514.36, 136.20) # color=#2EE6D6 width=2
 
-5. Backend returns: **EXPORT_REGION_ACK** (``ExportRegionAck``)
+   - the world file's region lines are the same regions, in the same order, with the same properties
 
-:red-text:`Check 3:` the EXPORT_REGION_ACK should satisfy:
+4. Frontend sends: **EXPORT_REGION** to the same file again, with ``overwrite = false``, as the
+   frontend does before it asks whether to overwrite. It sends region 1 only, with color = "#FF0000",
+   line_width = 5 and dash list [4, 2], so a file written anyway would read differently
 
-   - EXPORT_REGION_ACK.success = True
-   - EXPORT_REGION_ACK.contents = []
+:red-text:`Check 4:` the export fails: success = False, message = "Export region failed: cannot
+overwrite existing file.", and overwrite_confirmation_required = True; and REGION_FILE_INFO_RESPONSE
+for the file returns the same lines as in Check 3
 
-**Export to pixel coordinates:**
+5. Frontend sends: **IMPORT_REGION** for the exported file
 
-6. Frontend sends: **EXPORT_REGION** (``ExportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_handMadeRegions_pix.reg"
-     type = DS9_REG
-     coord_type = PIXEL
-     file_id = 0
-
-7. Backend returns: **EXPORT_REGION_ACK** (``ExportRegionAck``)
-
-:red-text:`Check 4:` the EXPORT_REGION_ACK should satisfy:
-
-   - EXPORT_REGION_ACK.success = True
-   - EXPORT_REGION_ACK.contents = []
-
-**Re-import exported world coordinate file:**
-
-8. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_handMadeRegions_world.reg"
-     type = DS9_REG
-     group_id = 0
-
-9. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 5:` the IMPORT_REGION_ACK should satisfy:
-
-   - IMPORT_REGION_ACK.success = True
-   - Length of regions = 16
-   - Last region ID = 32
-
-**Re-import exported pixel coordinate file:**
-
-10. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-    .. code-block:: protobuf
-
-      directory = "<save_subdirectory>"
-      file = "M17_SWex_handMadeRegions_pix.reg"
-      type = DS9_REG
-      group_id = 0
-
-11. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 6:` the IMPORT_REGION_ACK should satisfy:
-
-    - IMPORT_REGION_ACK.success = True
-    - Length of regions = 16
-    - Last region ID = 48
+:red-text:`Check 5:` IMPORT_REGION_ACK has success = True and no message, and holds regions 17 to 32
+(world file) or 33 to 48 (pixel file), which are the 16 regions set, in order, with the style they
+were exported with: within 0.001 pixel from the world file, and within 0.005 pixel from the pixel
+file, whose values are rounded to 2 decimals

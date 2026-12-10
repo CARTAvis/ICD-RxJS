@@ -10,6 +10,7 @@ on:
           - File-Browser-ICD-Tests
           - Animator-ICD-Tests
           - Contour-ICD-Tests
+          - Cursor-ICD-Tests
           - Region-Statistics-ICD-Tests
           - Region-Manipulation-ICD-Tests
           - Cube-Histogram-ICD-Tests
@@ -213,11 +214,7 @@ jobs:
           ./build_proto.sh
           cd ../src/test
           perl -p -i -e 's/3002/${{ matrix.port }}/' config.json
-          # Each backend saves to its own folder: runners which share a host share /images, and two
-          # backends writing the same file in set_QA/tmp at once leave a corrupt image which crashes the
-          # backend that opens it.
-          perl -p -i -e 's#"set_QA/tmp"#"set_QA/tmp/${{ matrix.port }}"#' config.json
-          mkdir -p /images/set_QA/tmp/${{ matrix.port }}
+          bash $ICD_DIR/scripts/prepare_save_folder.sh $ICD_DIR/src/test/config.json ${{ matrix.port }}
 
       - name: Prepare ICD-RxJS (Linux)
         if: matrix.os == 'linux'
@@ -235,11 +232,7 @@ jobs:
             ./build_proto.sh && \
             cd ../src/test && \
             perl -p -i -e 's/3002/${{ matrix.port }}/' config.json"
-          # Each backend saves to its own folder: runners which share a host share /images, and two
-          # backends writing the same file in set_QA/tmp at once leave a corrupt image which crashes the
-          # backend that opens it.
-          perl -p -i -e 's#"set_QA/tmp"#"set_QA/tmp/${{ matrix.port }}"#' $BUILD_DIR/ICD-RxJS/src/test/config.json
-          mkdir -p /images/set_QA/tmp/${{ matrix.port }}
+          bash $BUILD_DIR/ICD-RxJS/scripts/prepare_save_folder.sh $BUILD_DIR/ICD-RxJS/src/test/config.json ${{ matrix.port }}
 
   File-Browser-ICD-Tests:
     name: File-Browser ${{ matrix.os_version }}
@@ -420,6 +413,66 @@ jobs:
           image: ${{ matrix.image }}
           port: ${{ matrix.port }}
           test_stage_name: 'contour'
+
+  Cursor-ICD-Tests:
+    name: Cursor ${{ matrix.os_version }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_version: macOS-15
+            os: macos
+            runner: [macOS-15, ICD]
+            port: 5555
+          - os_version: macOS-26
+            os: macos
+            runner: [macOS-26, ICD]
+            port: 5555
+          - os_version: macOS-27
+            os: macos
+            runner: [macOS-27, ICD]
+            port: 5555
+          - os_version: ubuntu-22.04
+            os: linux
+            runner: [self-hosted, Linux, Apptainer, ICD2]
+            image: /opt/apptainer/ubuntu-2204-mar2026.sif
+            port: 9002
+          - os_version: ubuntu-24.04
+            os: linux
+            runner: [self-hosted, Linux, Apptainer, ICD6]
+            image: /opt/apptainer/ubuntu-2404-mar2026.sif
+            port: 9006
+          - os_version: rhel-8
+            os: linux
+            runner: [self-hosted, Linux, Apptainer, ICD4]
+            image: /opt/apptainer/almalinux8-mar2026.sif
+            port: 9004
+          - os_version: rhel-9
+            os: linux
+            runner: [self-hosted, Linux, Apptainer, ICD5]
+            image: /opt/apptainer/almalinux9-mar2026.sif
+            port: 9005
+    needs: [Build, Prepare-ICD-RxJS]
+    if: ${{ github.event.inputs.job_name == 'Cursor-ICD-Tests' }}      
+    steps:
+      # macOS steps
+      - name: Cursor ICD tests
+        if: matrix.os == 'macos'
+        uses: ./ICD-RxJS/.github/actions/run-macos
+        with:
+          port: ${{ matrix.port }}
+          test_stage_name: 'cursor'
+      # Linux steps
+      - name: Cursor ICD tests
+        if: matrix.os == 'linux'
+        uses: ./ICD-RxJS/.github/actions/run-apptainer
+        with:
+          os_version: ${{ matrix.os_version }}
+          image: ${{ matrix.image }}
+          port: ${{ matrix.port }}
+          test_stage_name: 'cursor'
 
   Region-Statistics-ICD-Tests:
     name: Region Statistics ${{ matrix.os_version }}
