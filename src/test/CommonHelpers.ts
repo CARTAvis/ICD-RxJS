@@ -28,6 +28,8 @@ export const CONTOUR_TIMEOUT: number = config.timeout.contour;
 // sanitizer build 20-40 s to trace
 export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
+// For the profiles which one SET_CURSOR, or one change of profile requirements, draws
+export const CURSOR_TIMEOUT: number = config.timeout.mouseEvent;
 export const IMPORT_REGION_TIMEOUT: number = config.timeout.import;
 export const EXPORT_REGION_TIMEOUT: number = config.timeout.export;
 export const SET_REGION_TIMEOUT: number = config.timeout.region;

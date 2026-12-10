@@ -47,20 +47,66 @@ Cursor Profiles
     User <-- Frontend: Displays spectral profile
     deactivate Frontend
 
+    User -> Frontend: Move cursor
+    activate Frontend
+    Frontend -> Backend : 10. SET_CURSOR
+    activate Backend
+    Frontend <--[#red] Backend : <font color="red">11. SPATIAL_PROFILE_DATA and SPECTRAL_PROFILE_DATA [Check 3]</font>
+    deactivate Backend
+    User <-- Frontend: Displays both profiles
+    deactivate Frontend
+
+How the tests read a profile
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A profile arrives as the bytes of a float array: ``raw_values_fp32`` for a spatial profile, and
+``raw_values_fp32`` or ``raw_values_fp64`` for a spectral one. The tests decode them the way the frontend
+does and check the values, not the bytes: a NaN read from a FITS file and a NaN the backend writes
+itself are both NaN, but their bytes differ.
+
+The expected values are the image's own pixels, read from the FITS files, and are compared exactly:
+a cursor profile passes pixel values through unchanged. Where a profile is too long to write out, it
+is checked against its length, the exact runs of NaN values, the sum of the other values and the sum of
+each of them times its index, both in index order, and a few values written out in full. So a value
+which moves is caught even where no value is written out.
+
+Every response is collected until all the expected messages have arrived, then for 500 ms more, so
+that a message sent twice is caught. The response must hold exactly the expected number of
+SPATIAL_PROFILE_DATA, and SPECTRAL_PROFILE_DATA, partial or final, only for the requested coordinates.
+A request which should draw no reply has to have been sent: a client which could not send it would
+otherwise pass. The connection must also still be open at the end of the 500 ms, since a backend
+which closed it would send nothing too.
+
+Behaviour of the backend which the tests rely on:
+
+   - The cursor pixel is the cursor point with each coordinate rounded half away from zero
+     (``PointXy::ToIndex``), so 49.5 is pixel 50, and -0.49 is still pixel 0.
+
+   - SET_CURSOR is answered only when the point has moved (``Frame::SetCursor``), and not at all when
+     the pixel is outside the image.
+
+   - Before any spatial requirements are set, SPATIAL_PROFILE_DATA carries the cursor value only.
+
+   - A spatial profile's ``start``, ``end`` and ``mip`` are the requested ones. Without ``end``, the
+     profile runs to the end of the axis.
+
+   - At ``mip`` >= 2, an image without a mipmap dataset is decimated: each block of 2 * mip pixels
+     becomes the pair of its lowest and highest value, in the order they occur.
+
+   - Once spectral requirements are set, every move of the cursor draws a spectral profile as well,
+     without the requirements being sent again. Each requested coordinate gets its own
+     SPECTRAL_PROFILE_DATA, and only the last message of one reports progress = 1.
+
 CURSOR_SPATIAL_PROFILE
 ~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CURSOR_SPATIAL_PROFILE.test.ts>`__.
 
-This test verifies that full resolution cursor spatial profiles are delivered correctly.
+This test verifies the cursor spatial profiles of an image whose every pixel is known:
+``qa_xyProfiler.fits`` is 100 x 100 pixels of 0, with 1 at (0, 0), (50, 50) and (99, 99). The x profile
+at a cursor is the cursor's row, and the y profile its column.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``)
-
-   .. code-block:: protobuf
-
-     file_id = -1
-
-2. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE**
 
    .. code-block:: protobuf
 
@@ -70,240 +116,130 @@ This test verifies that full resolution cursor spatial profiles are delivered co
      file_id = 0
      render_mode = RASTER
 
-3. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+2. Backend returns: **OPEN_FILE_ACK** and **REGION_HISTOGRAM_DATA**
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True and OPEN_FILE_ACK.file_info.name = "qa_xyProfiler.fits"
 
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.file_info.name = "qa_xyProfiler.fits"
+3. Frontend sends: **ADD_REQUIRED_TILES** for tile 0, and the backend returns **RASTER_TILE_DATA**: the
+   backend reads the cursor value from the image it has loaded, so the image is rendered first
 
-4. Frontend sends: **ADD_REQUIRED_TILES** (``AddRequiredTiles``)
+4. Frontend sends: **SET_CURSOR** ``point = {x: 51, y: 51}``, before any spatial requirements
 
-   .. code-block:: protobuf
+:red-text:`Check 2:` one SPATIAL_PROFILE_DATA within 3000 ms, with file_id = 0, region_id = 0, x = 51,
+y = 51, channel = 0, stokes = 0, value = 0, and no profiles
 
-     file_id = 0
-     compression_quality = 11
-     compression_type = ZFP
-     tiles = [0]
-
-5. Frontend sends: **SET_CURSOR** (``SetCursor``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     point = {x: 51, y: 51}
-
-6. Frontend sends: **SET_SPATIAL_REQUIREMENTS** (``SetSpatialRequirements``)
+5. Frontend sends: **SET_SPATIAL_REQUIREMENTS**
 
    .. code-block:: protobuf
 
      file_id = 0
      region_id = 0
-     spatial_profiles = [{coordinate: "x", mip: 1}, {coordinate: "y", mip: 1}]
+     spatial_profiles = [{coordinate: "x", start: 0, end: 100, mip: 1},
+                         {coordinate: "y", start: 0, end: 100, mip: 1}]
 
-7. Backend returns: **RASTER_TILE_DATA** and **SPATIAL_PROFILE_DATA**
+:red-text:`Check 3:` one SPATIAL_PROFILE_DATA for the current cursor, with an x and a y profile, each
+with start = 0, end = 100, mip = 1, and the values of row 51 and column 51
 
-:red-text:`Check 2:` the RASTER_TILE_DATA stream should satisfy:
-
-   - Total length = 3 (RasterTileSync start + 1 tile + RasterTileSync end)
-
-**Center cursor positions (near pixel 50, 50)**
-
-8. Frontend sends: **SET_CURSOR** for 5 positions near the center:
+6. Frontend sends: **SET_CURSOR** at each of these points in turn
 
    .. code-block:: protobuf
 
-     point = {x: 50.0, y: 50.0}
-     point = {x: 49.5, y: 49.5}
-     point = {x: 49.5, y: 50.49}
-     point = {x: 50.49, y: 49.5}
-     point = {x: 50.49, y: 50.49}
+     {x: 50, y: 50}, {x: 49.5, y: 49.5}, {x: 49.5, y: 50.49}, {x: 50.49, y: 49.5}, {x: 50.49, y: 50.49}
+     {x: 0, y: 0}, {x: 0, y: 99}, {x: 99, y: 0}, {x: 99, y: 99}
+     {x: -0.49, y: -0.49}, {x: 99.49, y: 99.49}
 
-:red-text:`Check 3:` for each center cursor position, SPATIAL_PROFILE_DATA should satisfy:
+:red-text:`Check 4:` for each point, one SPATIAL_PROFILE_DATA within 3000 ms for the pixel the point
+rounds to: (50, 50) for the first five, the corner itself for the next four, and (0, 0) and (99, 99) for
+the last two. x, y, value and both profiles are those of that pixel
 
-   - Should arrive within 3000 ms
+7. Frontend sends: **SET_CURSOR** at ``{x: 99.5, y: 50}``, ``{x: 50, y: -0.5}`` and ``{x: 200, y: 200}``,
+   which round to pixels outside the image
 
-   - value = 1
+:red-text:`Check 5:` no message within 500 ms of each, and the backend still answers
+FILE_LIST_REQUEST
 
-   - x = 50.0, y = 50.0 (pixel coordinates snap to integer)
+8. Frontend sends: **SET_CURSOR** ``{x: 50, y: 50}``, then the same again
 
-   - rawValuesFp32 length in x = 400, rawValuesFp32 length in y = 400
+:red-text:`Check 6:` one SPATIAL_PROFILE_DATA for pixel (50, 50) for the first, and no message within
+500 ms of the second: the cursor has not moved
 
-   - rawValuesFp32 values at specific indices should match expected byte values
-
-**Corner cursor positions**
-
-9. Frontend sends: **SET_CURSOR** for 4 corner positions:
+9. Frontend sends: **SET_SPATIAL_REQUIREMENTS** for part of each axis, as the frontend does when the
+   view shows part of the image
 
    .. code-block:: protobuf
 
-     point = {x: 0.0, y: 0.0}
-     point = {x: 0.0, y: 99.0}
-     point = {x: 99.0, y: 0.0}
-     point = {x: 99.0, y: 99.0}
+     spatial_profiles = [{coordinate: "x", start: 40, end: 60, mip: 1},
+                         {coordinate: "y", start: 45, end: 55, mip: 1}]
 
-:red-text:`Check 4:` for each corner cursor position, SPATIAL_PROFILE_DATA should satisfy:
+:red-text:`Check 7:` one SPATIAL_PROFILE_DATA, whose x profile is pixels 40 to 59 of row 50 and whose
+y profile is pixels 45 to 54 of column 50, each with the requested start, end and mip
 
-   - Should arrive within 3000 ms
-
-   - rawValuesFp32 length in x = 400, rawValuesFp32 length in y = 400
-
-   - Corner (0, 0): value = 1
-   - Corner (0, 99): value = 0
-   - Corner (99, 0): value = 0
-   - Corner (99, 99): value = 1
-
-   - rawValuesFp32 values at specific indices should match expected byte values
-
-**Out-of-bounds cursor position**
-
-10. Frontend sends: **SET_CURSOR** to an invalid position:
+10. Frontend sends: **SET_SPATIAL_REQUIREMENTS** at mip 2, as the frontend does when the view is
+    zoomed out
 
     .. code-block:: protobuf
 
-      file_id = 0
-      point = {x: 200.0, y: 200.0}
+      spatial_profiles = [{coordinate: "x", start: 0, end: 100, mip: 2},
+                          {coordinate: "y", start: 40, end: 60, mip: 2}]
 
-:red-text:`Check 5:` the backend should handle the out-of-bounds cursor:
-
-    - No SPATIAL_PROFILE_DATA should be returned (no additional messages within 1000 ms)
-
-    - The backend should remain alive (FILE_LIST_RESPONSE.success = True)
+:red-text:`Check 8:` one SPATIAL_PROFILE_DATA with the requested start, end and mip, whose profiles hold
+the lowest and highest value of each block of 4 pixels, in the order they occur: 50 values for x and
+10 for y
 
 CURSOR_SPATIAL_PROFILE_NaN
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CURSOR_SPATIAL_PROFILE_NaN.test.ts>`__.
 
-This test verifies that full resolution cursor spatial profiles with NaN data are delivered correctly.
+This test verifies cursor spatial profiles which cross NaN pixels. ``M17_SWex.fits`` is a 640 x 800 x 25
+cube in which more than half of every channel is NaN. The expected values are those of channel 0 of the
+file.
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``)
+1. Frontend sends: **CLOSE_FILE**, **OPEN_FILE** for ``M17_SWex.fits``, and **ADD_REQUIRED_TILES** for
+   tile 0
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True, OPEN_FILE_ACK.file_info.name = "M17_SWex.fits", and
+RASTER_TILE_DATA arrives
 
-     file_id = -1
+2. Frontend sends: **SET_CURSOR** ``{x: 321, y: 401}``, then **SET_SPATIAL_REQUIREMENTS** for x and y at
+   mip 1
 
-2. Frontend sends: **OPEN_FILE** (``OpenFile``)
+:red-text:`Check 2:` the first SPATIAL_PROFILE_DATA carries value = -0.0031492840498685837 and no
+profiles; the second carries the x profile of row 401 (640 values, 184 NaN) and the y profile of
+column 321 (800 values, 275 NaN)
 
-   .. code-block:: protobuf
+3. Frontend sends: **SET_CURSOR** ``{x: 314, y: 393}`` and then ``{x: 596, y: 292}``
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check 3:` for each, one SPATIAL_PROFILE_DATA within 3000 ms with x, y, channel = 0,
+stokes = 0 and:
 
-3. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+   - (314, 393): value = -0.004026404581964016; the x profile is NaN at 0–91 and 548–639, the y profile
+     at 0–137 and 663–799
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+   - (596, 292): value = NaN; the x profile is NaN at 0–86 and 553–639, and the y profile is NaN from
+     end to end
 
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.file_info.name = "M17_SWex.fits"
-
-4. Frontend sends: **ADD_REQUIRED_TILES**, **SET_CURSOR**, and **SET_SPATIAL_REQUIREMENTS**
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     tiles = [0]
-     point = {x: 321, y: 401}
-     spatial_profiles = [{coordinate: "x", mip: 1}, {coordinate: "y", mip: 1}]
-
-5. Backend returns: **RASTER_TILE_DATA** and **SPATIAL_PROFILE_DATA**
-
-:red-text:`Check 2:` the RASTER_TILE_DATA stream should satisfy:
-
-   - Total length = 3 (RasterTileSync start + 1 tile + RasterTileSync end)
-
-**Case 1: Cursor at position with valid data**
-
-6. Frontend sends: **SET_CURSOR** (``SetCursor``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     point = {x: 314.0, y: 393.0}
-
-:red-text:`Check 3:` the SPATIAL_PROFILE_DATA should satisfy:
-
-   - Should arrive within 3000 ms
-
-   .. code-block:: protobuf
-
-     x = 314.0
-     y = 393.0
-     value = -0.004026404581964016 (precision < 4 digits)
-
-   - rawValuesFp32 length in x = 2560 (640 pixels * 4 bytes)
-   - rawValuesFp32 length in y = 3200 (800 pixels * 4 bytes)
-
-   - rawValuesFp32 values at specific indices should match expected byte values
-
-**Case 2: Cursor at position with NaN data**
-
-7. Frontend sends: **SET_CURSOR** (``SetCursor``)
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     point = {x: 596.0, y: 292.0}
-
-:red-text:`Check 4:` the SPATIAL_PROFILE_DATA should satisfy:
-
-   - Should arrive within 3000 ms
-
-   .. code-block:: protobuf
-
-     x = 596.0
-     y = 292.0
-     value = NaN
-
-   - rawValuesFp32 length in x = 2560
-   - rawValuesFp32 length in y = 3200
-
-   - rawValuesFp32 values at specific indices should match expected byte values
+   - each profile's finite values, and each of them times its index, add up to the sums read from the
+     file; a few values match it exactly; and each profile holds the cursor value where it crosses the
+     cursor
 
 CURSOR_SPECTRAL_PROFILE
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CURSOR_SPECTRAL_PROFILE.test.ts>`__.
 
-This test verifies that full resolution cursor spectral profiles are delivered correctly, comparing results across CASA IMAGE and HDF5 formats.
+This test verifies cursor spectral profiles of the same 640 x 800 x 25 cube in two formats,
+``M17_SWex.image`` and ``M17_SWex.hdf5``. The backend reads a CASA image channel by channel, but an
+HDF5 file from the dataset the converter stores with the spectral axis first, so the two are separate
+paths which have to give the same profile. The expected values were read from ``M17_SWex.fits``.
 
-**File 1: CASA IMAGE format**
+Each file is opened in turn, as file 0 after **CLOSE_FILE**, and goes through these steps:
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``)
+1. Frontend sends: **OPEN_FILE** and **ADD_REQUIRED_TILES** for tile 0
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True with the file's name, and RASTER_TILE_DATA arrives
 
-     file_id = -1
-
-2. Frontend sends: **OPEN_FILE** (``OpenFile``)
-
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "M17_SWex.image"
-     hdu = "0"
-     file_id = 0
-     render_mode = RASTER
-
-3. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.file_info.name = "M17_SWex.image"
-
-4. Frontend sends: **ADD_REQUIRED_TILES**, **SET_CURSOR**
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     tiles = [0]
-     point = {x: 316.0, y: 401.0}
-
-5. Frontend sends: **SET_SPECTRAL_REQUIREMENTS** (``SetSpectralRequirements``)
+2. Frontend sends: **SET_CURSOR** ``{x: 316, y: 401}``, then **SET_SPECTRAL_REQUIREMENTS**
 
    .. code-block:: protobuf
 
@@ -311,211 +247,63 @@ This test verifies that full resolution cursor spectral profiles are delivered c
      region_id = 0
      spectral_profiles = [{coordinate: "z", stats_types: [Sum]}]
 
-6. Backend returns: **SPECTRAL_PROFILE_DATA** (``SpectralProfileData``)
+:red-text:`Check 2:` within 3000 ms:
 
-:red-text:`Check 2:` the SPECTRAL_PROFILE_DATA should satisfy:
+   - SPATIAL_PROFILE_DATA.value = -0.000994455418549478, the pixel's value in channel 0
 
-   .. code-block:: protobuf
+   - SPECTRAL_PROFILE_DATA with file_id = 0, region_id = 0, stokes = 0, one profile with
+     coordinate = "z" and stats_type = Sum, whose 25 values are the pixel's value in each channel.
+     Any partial message before it reports a progress below 1 which never falls
 
-     file_id = 0
-     region_id = 0
-     stokes = 0
-     progress = 1
-     profiles.length = 1
-     profiles[0].coordinate = "z"
-     profiles[0].stats_type = Sum
+3. Frontend sends: **SET_CURSOR** ``{x: 106, y: 135}``, a pixel which is NaN in every channel, without
+   sending the spectral requirements again
 
-   - rawValuesFp32 length = 100 (25 channels * 4 bytes)
+:red-text:`Check 3:` within 3000 ms, SPATIAL_PROFILE_DATA with value = NaN, and SPECTRAL_PROFILE_DATA
+whose 25 values are all NaN
 
-   - rawValuesFp32 values at indices [0, 25, 50, 75, 99] = [99, 250, 179, 58, 58]
+4. Frontend sends: **SET_CURSOR** ``{x: -10, y: -10}``, outside the image
 
-**Cursor at NaN position (File 1)**
-
-7. Frontend sends: **SET_CURSOR** and **SET_SPECTRAL_REQUIREMENTS** at NaN position
-
-   .. code-block:: protobuf
-
-     point = {x: 106, y: 135}
-
-:red-text:`Check 3:` the SPECTRAL_PROFILE_DATA should satisfy:
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = 0
-     stokes = 0
-     progress = 1
-
-   - rawValuesFp32 length = 100
-
-   - rawValuesFp32 values at indices [0, 25, 50, 75, 99] = [0, 0, 192, 127, 127]
-
-**File 2: HDF5 format**
-
-8. Frontend sends: **CLOSE_FILE** and **OPEN_FILE** (``OpenFile``)
-
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "M17_SWex.hdf5"
-     hdu = "0"
-     file_id = 1
-     render_mode = RASTER
-
-9. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 4:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.file_info.name = "M17_SWex.hdf5"
-
-10. Frontend sends: **ADD_REQUIRED_TILES**, **SET_CURSOR**, and **SET_SPECTRAL_REQUIREMENTS**
-
-    .. code-block:: protobuf
-
-      file_id = 1
-      tiles = [0]
-      point = {x: 316.0, y: 401.0}
-      spectral_profiles = [{coordinate: "z", stats_types: [Sum]}]
-
-:red-text:`Check 5:` the SPECTRAL_PROFILE_DATA should satisfy:
-
-    .. code-block:: protobuf
-
-      file_id = 1
-      region_id = 0
-      stokes = 0
-      progress = 1
-
-    - rawValuesFp32 length = 100
-
-    - rawValuesFp32 values at indices [0, 25, 50, 75, 99] = [99, 250, 179, 58, 58] (same as CASA IMAGE)
-
-**Cursor at NaN position (File 2)**
-
-11. Frontend sends: **SET_CURSOR** and **SET_SPECTRAL_REQUIREMENTS** at NaN position
-
-    .. code-block:: protobuf
-
-      point = {x: 106, y: 135}
-
-:red-text:`Check 6:` the SPECTRAL_PROFILE_DATA should satisfy:
-
-    .. code-block:: protobuf
-
-      file_id = 1
-      region_id = 0
-      stokes = 0
-      progress = 1
-
-    - rawValuesFp32 length = 100
-
-    - rawValuesFp32 values at indices [0, 25, 50, 75, 99] = [255, 255, 255, 255, 255]
+:red-text:`Check 4:` neither SPATIAL_PROFILE_DATA nor SPECTRAL_PROFILE_DATA, nor any other message,
+within 500 ms, and the connection is still open
 
 CURSOR_SPECTRAL_PROFILE_NaN
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CURSOR_SPECTRAL_PROFILE_NaN.test.ts>`__.
 
-This test verifies that full resolution cursor spectral profiles with NaN channels are delivered correctly, comparing results across FITS and HDF5 formats.
+This test verifies cursor spectral profiles which mix NaN and finite channels, in each Stokes.
+``HH211_IQU`` is a 1049 x 1049 cube of 5 channels in Stokes I, Q and U, opened as ``HH211_IQU.fits`` and
+as ``HH211_IQU.hdf5``. At the cursor the first two channels are NaN in every Stokes. The expected values
+were read from ``HH211_IQU.fits``.
 
-**File 1: FITS format**
+Each file is opened in turn, as file 0 after **CLOSE_FILE**, and goes through these steps:
 
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``)
+1. Frontend sends: **OPEN_FILE** and **ADD_REQUIRED_TILES** for tile 0
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True with the file's name, and RASTER_TILE_DATA arrives
 
-     file_id = -1
-
-2. Frontend sends: **OPEN_FILE** (``OpenFile``)
-
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "HH211_IQU.fits"
-     hdu = "0"
-     file_id = 0
-     render_mode = RASTER
-
-3. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.file_info.name = "HH211_IQU.fits"
-
-4. Frontend sends: **ADD_REQUIRED_TILES**, **SET_CURSOR**
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     tiles = [0]
-     point = {x: 1006, y: 478}
-
-5. Frontend sends: **SET_SPECTRAL_REQUIREMENTS** (``SetSpectralRequirements``)
+2. Frontend sends: **SET_CURSOR** ``{x: 1006, y: 478}``, then **SET_SPECTRAL_REQUIREMENTS** for the
+   current Stokes and for Q and U, which the frontend asks for when the spectral profiler is set to a
+   Stokes other than the image's current one
 
    .. code-block:: protobuf
 
      file_id = 0
      region_id = 0
-     spectral_profiles = [{coordinate: "z", stats_types: [Sum]}]
+     spectral_profiles = [{coordinate: "z", stats_types: [Sum]},
+                          {coordinate: "Qz", stats_types: [Sum]},
+                          {coordinate: "Uz", stats_types: [Sum]}]
 
-6. Backend returns: **SPECTRAL_PROFILE_DATA** (``SpectralProfileData``)
+:red-text:`Check 2:` within 3000 ms:
 
-:red-text:`Check 2:` the SPECTRAL_PROFILE_DATA should satisfy:
+   - SPATIAL_PROFILE_DATA with channel = 0, stokes = 0 and value = NaN
 
-   .. code-block:: protobuf
+   - one SPECTRAL_PROFILE_DATA per coordinate, each with file_id = 0, region_id = 0, stokes = 0 (the
+     Stokes the image is showing, not the one the profile is in), one profile with stats_type = Sum,
+     and these values:
 
-     file_id = 0
-     region_id = 0
-     progress = 1
-     profiles.length = 1
-     profiles[0].coordinate = "z"
-     profiles[0].stats_type = Sum
+     .. code-block:: protobuf
 
-   - rawValuesFp32 length = 20 (5 channels * 4 bytes)
-
-   - rawValuesFp32 values at indices [0, 5, 10, 15, 19] = [255, 255, 155, 187, 59]
-
-**File 2: HDF5 format**
-
-7. Frontend sends: **CLOSE_FILE** and **OPEN_FILE** (``OpenFile``)
-
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "HH211_IQU.hdf5"
-     hdu = "0"
-     file_id = 1
-     render_mode = RASTER
-
-8. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
-
-:red-text:`Check 3:` the OPEN_FILE_ACK should satisfy:
-
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.file_info.name = "HH211_IQU.hdf5"
-
-9. Frontend sends: **ADD_REQUIRED_TILES**, **SET_CURSOR**, and **SET_SPECTRAL_REQUIREMENTS**
-
-   .. code-block:: protobuf
-
-     file_id = 1
-     tiles = [0]
-     point = {x: 1006, y: 478}
-     spectral_profiles = [{coordinate: "z", stats_types: [Sum]}]
-
-:red-text:`Check 4:` the SPECTRAL_PROFILE_DATA should satisfy:
-
-   .. code-block:: protobuf
-
-     file_id = 1
-     region_id = 0
-     progress = 1
-     profiles.length = 1
-     profiles[0].coordinate = "z"
-     profiles[0].stats_type = Sum
-
-   - rawValuesFp32 length = 20
-
-   - rawValuesFp32 values at indices [0, 5, 10, 15, 19] = [255, 255, 155, 187, 59] (same as FITS)
+       z:  [NaN, NaN, -0.00118628004565835, -0.0067349644377827644, 0.006951151881366968]
+       Qz: [NaN, NaN, 0.003923092968761921, 0.00012125656940042973, -0.004181644879281521]
+       Uz: [NaN, NaN, 3.524100247886963e-05, -0.008856683038175106, -0.007101964205503464]

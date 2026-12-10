@@ -1,0 +1,4 @@
+src/test/CURSOR_SPATIAL_PROFILE.test.ts
+src/test/CURSOR_SPATIAL_PROFILE_NaN.test.ts
+src/test/CURSOR_SPECTRAL_PROFILE.test.ts
+src/test/CURSOR_SPECTRAL_PROFILE_NaN.test.ts
