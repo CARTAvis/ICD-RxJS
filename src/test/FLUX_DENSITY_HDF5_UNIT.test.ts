@@ -1,6 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
+import { Subscription } from 'rxjs';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
@@ -84,8 +85,10 @@ let assertItem: AssertItem = {
     imageSum: NaN,
 };
 
-// Checks that `received` is within `tolerance` × |expected| of `expected`
+// Checks that `received` is within `tolerance` × |expected| of `expected`, which must be finite and not zero
 function expectRelativelyClose(received: number, expected: number, tolerance: number) {
+    expect(isFinite(expected)).toBe(true);
+    expect(expected).not.toEqual(0);
     expect(isFinite(received)).toBe(true);
     expect(Math.abs(received - expected)).toBeLessThanOrEqual(tolerance * Math.abs(expected));
 }
@@ -107,12 +110,14 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
                     msgController.closeFile(-1);
                     let fileListResponse = await msgController.getFileList('$BASE', 0);
                     basepath = fileListResponse.directory;
+                    // The backend sends REGION_HISTOGRAM_DATA right after OPEN_FILE_ACK, so listen before opening
+                    let histogramPromise = Stream(CARTA.RegionHistogramData, 1);
                     let OpenFileResponse = await msgController.loadFile({
                         ...openFile,
                         directory: basepath + '/' + openFile.directory,
                     });
                     expect(OpenFileResponse.success).toBe(true);
-                    await Stream(CARTA.RegionHistogramData, 1);
+                    await histogramPromise;
                 },
                 openFileTimeout
             );
@@ -133,13 +138,14 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
             );
 
             let spectralProfileData: CARTA.ISpectralProfileData;
+            let spectralSubscription: Subscription;
             test(
                 `SPECTRAL_PROFILE_DATA should reach progress 1 within ${regionTimeout} ms`,
                 async () => {
                     let completed = new Promise<CARTA.ISpectralProfileData>((resolve) => {
-                        let subscription = msgController.spectralProfileStream.subscribe((data) => {
-                            if (data.progress >= 1) {
-                                subscription.unsubscribe();
+                        spectralSubscription = msgController.spectralProfileStream.subscribe((data) => {
+                            if (data.regionId === assertItem.regionAck.regionId && data.progress >= 1) {
+                                spectralSubscription.unsubscribe();
                                 resolve(data);
                             }
                         });
@@ -197,7 +203,10 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
                 expectRelativelyClose(flux, expected, 1e-6);
             });
 
-            afterAll(() => msgController.closeConnection());
+            afterAll(() => {
+                spectralSubscription?.unsubscribe();
+                msgController.closeConnection();
+            });
         });
     });
 });
