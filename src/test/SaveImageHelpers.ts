@@ -1,7 +1,13 @@
 import { CARTA } from 'carta-protobuf';
 import { Stream } from './MyClient';
 import { MessageController } from './MessageController';
-import { OPEN_FILE_TIMEOUT, READ_FILE_TIMEOUT, SAVE_FILE_TIMEOUT, SAVE_SUBDIRECTORY } from './CommonHelpers';
+import {
+    OPEN_FILE_TIMEOUT,
+    READ_FILE_TIMEOUT,
+    runFileName,
+    SAVE_FILE_TIMEOUT,
+    SAVE_SUBDIRECTORY,
+} from './CommonHelpers';
 
 /**
  * Steps and assertions shared by the SAVE_IMAGE tests: save an image with SAVE_FILE, open the saved
@@ -10,6 +16,10 @@ import { OPEN_FILE_TIMEOUT, READ_FILE_TIMEOUT, SAVE_FILE_TIMEOUT, SAVE_SUBDIRECT
  * The pixels are checked through REGION_STATS_DATA of the whole image (region -1): for each plane
  * listed, the number of finite pixels, their sum, minimum and maximum have to be those of the plane
  * of the source image it was cut from. The expected values were computed from the source FITS files.
+ *
+ * Each image is saved under a name unique to the run (runFileName), so that it is read back only if
+ * this run wrote it: there is no message to delete a file, and the one an earlier run saved under the
+ * same name would otherwise pass the checks whether or not this run's save wrote anything.
  */
 
 /** The statistics of one plane of an image: its finite pixels, their sum, minimum and maximum */
@@ -32,7 +42,10 @@ export interface ExpectedImage {
 }
 
 export interface SaveCase {
-    /** SAVE_FILE, without output_file_directory, which is the save folder */
+    /**
+     * SAVE_FILE, without output_file_directory, which is the save folder. The image is saved under
+     * output_file_name with a suffix unique to the run.
+     */
     saveFile: CARTA.ISaveFile;
     /** The file id the saved image is opened with */
     openFileId: number;
@@ -53,15 +66,33 @@ export async function openImage(openFile: CARTA.IOpenFile): Promise<CARTA.IOpenF
     return openFileAck;
 }
 
+let saveDirectoryPromise: Promise<string> | undefined;
+
 /**
- * SAVE_FILE to the save folder. The rest frequency is NaN unless given, as the frontend sends it when
- * the user has not changed it: any other value, 0 included, replaces the rest frequency of the image.
- * MessageController rejects a failed save with its SAVE_FILE_ACK.
+ * The save folder under the backend's base folder, as a directory relative to its top-level folder,
+ * which is how both SAVE_FILE and OPEN_FILE take a directory. The save and the read-back use this one
+ * directory, so they find the same file wherever the base folder is. The DS9 region exports, whose
+ * directories assertBasePath prefixes the same way, write to the same folder.
  */
-export function saveImage(saveFile: CARTA.ISaveFile, overwrite: boolean = true): Promise<CARTA.ISaveFileAck> {
+export function saveDirectory(): Promise<string> {
+    if (!saveDirectoryPromise) {
+        saveDirectoryPromise = MessageController.Instance.getFileList('$BASE', 0).then(
+            (response) => `${response.directory}/${SAVE_SUBDIRECTORY}`
+        );
+    }
+    return saveDirectoryPromise;
+}
+
+/**
+ * SAVE_FILE to the save folder, under saveFile.outputFileName as it is. The rest frequency is NaN
+ * unless given, as the frontend sends it when the user has not changed it: any other value, 0
+ * included, replaces the rest frequency of the image. MessageController rejects a failed save with its
+ * SAVE_FILE_ACK.
+ */
+export async function saveImage(saveFile: CARTA.ISaveFile, overwrite: boolean = true): Promise<CARTA.ISaveFileAck> {
     return MessageController.Instance.saveFile(
         saveFile.fileId,
-        SAVE_SUBDIRECTORY,
+        await saveDirectory(),
         saveFile.outputFileName,
         saveFile.outputFileType,
         saveFile.regionId ?? 0,
@@ -71,6 +102,29 @@ export function saveImage(saveFile: CARTA.ISaveFile, overwrite: boolean = true):
         saveFile.restFreq ?? NaN,
         overwrite
     );
+}
+
+/**
+ * OPEN_FILE of an image in the save folder. The file info has to name the file and give the type it
+ * was saved as: the other checks can all pass on an image written in the wrong format.
+ */
+export async function openSavedImage(
+    fileName: string,
+    fileType: CARTA.FileType,
+    fileId: number
+): Promise<CARTA.IOpenFileAck> {
+    const openFileAck = await openImage({
+        directory: await saveDirectory(),
+        file: fileName,
+        hdu: '',
+        fileId,
+        renderMode: CARTA.RenderMode.RASTER,
+    });
+    expect(openFileAck.success).toBe(true);
+    expect(openFileAck.fileId).toEqual(fileId);
+    expect(openFileAck.fileInfo.name).toEqual(fileName);
+    expect(CARTA.FileType[openFileAck.fileInfo.type]).toEqual(CARTA.FileType[fileType]);
+    return openFileAck;
 }
 
 /** The shape in the "Shape" computed entry, e.g. [640, 800, 25, 1] */
@@ -155,7 +209,11 @@ function describePlane(plane: PlaneStats): string {
  */
 export function describeSavedImage(saveCase: SaveCase) {
     const msgController = MessageController.Instance;
-    const { saveFile, expected } = saveCase;
+    const { expected } = saveCase;
+    const saveFile: CARTA.ISaveFile = {
+        ...saveCase.saveFile,
+        outputFileName: runFileName(saveCase.saveFile.outputFileName),
+    };
 
     describe(`SAVE_FILE "${saveFile.outputFileName}"`, () => {
         let openFileAck: CARTA.IOpenFileAck;
@@ -173,19 +231,13 @@ export function describeSavedImage(saveCase: SaveCase) {
         );
 
         test(
-            `the saved image should open as file ${saveCase.openFileId} within ${OPEN_FILE_TIMEOUT} ms`,
+            `the saved image should open as file ${saveCase.openFileId}, of type ${CARTA.FileType[saveFile.outputFileType]}, within ${OPEN_FILE_TIMEOUT} ms`,
             async () => {
-                const basePath = (await msgController.getFileList('$BASE', 0)).directory;
-                openFileAck = await openImage({
-                    directory: basePath + '/' + SAVE_SUBDIRECTORY,
-                    file: saveFile.outputFileName,
-                    hdu: '',
-                    fileId: saveCase.openFileId,
-                    renderMode: CARTA.RenderMode.RASTER,
-                });
-                expect(openFileAck.success).toBe(true);
-                expect(openFileAck.fileId).toEqual(saveCase.openFileId);
-                expect(openFileAck.fileInfo.name).toEqual(saveFile.outputFileName);
+                openFileAck = await openSavedImage(
+                    saveFile.outputFileName,
+                    saveFile.outputFileType,
+                    saveCase.openFileId
+                );
             },
             OPEN_FILE_TIMEOUT
         );

@@ -1235,7 +1235,7 @@ jobs:
             image: /opt/apptainer/almalinux9-mar2026.sif
             port: 9005
     needs: [Build, Prepare-ICD-RxJS]
-    if: ${{ github.event.inputs.job_name == 'Save-Image-ICD-Tests' }}      
+    if: ${{ github.event.inputs.job_name == 'Save-Image-ICD-Tests' }}
     steps:
       # macOS steps
       - name: Save Image ICD tests

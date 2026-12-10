@@ -52,16 +52,20 @@ How the tests check a saved image
 
 Each save goes through the same steps, in ``SaveImageHelpers.ts``:
 
-1. Frontend sends: **SAVE_FILE** to ``set_QA/tmp``, with ``overwrite = true`` and, unless the test
-   changes it, ``rest_freq = NaN``, as the frontend sends when the user keeps the image's rest
-   frequency. The backend changes the rest frequency for any other value, 0 included.
+1. Frontend sends: **SAVE_FILE** to ``<base path>/set_QA/tmp``, with ``overwrite = true`` and, unless the
+   test changes it, ``rest_freq = NaN``, as the frontend sends when the user keeps the image's rest
+   frequency. The backend changes the rest frequency for any other value, 0 included. Each image is
+   saved under its name in the test with ``_<run>`` before the extension, e.g.
+   ``M17_SWex_Original_<run>.fits``. ``<run>`` is unique to each run, so an image left by an earlier run
+   is never read back
 
 :red-text:`Check 1:` SAVE_FILE_ACK arrives within 3000 ms, with success = True, the file_id of the image
 saved, and no message
 
-2. Frontend sends: **OPEN_FILE** for the saved image
+2. Frontend sends: **OPEN_FILE** for the saved image, from the directory it was saved to
 
-:red-text:`Check 2:` OPEN_FILE_ACK.success = True with the saved file's name, and:
+:red-text:`Check 2:` OPEN_FILE_ACK.success = True with the saved file's name and file_info.type the type
+it was saved as, FITS or CASA, and:
 
    - the "Shape" computed entry and NAXIS give the expected shape
 
@@ -237,20 +241,31 @@ This test verifies saves which have to fail with a message which says why.
 
 :red-text:`Check 1:` SET_REGION_ACK succeeds with id 1
 
-3. Frontend sends: **SAVE_FILE** of region 1, as ``M17_SWex_error.fits`` (FITS) and
-   ``M17_SWex_error.image`` (CASA)
+3. Frontend sends: **SAVE_FILE** of region 1, as ``M17_SWex_error_<run>.fits`` (FITS) and
+   ``M17_SWex_error_<run>.image`` (CASA)
 
 :red-text:`Check 2:` each SAVE_FILE_ACK has success = False, file_id = 0 and message = "The selected region
 is entirely outside the image."
 
-4. Frontend sends: **SAVE_FILE** of file 0 to ``set_QA/M17_SWex.fits``, the source image, with
-   ``overwrite = true``
+4. Frontend sends: **SAVE_FILE** of file 0 to ``<base path>/set_QA/M17_SWex.fits``, the source image,
+   with ``overwrite = true``
 
 :red-text:`Check 3:` SAVE_FILE_ACK has success = False and message = "Cannot overwrite the source image."
 
-5. Frontend sends: **SAVE_FILE** of file 0 to ``M17_SWex_Overwrite.fits`` with ``overwrite = true``,
-   then again with ``overwrite = false``, then again with ``overwrite = true``, as the frontend does
-   once the user confirms the overwrite
+5. Frontend sends: **SAVE_FILE** of file 0 to ``M17_SWex_Overwrite_<run>.fits`` with
+   ``overwrite = false``, a new file, then **OPEN_FILE** of it as file 1 and **CLOSE_FILE**
 
-:red-text:`Check 4:` the first and last succeed. The second has success = False, message = "Cannot
-overwrite existing image." and overwrite_confirmation_required = True
+:red-text:`Check 4:` SAVE_FILE_ACK has success = True and no message, and the saved image has the
+source's RESTFRQ = 8.675429000000E+10
+
+6. Frontend sends: **SAVE_FILE** to the same file with ``rest_freq = 86e9`` and ``overwrite = false``,
+   then **OPEN_FILE** of it as file 1 and **CLOSE_FILE**
+
+:red-text:`Check 5:` SAVE_FILE_ACK has success = False, message = "Cannot overwrite existing image." and
+overwrite_confirmation_required = True, and the image still has RESTFRQ = 8.675429000000E+10
+
+7. Frontend sends: **SAVE_FILE** again with ``overwrite = true``, as the frontend does once the user
+   confirms the overwrite, then **OPEN_FILE** of it as file 1 and **CLOSE_FILE**
+
+:red-text:`Check 6:` SAVE_FILE_ACK has success = True and no message, and the image now has
+RESTFRQ = 8.600000000000E+10

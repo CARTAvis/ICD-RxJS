@@ -5,12 +5,13 @@ import {
     assertBasePath,
     CONNECTION_TIMEOUT,
     OPEN_FILE_TIMEOUT,
+    runFileName,
     SAVE_FILE_TIMEOUT,
     SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
 } from './CommonHelpers';
-import { openImage, saveImage } from './SaveImageHelpers';
+import { headerEntry, M17_SPECTRAL_HEADER, openImage, openSavedImage, saveImage } from './SaveImageHelpers';
 
 /**
  * Saves which have to fail with SAVE_FILE_ACK.success = false and a message which says why.
@@ -20,11 +21,18 @@ import { openImage, saveImage } from './SaveImageHelpers';
  * - The source image cannot be overwritten, even with overwrite = true.
  * - An existing image is overwritten only with overwrite = true. Without it the save fails and asks
  *   for confirmation, and the frontend, once the user confirms, sends it again with overwrite = true.
+ *   The file is saved first with the image's own rest frequency, then overwritten with another, and
+ *   reopened after each attempt: the refused save has to leave the file as it was, and the confirmed
+ *   one has to write the new rest frequency. A new file, under a name unique to the run, needs no
+ *   confirmation.
  */
 interface AssertItem {
     sourceFile: CARTA.IOpenFile;
     regionOutsideImage: CARTA.IRegionInfo;
     overwrittenFile: string;
+    /** The rest frequency the overwrite sends, and how the saved header writes it */
+    newRestFreq: number;
+    newRestFreqHeader: string;
 }
 
 let assertItem: AssertItem = {
@@ -44,7 +52,9 @@ let assertItem: AssertItem = {
         ],
         rotation: 0,
     },
-    overwrittenFile: 'M17_SWex_Overwrite.fits',
+    overwrittenFile: runFileName('M17_SWex_Overwrite.fits'),
+    newRestFreq: 86e9,
+    newRestFreqHeader: '8.600000000000E+10',
 };
 
 describe('SAVE_IMAGE_ERROR_MESSAGE: Testing saves which have to fail with a message', () => {
@@ -82,8 +92,8 @@ describe('SAVE_IMAGE_ERROR_MESSAGE: Testing saves which have to fail with a mess
         );
 
         [
-            { outputFileName: 'M17_SWex_error.fits', outputFileType: CARTA.FileType.FITS },
-            { outputFileName: 'M17_SWex_error.image', outputFileType: CARTA.FileType.CASA },
+            { outputFileName: runFileName('M17_SWex_error.fits'), outputFileType: CARTA.FileType.FITS },
+            { outputFileName: runFileName('M17_SWex_error.image'), outputFileType: CARTA.FileType.CASA },
         ].forEach((output) => {
             test(
                 `SAVE_FILE "${output.outputFileName}" of region 1 should fail with "The selected region is entirely outside the image."`,
@@ -99,13 +109,14 @@ describe('SAVE_IMAGE_ERROR_MESSAGE: Testing saves which have to fail with a mess
         });
     });
 
+    // To the directory the source was opened from, so the save names the source file itself
     test(
         `SAVE_FILE over the source image should fail with "Cannot overwrite the source image."`,
         async () => {
             await expect(
                 msgController.saveFile(
                     0,
-                    TEST_SUBDIRECTORY,
+                    assertItem.sourceFile.directory,
                     assertItem.sourceFile.file,
                     CARTA.FileType.FITS,
                     0,
@@ -126,20 +137,37 @@ describe('SAVE_IMAGE_ERROR_MESSAGE: Testing saves which have to fail with a mess
             outputFileName: assertItem.overwrittenFile,
             outputFileType: CARTA.FileType.FITS,
         };
+        const overwrite: CARTA.ISaveFile = { ...saveFile, restFreq: assertItem.newRestFreq };
+
+        /** Reopen the saved file as file 1, check its rest frequency, and close it so it may be overwritten */
+        async function assertSavedRestFreq(restFreqHeader: string) {
+            const openFileAck = await openSavedImage(saveFile.outputFileName, saveFile.outputFileType, 1);
+            expect(headerEntry(openFileAck, 'RESTFRQ')).toEqual(restFreqHeader);
+            expect(msgController.closeFile(1)).toBe(true);
+        }
 
         test(
-            `SAVE_FILE with overwrite = true should succeed, whether or not the file exists`,
+            `SAVE_FILE with overwrite = false should succeed without asking, as the file is new`,
             async () => {
-                const saveFileAck = await saveImage(saveFile, true);
+                const saveFileAck = await saveImage(saveFile, false);
                 expect(saveFileAck.success).toBe(true);
+                expect(saveFileAck.message ?? '').toEqual('');
             },
             SAVE_FILE_TIMEOUT
         );
 
         test(
-            `SAVE_FILE again with overwrite = false should fail with "Cannot overwrite existing image." and ask for confirmation`,
+            `the saved image should have the source's RESTFRQ = ${M17_SPECTRAL_HEADER.RESTFRQ}`,
             async () => {
-                await expect(saveImage(saveFile, false)).rejects.toMatchObject({
+                await assertSavedRestFreq(M17_SPECTRAL_HEADER.RESTFRQ);
+            },
+            OPEN_FILE_TIMEOUT
+        );
+
+        test(
+            `SAVE_FILE again, with rest frequency ${assertItem.newRestFreq} and overwrite = false, should fail with "Cannot overwrite existing image." and ask for confirmation`,
+            async () => {
+                await expect(saveImage(overwrite, false)).rejects.toMatchObject({
                     success: false,
                     message: 'Cannot overwrite existing image.',
                     overwriteConfirmationRequired: true,
@@ -149,13 +177,29 @@ describe('SAVE_IMAGE_ERROR_MESSAGE: Testing saves which have to fail with a mess
         );
 
         test(
+            `the image should be as it was, with RESTFRQ = ${M17_SPECTRAL_HEADER.RESTFRQ}`,
+            async () => {
+                await assertSavedRestFreq(M17_SPECTRAL_HEADER.RESTFRQ);
+            },
+            OPEN_FILE_TIMEOUT
+        );
+
+        test(
             `SAVE_FILE again with overwrite = true, as the frontend sends once the user confirms, should succeed`,
             async () => {
-                const saveFileAck = await saveImage(saveFile, true);
+                const saveFileAck = await saveImage(overwrite, true);
                 expect(saveFileAck.success).toBe(true);
                 expect(saveFileAck.message ?? '').toEqual('');
             },
             SAVE_FILE_TIMEOUT
+        );
+
+        test(
+            `the image should now have RESTFRQ = ${assertItem.newRestFreqHeader}`,
+            async () => {
+                await assertSavedRestFreq(assertItem.newRestFreqHeader);
+            },
+            OPEN_FILE_TIMEOUT
         );
     });
 

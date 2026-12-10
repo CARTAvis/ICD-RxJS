@@ -35,6 +35,10 @@ on:
         description: 'Vector-Overlay and Resume'
         required: false
         type: boolean
+      save_image_icd_tests:
+        description: 'Save-Image'
+        required: false
+        type: boolean
 
 env:
   CARTA_BACKEND_BRANCH_NAME: ${{ inputs.carta_backend_branch }}
@@ -1242,7 +1246,7 @@ jobs:
             image: /opt/apptainer/almalinux9-mar2026.sif
             port: 9005
     needs: [Build, Prepare-ICD-RxJS]
-    if: ${{ github.event.inputs.file_browser_animator_icd_tests == 'true' }} 
+    if: ${{ github.event.inputs.save_image_icd_tests == 'true' }}
     steps:
       # macOS steps
       - name: Save Image ICD tests
