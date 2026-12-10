@@ -3,11 +3,11 @@
 # --------------------------------------------------------------------------------------------------
 # ls ../ICD_test_stages
 #
-# animator.tests            cursor.tests              pv_generator.tests        save_image.tests
-# catalog.tests             file_browser.tests        raster_tiles.tests        vector_overlay.tests
-# close_file.tests          image_fitting.tests       region_manipulation.tests
-# contour.tests             match.tests               region_statistics.tests
-# cube_histogram.tests      moment.tests              resume.tests
+# animator.tests            cursor.tests              moment.tests              resume.tests
+# catalog.tests             file_browser.tests        pv_generator.tests        save_image.tests
+# close_file.tests          file_list.tests           raster_tiles.tests        vector_overlay.tests
+# contour.tests             image_fitting.tests       region_manipulation.tests
+# cube_histogram.tests      match.tests               region_statistics.tests
 # --------------------------------------------------------------------------------------------------
 
 ./run_icd_tests_stage.sh animator
@@ -17,6 +17,7 @@
 ./run_icd_tests_stage.sh cursor
 ./run_icd_tests_stage.sh cube_histogram
 ./run_icd_tests_stage.sh file_browser
+./run_icd_tests_stage.sh file_list
 ./run_icd_tests_stage.sh image_fitting
 ./run_icd_tests_stage.sh match
 ./run_icd_tests_stage.sh moment

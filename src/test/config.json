@@ -60,6 +60,8 @@
         "openCatalogLarge": 100000,
         "concatStokes": 3000,
         "openLargeFiles": 60000,
+        "listLargeFolderCold": 120000,
+        "listLargeFolderColdMax": 180000,
         "pvRequest": 60000,
         "imageFitting": 100000,
         "vectorOverlay": 6000,

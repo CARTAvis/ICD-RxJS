@@ -90,6 +90,8 @@ export class MessageController {
     readonly momentProgressStream: Subject<CARTA.MomentProgress>;
     readonly scriptingStream: Subject<CARTA.ScriptingRequest>;
     readonly listProgressStream: Subject<CARTA.ListProgress>;
+    /** Each LIST_PROGRESS with the request id of the listing it reports on */
+    readonly listProgressEventStream: Subject<{ requestId: number; progress: CARTA.ListProgress }>;
     readonly pvProgressStream: Subject<CARTA.PvProgress>;
     readonly fittingProgressStream: Subject<CARTA.FittingProgress>;
     readonly vectorTileStream: Subject<CARTA.VectorOverlayTileData>;
@@ -119,6 +121,7 @@ export class MessageController {
         this.catalogStream = new Subject<CARTA.CatalogFilterResponse>();
         this.momentProgressStream = new Subject<CARTA.MomentProgress>();
         this.listProgressStream = new Subject<CARTA.ListProgress>();
+        this.listProgressEventStream = new Subject<{ requestId: number; progress: CARTA.ListProgress }>();
         this.pvProgressStream = new Subject<CARTA.PvProgress>();
         this.fittingProgressStream = new Subject<CARTA.FittingProgress>();
         this.vectorTileStream = new Subject<CARTA.VectorOverlayTileData>();
@@ -497,23 +500,32 @@ export class MessageController {
         directory: string | null,
         filterMode: CARTA.FileListFilterMode
     ): Promise<CARTA.IFileListResponse> {
+        return await this.requestFileList(directory, filterMode).response;
+    }
+
+    /**
+     * FILE_LIST_REQUEST, returning its request id with the response, so that the LIST_PROGRESS the
+     * backend sends under the same id (listProgressEventStream) can be told from that of another listing.
+     */
+    requestFileList(
+        directory: string | null,
+        filterMode: CARTA.FileListFilterMode
+    ): { requestId: number; response: Promise<CARTA.IFileListResponse> } {
         if (this.connectionStatus !== ConnectionStatus.ACTIVE) {
-            throw new Error('Not connected');
-        } else {
-            const message = CARTA.FileListRequest.create({
-                directory,
-                filterMode,
-            });
-            const requestId = this.eventCounter;
-            this.logEvent(CARTA.EventType.FILE_LIST_REQUEST, requestId, message, false);
-            if (this.sendEvent(CARTA.EventType.FILE_LIST_REQUEST, CARTA.FileListRequest.encode(message).finish())) {
-                const deferredResponse = new Deferred<CARTA.IFileListResponse>();
-                this.deferredMap.set(requestId, deferredResponse);
-                return await deferredResponse.promise;
-            } else {
-                throw new Error('Could not send event');
-            }
+            return { requestId: -1, response: Promise.reject(new Error('Not connected')) };
         }
+        const message = CARTA.FileListRequest.create({
+            directory,
+            filterMode,
+        });
+        const requestId = this.eventCounter;
+        this.logEvent(CARTA.EventType.FILE_LIST_REQUEST, requestId, message, false);
+        if (this.sendEvent(CARTA.EventType.FILE_LIST_REQUEST, CARTA.FileListRequest.encode(message).finish())) {
+            const deferredResponse = new Deferred<CARTA.IFileListResponse>();
+            this.deferredMap.set(requestId, deferredResponse);
+            return { requestId, response: deferredResponse.promise };
+        }
+        return { requestId: -1, response: Promise.reject(new Error('Could not send event')) };
     }
 
     async getRegionList(
@@ -1212,7 +1224,7 @@ export class MessageController {
                 fileListType: fileListType,
             });
             this.logEvent(CARTA.EventType.STOP_FILE_LIST, this.eventCounter, message, false);
-            if (this.sendEvent(CARTA.EventType.STOP_FILE_LIST, new Uint8Array())) {
+            if (this.sendEvent(CARTA.EventType.STOP_FILE_LIST, CARTA.StopFileList.encode(message).finish())) {
                 return true;
             }
             return throwError(new Error('Could not send event'));
@@ -1463,8 +1475,9 @@ export class MessageController {
         this.momentProgressStream.next(momentProgress);
     }
 
-    private onStreamedListProgress(_eventId: number, listProgress: CARTA.ListProgress) {
+    private onStreamedListProgress(eventId: number, listProgress: CARTA.ListProgress) {
         this.listProgressStream.next(listProgress);
+        this.listProgressEventStream.next({ requestId: eventId, progress: listProgress });
     }
 
     private onStreamedPvProgress(_eventId: number, pvProgress: CARTA.PvProgress) {
