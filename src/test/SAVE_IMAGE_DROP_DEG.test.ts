@@ -1,162 +1,103 @@
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
+import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
-import config from './config.json';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+} from './CommonHelpers';
+import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
-let testServerUrl: string = config.serverURL0;
-let testSubdirectory: string = config.path.QA;
-let connectTimeout = config.timeout.connection;
-let tmpdirectory: string = config.path.save;
-let openFileTimeout: number = config.timeout.openFile;
-let readFileTimeout: number = config.timeout.readFile;
-let saveFileTimeout: number = config.timeout.saveFile;
+/**
+ * Save of a whole image without its degenerate axes: M17_SWex has one Stokes, so keep_degenerate =
+ * false drops the Stokes axis and leaves a 640 x 800 x 25 cube with the same pixels, whose axes are RA, DEC
+ * and FREQ.
+ */
+const sourceFile: CARTA.IOpenFile = {
+    directory: TEST_SUBDIRECTORY,
+    file: 'M17_SWex.fits',
+    hdu: '',
+    fileId: 0,
+    renderMode: CARTA.RenderMode.RASTER,
+};
 
-interface AssertItem {
-    fileOpen: CARTA.IOpenFile;
-    saveFile: CARTA.ISaveFile[];
-    exportedFileOpen: CARTA.IOpenFile[];
-    setImageChannel: CARTA.ISetImageChannels;
-    shapeSize: string[];
-}
-let assertItem: AssertItem = {
-    fileOpen: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
-    saveFile: [
-        {
+/** Planes of M17_SWex.fits, a 640 x 800 x 25 x 1 cube, computed from the file */
+const M17_CHANNEL_0: PlaneStats = {
+    channel: 0,
+    stokes: 0,
+    numPixels: 216248,
+    sum: -7.625355903486325,
+    min: -0.03958672657608986,
+    max: 0.04523611068725586,
+};
+const M17_CHANNEL_24: PlaneStats = {
+    channel: 24,
+    stokes: 0,
+    numPixels: 216171,
+    sum: 2.3909954551549237,
+    min: -0.03389069437980652,
+    max: 0.03377661108970642,
+};
+
+const saveCases: SaveCase[] = [
+    {
+        saveFile: {
             fileId: 0,
             outputFileName: 'M17_SWex_Drop_Deg.fits',
             outputFileType: CARTA.FileType.FITS,
             keepDegenerate: false,
         },
-        {
+        openFileId: 1,
+        expected: {
+            shape: [640, 800, 25],
+            computedEntries: { Shape: '[640, 800, 25] (RA, DEC, FREQ)' },
+            headerEntries: M17_SPECTRAL_HEADER,
+            planes: [M17_CHANNEL_0, M17_CHANNEL_24],
+        },
+    },
+    {
+        saveFile: {
             fileId: 0,
             outputFileName: 'M17_SWex_Drop_Deg.image',
             outputFileType: CARTA.FileType.CASA,
             keepDegenerate: false,
         },
-    ],
-    exportedFileOpen: [
-        {
-            file: 'M17_SWex_Drop_Deg.fits',
-            hdu: '',
-            fileId: 1,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            file: 'M17_SWex_Drop_Deg.image',
-            hdu: '',
-            fileId: 1,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
-    setImageChannel: {
-        fileId: 1,
-        channel: 0,
-        stokes: 0,
-        requiredTiles: {
-            fileId: 1,
-            compressionType: CARTA.CompressionType.ZFP,
-            compressionQuality: 11,
-            tiles: [0],
+        openFileId: 1,
+        expected: {
+            shape: [640, 800, 25],
+            computedEntries: { Shape: '[640, 800, 25] (RA, DEC, FREQ)' },
+            headerEntries: M17_SPECTRAL_HEADER,
+            planes: [M17_CHANNEL_0, M17_CHANNEL_24],
         },
     },
-    shapeSize: ['[640, 800, 25]', '[640, 800, 25]'],
-};
+];
 
-let basepath: string;
-describe('SAVE_IMAGE_DROP_DEG: Exporting of an image without modification but only drop degenerated axes', () => {
+describe('SAVE_IMAGE_DROP_DEG: Testing save of a whole image without its degenerate axes', () => {
     const msgController = MessageController.Instance;
-    describe(`Register a session`, () => {
-        beforeAll(async () => {
-            await msgController.connect(testServerUrl);
-        }, connectTimeout);
+    beforeAll(async () => {
+        await msgController.connect(TEST_SERVER_URL);
+    }, CONNECTION_TIMEOUT);
 
-        checkConnection();
-        test(`Get basepath and modify the directory path`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            assertItem.fileOpen.directory = basepath + '/' + assertItem.fileOpen.directory;
-        });
+    checkConnection();
 
-        test(
-            `Open image`,
-            async () => {
-                msgController.closeFile(-1);
-                let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen);
-                let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
-
-                expect(OpenFileResponse.success).toBe(true);
-                expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.fileOpen.file);
-            },
-            readFileTimeout
-        );
-
-        assertItem.saveFile.map((saveFile, fileIndex) => {
-            describe(`try to save image "${saveFile.outputFileName}"`, () => {
-                let OpenFileAck: CARTA.IOpenFileAck;
-                test(
-                    `save image`,
-                    async () => {
-                        let saveFileResponse = await msgController.saveFile(
-                            saveFile.fileId,
-                            tmpdirectory,
-                            saveFile.outputFileName,
-                            saveFile.outputFileType,
-                            null,
-                            null,
-                            null,
-                            saveFile.keepDegenerate,
-                            null
-                        );
-                    },
-                    saveFileTimeout
-                );
-
-                describe(`reopen the exported file "${saveFile.outputFileName}"`, () => {
-                    test(
-                        `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
-                        async () => {
-                            let OpenFileResponse = await msgController.loadFile({
-                                directory: basepath + '/' + tmpdirectory,
-                                ...assertItem.exportedFileOpen[fileIndex],
-                            });
-                            let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
-                            expect(OpenFileResponse.fileId).toEqual(RegionHistogramData[0].fileId);
-                            OpenFileAck = OpenFileResponse;
-                        },
-                        openFileTimeout
-                    );
-
-                    test(`OPEN_FILE_ACK.fileInfoExtended.computedEntries['Shape'] = [640, 800, 25]`, () => {
-                        expect(
-                            OpenFileAck.fileInfoExtended.computedEntries.find((o) => o.name == 'Shape').value
-                        ).toContain(assertItem.shapeSize[fileIndex]);
-                    });
-                });
-
-                describe(`request raster image of the file "${saveFile.outputFileName}"`, () => {
-                    test(
-                        `RASTER_TILE_DATA should arrive within ${readFileTimeout} ms`,
-                        async () => {
-                            msgController.setChannels(assertItem.setImageChannel);
-                            let RasterTileDataTemp = await Stream(
-                                CARTA.RasterTileData,
-                                assertItem.setImageChannel.requiredTiles.tiles.length + 2
-                            ); //RasterTileerTile * 1 + RasterTileSync * 2(start & end)
-                            expect(RasterTileDataTemp.find((input) => input.tiles).tiles.length).toEqual(
-                                assertItem.setImageChannel.requiredTiles.tiles.length
-                            );
-                        },
-                        readFileTimeout
-                    );
-                });
-            });
-        });
-        afterAll(() => msgController.closeConnection());
+    test(`Get the base path and prefix the image directory with it`, async () => {
+        await assertBasePath([sourceFile]);
     });
+
+    test(
+        `OPEN_FILE_ACK of "${sourceFile.file}" and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
+        async () => {
+            msgController.closeFile(-1);
+            const openFileAck = await openImage(sourceFile);
+            expect(openFileAck.success).toBe(true);
+            expect(openFileAck.fileInfo.name).toEqual(sourceFile.file);
+        },
+        OPEN_FILE_TIMEOUT
+    );
+
+    saveCases.forEach(describeSavedImage);
+
+    afterAll(() => msgController.closeConnection());
 });

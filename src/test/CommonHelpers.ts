@@ -33,6 +33,7 @@ export const CONTOUR_TIMEOUT: number = config.timeout.contour;
 // sanitizer build 20-40 s to trace
 export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
+export const SAVE_FILE_TIMEOUT: number = config.timeout.saveFile;
 // For the profiles which one SET_CURSOR, or one change of profile requirements, draws
 export const CURSOR_TIMEOUT: number = config.timeout.mouseEvent;
 export const IMPORT_REGION_TIMEOUT: number = config.timeout.import;
@@ -41,6 +42,19 @@ export const SET_REGION_TIMEOUT: number = config.timeout.region;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
+
+/** Unique to this test file's run: the time it started and its process id */
+const RUN_ID = `${Date.now().toString(36)}_${process.pid.toString(36)}`;
+
+/**
+ * The name with a suffix unique to this run before its extension, e.g. "regions_<run>.reg". There is
+ * no message to delete a file, so a file written in an earlier run is left behind: a file written
+ * under a fresh name (a region export or a saved image) is read back only if this run wrote it.
+ */
+export function runFileName(name: string): string {
+    const dot = name.lastIndexOf('.');
+    return `${name.slice(0, dot)}_${RUN_ID}${name.slice(dot)}`;
+}
 
 /**
  * Resolve "$BASE" and prepend it to the directory of every request given. The requests are
