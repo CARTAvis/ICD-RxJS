@@ -178,13 +178,20 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
             });
 
             let RegionStatsData: CARTA.IRegionStatsData;
+            let statsSubscription: Subscription;
             test(
                 `REGION_STATS_DATA of the image should return within ${regionTimeout} ms`,
                 async () => {
+                    let received = new Promise<CARTA.IRegionStatsData>((resolve) => {
+                        statsSubscription = msgController.statsStream.subscribe((data) => {
+                            if (data.regionId === assertItem.setStatsRequirements.regionId) {
+                                statsSubscription.unsubscribe();
+                                resolve(data);
+                            }
+                        });
+                    });
                     msgController.setStatsRequirements(assertItem.setStatsRequirements);
-                    let response = await Stream(CARTA.RegionStatsData, 1);
-                    RegionStatsData = response[0];
-                    expect(RegionStatsData.regionId).toEqual(-1);
+                    RegionStatsData = await received;
                 },
                 regionTimeout
             );
@@ -205,6 +212,7 @@ describe('FLUX_DENSITY_HDF5_UNIT: FluxDensity of an HDF5 image follows the image
 
             afterAll(() => {
                 spectralSubscription?.unsubscribe();
+                statsSubscription?.unsubscribe();
                 msgController.closeConnection();
             });
         });
