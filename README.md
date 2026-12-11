@@ -4,7 +4,7 @@ Protocol-level integration tests for the [CARTA](https://cartavis.org/) backend,
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) (with npm)
+- [Node.js](https://nodejs.org/) 24 or later (with npm). `.nvmrc` names the version CI uses.
 - A running **carta-backend** instance (local or remote)
 - [Test images](#test-images) for the test stage you want to run
 

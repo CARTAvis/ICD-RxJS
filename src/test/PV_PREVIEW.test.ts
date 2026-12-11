@@ -2,7 +2,6 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
-import exp from 'constants';
 
 let testServerUrl: string = config.serverURL0;
 let testSubdirectory: string = config.path.QA;
@@ -517,14 +516,12 @@ describe('PV_PREVIEW test: Testing PV preview with FITS, CASA, and HDF5 file', (
                 }
             });
 
-            test(`(Step 9): Close the pv preview and NO message from the backend (timeout of 1000ms)`, (done) => {
+            test(`(Step 9): Close the pv preview and NO message from the backend (timeout of 1000ms)`, async () => {
                 let receiveNumberCurrent = msgController.messageReceiving();
                 msgController.closePvPreview(assertItem.closepvpreview.previewId);
-                setTimeout(() => {
-                    let receiveNumberLatter = msgController.messageReceiving();
-                    expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Received the number is equal during 1000 ms
-                    done();
-                }, 1000);
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                let receiveNumberLatter = msgController.messageReceiving();
+                expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Received the number is equal during 1000 ms
             });
 
             afterAll(() => msgController.closeConnection());

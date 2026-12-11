@@ -17,6 +17,12 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: ICD-RxJS/.nvmrc
+        package-manager-cache: false
+
     - name: Run ICD tests via Apptainer
       run: |
         set -eo pipefail  # Make script exit on any error
@@ -49,11 +55,17 @@ runs:
         # Set trap for cleanup
         trap cleanup EXIT
         
+        # The Node.js of the Apptainer images is too old for Rstest. Use the one set up above.
+        NODE_DIR=$(dirname "$(dirname "$(command -v node)")")
+
         apptainer exec \
           --bind $GITHUB_WORKSPACE:$GITHUB_WORKSPACE \
+          --bind $NODE_DIR:$NODE_DIR \
           --bind /images:/images \
           --pwd $BUILD_DIR \
           ${{ inputs.image }} /bin/bash -c "\
+            export PATH=$NODE_DIR/bin:\$PATH && \
+            node --version && \
             bash $SCRIPT_DIR/start_backend.sh $SRC_DIR $BUILD_DIR ${{ inputs.port }} $LOG_FILE && \
             bash $SCRIPT_DIR/run_test_stage.sh $SRC_DIR $BUILD_DIR ${{ inputs.port }} ${{ inputs.test_stage_name }} $LOG_FILE"
       shell: bash

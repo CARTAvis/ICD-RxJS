@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
-    "baseUrl": "src",
+    "paths": {
+      "carta-protobuf": ["./protobuf/build"]
+    },
     "outDir": "build/dist",
     "module": "esnext",
     "target": "es6",
@@ -11,7 +13,7 @@
     "sourceMap": true,
     "allowJs": true,
     "jsx": "react",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "rootDir": "src",
     "forceConsistentCasingInFileNames": true,
     "experimentalDecorators": true,
@@ -19,7 +21,6 @@
     "noImplicitThis": true,
     "noImplicitAny": false,
     "strictNullChecks": false,
-    "suppressImplicitAnyIndexErrors": true,
     "noUnusedLocals": false,
     "resolveJsonModule": true,
     "esModuleInterop": true,

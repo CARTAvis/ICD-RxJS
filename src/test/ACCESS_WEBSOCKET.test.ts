@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import config from './config.json';
 import WebSocket from 'ws';
 import { CONNECTION_TIMEOUT, TEST_SERVER_URL } from './CommonHelpers';
@@ -6,47 +7,42 @@ describe('ACCESS_WEBSOCKET: Testing connections to the websocket server', () => 
     let testRemoteWebsocketSite = 'wss://echo.websocket.org';
     test.skip(
         `should connect to "${testRemoteWebsocketSite}".`,
-        (done) => {
+        async () => {
             // Construct a Websocket
             let Connection = new WebSocket(testRemoteWebsocketSite);
 
-            // While open a Websocket
-            Connection.onopen = () => {
-                if (config.log.event) {
-                    console.log(testRemoteWebsocketSite + '  opened');
-                }
-                Connection.close();
-                done(); // Return to this test
-            };
+            // Wait until the Websocket opens
+            await once(Connection, 'open');
+            if (config.log.event) {
+                console.log(testRemoteWebsocketSite + '  opened');
+            }
+            const closed = once(Connection, 'close');
+            Connection.close();
+            await closed;
         },
         CONNECTION_TIMEOUT + 2000
     );
 
     test(
         `should connect to "${TEST_SERVER_URL}".`,
-        (done) => {
+        async () => {
             let Connection = new WebSocket(TEST_SERVER_URL);
             expect(Connection.readyState).toBe(WebSocket.CONNECTING);
 
-            Connection.onopen = OnOpen;
+            await once(Connection, 'open');
+            expect(Connection.readyState).toBe(WebSocket.OPEN);
+            if (config.log.event) {
+                console.log(TEST_SERVER_URL + '  opened');
+            }
 
-            function OnOpen(this, ev: Event) {
-                expect(this.readyState).toBe(WebSocket.OPEN);
-                if (config.log.event) {
-                    console.log(TEST_SERVER_URL + '  opened');
-                }
+            const closed = once(Connection, 'close');
+            Connection.close();
+            expect(Connection.readyState).toBe(WebSocket.CLOSING);
 
-                this.close();
-                expect(this.readyState).toBe(WebSocket.CLOSING);
-
-                Connection.onclose = OnClose;
-                function OnClose(this, ev: CloseEvent) {
-                    expect(this.readyState).toBe(WebSocket.CLOSED);
-                    if (config.log.event) {
-                        console.log(TEST_SERVER_URL + '  closed');
-                    }
-                    done();
-                }
+            await closed;
+            expect(Connection.readyState).toBe(WebSocket.CLOSED);
+            if (config.log.event) {
+                console.log(TEST_SERVER_URL + '  closed');
             }
         },
         CONNECTION_TIMEOUT

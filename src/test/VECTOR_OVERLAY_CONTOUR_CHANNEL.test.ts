@@ -528,15 +528,13 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
                 });
             });
 
-            test(`(Step 4) Clear Vector Overlay and Contours, and there is no any ICD message returned:`, (done) => {
+            test(`(Step 4) Clear Vector Overlay and Contours, and there is no any ICD message returned:`, async () => {
                 msgController.setVectorOverlayParameters(assertItem.setVectorOverlayParameters[1]);
                 msgController.setContourParameters(assertItem.setContour[1]);
                 let receiveNumberCurrent = msgController.messageReceiving();
-                setTimeout(() => {
-                    let receiveNumberLatter = msgController.messageReceiving();
-                    expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 500 ms
-                    done();
-                }, 500);
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                let receiveNumberLatter = msgController.messageReceiving();
+                expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 500 ms
             });
         });
 

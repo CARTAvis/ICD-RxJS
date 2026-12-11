@@ -1,5 +1,5 @@
 import { CARTA } from 'carta-protobuf';
-import * as Long from 'long';
+import Long from 'long';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';

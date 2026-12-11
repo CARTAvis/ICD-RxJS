@@ -3,7 +3,7 @@ import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 import { take } from 'rxjs/operators';
-import * as Long from 'long';
+import Long from 'long';
 
 let testServerUrl: string = config.serverURL0;
 let testSubdirectory: string = config.path.QA;

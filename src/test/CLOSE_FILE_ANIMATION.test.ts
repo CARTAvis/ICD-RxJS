@@ -12,7 +12,7 @@ import {
     assertBasePath,
 } from './CommonHelpers';
 import { take } from 'rxjs/operators';
-import * as Long from 'long';
+import Long from 'long';
 
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;

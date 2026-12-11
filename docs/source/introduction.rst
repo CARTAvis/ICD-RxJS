@@ -56,7 +56,7 @@ Technology Stack
 The test suite is built with:
 
 - **TypeScript** -- Provides type safety and IDE support for test development.
-- **Jest** -- The test runner and assertion framework.
+- **Rstest** -- The test runner and assertion framework, with a Jest-compatible API.
 - **RxJS** (Reactive Extensions for JavaScript) -- Handles asynchronous message streams from the
   WebSocket connection. Observables and operators allow precise control over message sequencing,
   timeouts, and stream composition, making it well suited for validating complex asynchronous
