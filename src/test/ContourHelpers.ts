@@ -50,9 +50,7 @@ function copyBytes(bytes: Uint8Array): ArrayBuffer {
  * int32s, then the per-axis delta encoding, then the scale back from 1/Nths of a pixel. These are the
  * steps of carta_computation.cc decodeArray(), which is what the frontend runs on these bytes.
  *
- * decodeArray() scales each delta before adding them up. Here the deltas are added up as integers and
- * scaled once at the end, so each vertex is k/N rounded once to float32 and assertVerticesAreOnGrid
- * can bound the error. For a power-of-two N the two orders give the same floats.
+ * Sum the deltas on the integer grid, so that repeated vertices stay identical after scaling.
  */
 function decodeZstdCoordinates(
     level: number,
