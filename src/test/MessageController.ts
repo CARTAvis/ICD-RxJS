@@ -663,16 +663,19 @@ export class MessageController {
         directory: string,
         file: string,
         type: CARTA.FileType,
-        fileId: number
+        fileId: number,
+        contents?: string[]
     ): Promise<CARTA.IImportRegionAck> {
         if (this.connectionStatus !== ConnectionStatus.ACTIVE) {
             throw new Error('Not connected');
         } else {
+            // With contents, the backend reads the region lines from the message instead of a file.
             const message = CARTA.ImportRegion.create({
                 directory,
                 file,
                 type,
                 groupId: fileId,
+                contents,
             });
             const requestId = this.eventCounter;
             this.logEvent(CARTA.EventType.IMPORT_REGION, requestId, message, false);

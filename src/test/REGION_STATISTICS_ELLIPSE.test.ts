@@ -311,6 +311,67 @@ describe('REGION_STATISTICS_ELLIPSE: Testing statistics with ellipse regions', (
                         });
                     });
                 });
+
+                // Casacore refuses an empty ellipse. This annulus's hole, of radius 0.25 pixels around a pixel corner,
+                // holds no pixel centre, so the annulus has to select the pixels of its outer ellipse.
+                describe(`An ANNULUS whose hole holds no pixel centre`, () => {
+                    const center = { x: 114.5, y: 545.5 };
+                    const outer = { x: 2, y: 2 };
+                    const regions: { name: string; regionInfo: CARTA.IRegionInfo }[] = [
+                        {
+                            name: 'annulus',
+                            regionInfo: {
+                                regionType: CARTA.RegionType.ANNULUS,
+                                rotation: 0,
+                                controlPoints: [center, outer, { x: 0.25, y: 0.25 }],
+                            },
+                        },
+                        {
+                            name: 'outer ellipse',
+                            regionInfo: {
+                                regionType: CARTA.RegionType.ELLIPSE,
+                                rotation: 0,
+                                controlPoints: [center, outer],
+                            },
+                        },
+                    ];
+                    const stats = new Map<string, CARTA.IStatisticsValue[]>();
+                    for (const region of regions) {
+                        test(
+                            `REGION_STATS_DATA of the ${region.name} should return within ${regionTimeout} ms`,
+                            async () => {
+                                const setRegionAck = await msgController.setRegion(0, -1, region.regionInfo);
+                                expect(setRegionAck.success).toBe(true);
+                                const regionStatsResponse = Stream(CARTA.RegionStatsData, 1);
+                                msgController.setStatsRequirements({
+                                    fileId: 0,
+                                    regionId: setRegionAck.regionId,
+                                    statsConfigs: [
+                                        {
+                                            coordinate: 'z',
+                                            statsTypes: [CARTA.StatsType.NumPixels, CARTA.StatsType.Sum],
+                                        },
+                                    ],
+                                });
+                                const regionStatsData = (await regionStatsResponse)[0];
+                                expect(regionStatsData.regionId).toEqual(setRegionAck.regionId);
+                                stats.set(region.name, regionStatsData.statistics);
+                            },
+                            regionTimeout
+                        );
+                    }
+
+                    test(`The annulus should have the 12 pixels and the sum of its outer ellipse`, () => {
+                        const value = (name: string, statsType: CARTA.StatsType) =>
+                            stats.get(name)?.find((f) => f.statsType === statsType)?.value;
+                        expect(value('annulus', CARTA.StatsType.NumPixels)).toEqual(12);
+                        expect(value('outer ellipse', CARTA.StatsType.NumPixels)).toEqual(12);
+                        expect(value('annulus', CARTA.StatsType.Sum)).toBeCloseTo(
+                            value('outer ellipse', CARTA.StatsType.Sum),
+                            assertItem.precisionDigits
+                        );
+                    });
+                });
             });
         });
         afterAll(() => msgController.closeConnection());
