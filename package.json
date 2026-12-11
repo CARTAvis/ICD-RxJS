@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": ">=26.0.0"
   },
   "dependencies": {
     "ws": "^8.13.0"
@@ -12,7 +12,7 @@
   "devDependencies": {
     "@rstest/core": "^0.12.6",
     "@types/lodash": "^4.17.28",
-    "@types/node": "^20.3.2",
+    "@types/node": "^26.6.12",
     "fzstd": "^0.1.1",
     "lodash": "^4.18.1",
     "mobx": "^6.9.0",
