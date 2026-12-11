@@ -353,7 +353,9 @@ describe('REGION_STATISTICS_ELLIPSE: Testing statistics with ellipse regions', (
                                         },
                                     ],
                                 });
-                                stats.set(region.name, (await regionStatsResponse)[0].statistics);
+                                const regionStatsData = (await regionStatsResponse)[0];
+                                expect(regionStatsData.regionId).toEqual(setRegionAck.regionId);
+                                stats.set(region.name, regionStatsData.statistics);
                             },
                             regionTimeout
                         );

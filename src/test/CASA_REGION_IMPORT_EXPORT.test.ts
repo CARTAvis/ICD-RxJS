@@ -98,7 +98,16 @@ let assertItem: AssertItem = {
                 ],
                 regionType: CARTA.RegionType.ELLIPSE,
             },
+            // Backend dev skipped the annulus on line 7 of the file; CARTAvis/carta-backend#1617 imports it.
             '6': {
+                controlPoints: [
+                    { x: 320, y: 400 },
+                    { x: 300, y: 300 },
+                    { x: 250, y: 250 },
+                ],
+                regionType: CARTA.RegionType.ANNULUS,
+            },
+            '7': {
                 controlPoints: [
                     { x: 320, y: 400 },
                     { x: 100, y: 20 },
@@ -106,25 +115,25 @@ let assertItem: AssertItem = {
                 regionType: CARTA.RegionType.ELLIPSE,
                 rotation: 45,
             },
-            '7': {
+            '8': {
                 controlPoints: [
                     { x: 320, y: 400 },
                     { x: 320, y: 300 },
                 ],
                 regionType: CARTA.RegionType.LINE,
             },
-            '8': {
+            '9': {
                 controlPoints: [
                     { x: 320, y: 400 },
                     { x: 370, y: 450 },
                 ],
                 regionType: CARTA.RegionType.ANNVECTOR,
             },
-            '9': {
+            '10': {
                 controlPoints: [{ x: 320, y: 400 }, {}],
                 regionType: CARTA.RegionType.ANNTEXT,
             },
-            '10': {
+            '11': {
                 controlPoints: [{ x: 320, y: 300 }],
             },
         },
@@ -137,14 +146,15 @@ let assertItem: AssertItem = {
             '6': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
             '7': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
             '8': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
-            '9': {
+            '9': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
+            '10': {
                 color: '#2EE6D6',
                 dashList: [],
                 lineWidth: 1,
                 name: '',
                 annotationStyle: { textLabel0: 'CARTA REGION TEST' },
             },
-            '10': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
+            '11': { color: '#2EE6D6', dashList: [], lineWidth: 1, name: '' },
         },
     },
     exportRegion: [
@@ -346,18 +356,18 @@ let assertItem: AssertItem = {
     importRegionAck2: [
         {
             success: true,
-            lengthOfRegions: 10,
+            lengthOfRegions: 11,
             assertRegionId: {
-                index: 10,
-                id: 20,
+                index: 11,
+                id: 22,
             },
         },
         {
             success: true,
-            lengthOfRegions: 10,
+            lengthOfRegions: 11,
             assertRegionId: {
-                index: 10,
-                id: 30,
+                index: 11,
+                id: 33,
             },
         },
     ],
@@ -513,6 +523,12 @@ describe('CASA_REGION_IMPORT_EXPORT: Testing import/export of CASA region format
                                 dashList: [],
                                 lineWidth: 2,
                                 name: '',
+                            });
+                            regionStyle.set(10, {
+                                color: '#2EE6D6',
+                                dashList: [],
+                                lineWidth: 2,
+                                name: '',
                                 annotationStyle: {
                                     textLabel0: 'CARTA REGION TEST',
                                     font: 'Helvetica',
@@ -521,7 +537,7 @@ describe('CASA_REGION_IMPORT_EXPORT: Testing import/export of CASA region format
                                     textPosition: 0,
                                 },
                             });
-                            regionStyle.set(10, {
+                            regionStyle.set(11, {
                                 color: '#2EE6D6',
                                 dashList: [],
                                 lineWidth: 2,
