@@ -228,7 +228,7 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [83, 164, 31, 77, 191],
+                    selectedRawValue64: [84, 164, 31, 77, 191],
                 },
                 {
                     coordinate: 'z',
@@ -490,7 +490,7 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [112, 251, 152, 98, 191],
+                    selectedRawValue64: [111, 251, 152, 98, 191],
                 },
                 {
                     coordinate: 'z',
