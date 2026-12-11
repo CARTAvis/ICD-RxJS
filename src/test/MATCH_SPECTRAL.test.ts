@@ -250,7 +250,7 @@ describe('MATCH_SPECTRAL: Test region spectral profile with spatially and spectr
                 `Should receive 4 spectral_requirements`,
                 async () => {
                     for (const [index, spectralRequirement] of assertItem.setSpectralRequirements.entries()) {
-                        await msgController.setSpectralRequirements(spectralRequirement);
+                        msgController.setSpectralRequirements(spectralRequirement);
                         let SpectralProfileDataResponse = await Stream(CARTA.SpectralProfileData, 1);
                         SpectralProfileData.push(SpectralProfileDataResponse[0]);
                     }

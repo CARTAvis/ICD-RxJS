@@ -1,0 +1,46 @@
+name: Lint
+# Checks the code with Rslint and Prettier (`npm run lint`). Runs on GitHub's own runners, without a
+# backend, so that every pull request gets a check in a minute or two; the ICD tests run only when
+# dispatched, on the self-hosted runners.
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Rslint and Prettier
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # The repository keeps no package-lock.json, so install from package.json.
+      - name: Install packages
+        run: npm install --no-audit --no-fund
+
+      # The type-aware rules need the types of the ICD messages, which build_proto.sh generates.
+      - name: Build the ICD messages
+        working-directory: protobuf
+        run: ./build_proto.sh
+
+      - name: Lint
+        run: npm run lint
