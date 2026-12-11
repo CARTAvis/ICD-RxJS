@@ -56,6 +56,10 @@ npm test src/test/FILEINFO.test.ts
 
 If a test fails, check the parameters in `config.json` — in particular, the server URL and timeout values (`timeout.readfile`, `timeout.openfile`) — to ensure they match your environment.
 
+## Linting
+
+`npm run lint` checks the code with [Rslint](https://rslint.rs), whose rules are in `rslint.config.mts`, and checks its formatting with Prettier. It needs the ICD messages built (see Build). Every pull request runs it.
+
 ## Test images
 
 Download the test images from:
