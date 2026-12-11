@@ -20,7 +20,7 @@
     "protobufjs": "7.2.6",
     "protobufjs-cli": "1.1.2",
     "rxjs": "^7.8.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   },
   "scripts": {
     "test": "rstest run"

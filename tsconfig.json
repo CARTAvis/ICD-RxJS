@@ -1,8 +1,7 @@
 {
   "compilerOptions": {
-    "baseUrl": "src",
     "paths": {
-      "carta-protobuf": ["../protobuf/build"]
+      "carta-protobuf": ["./protobuf/build"]
     },
     "outDir": "build/dist",
     "module": "esnext",
@@ -14,7 +13,7 @@
     "sourceMap": true,
     "allowJs": true,
     "jsx": "react",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "rootDir": "src",
     "forceConsistentCasingInFileNames": true,
     "experimentalDecorators": true,
