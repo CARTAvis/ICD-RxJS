@@ -17,8 +17,8 @@
     "lodash": "^4.18.1",
     "mobx": "^6.9.0",
     "prettier": "^3.6.2",
-    "protobufjs": "7.2.6",
-    "protobufjs-cli": "1.1.2",
+    "protobufjs": "8.8.1",
+    "protobufjs-cli": "2.7.1",
     "rxjs": "^7.8.1",
     "typescript": "^7.0.2"
   },

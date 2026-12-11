@@ -1,6 +1,9 @@
 name: 'Run ICD tests on macOS'
 description: 'Start the carta_backend, run the ICD tests, and stop the carta_backend'
 inputs:
+  os_version:
+    description: 'Platform'
+    required: true
   test_stage_name:
     description: 'ICD test stage'
     required: true
@@ -41,9 +44,9 @@ runs:
 
     - name: Upload backend log on failure
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
-        name: carta-backend-log-macos-${{ inputs.test_stage_name }}
+        name: carta-backend-log-${{ inputs.os_version }}-${{ inputs.test_stage_name }}-attempt-${{ github.run_attempt }}
         path: ${{ env.CARTA_LOG_FILE }}
         retention-days: 14
 

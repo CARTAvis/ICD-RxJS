@@ -45,7 +45,7 @@ jobs:
         run: rm -f "$GITHUB_WORKSPACE/$BUILD_DIRECTORY"/.icd-{build,prepare}-run
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: CARTAvis/carta-backend
           ref: ${{ inputs.carta_backend_branch }}
@@ -140,7 +140,7 @@ jobs:
           rm -f "$build_dir/.icd-prepare-run"
 
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           path: ICD-RxJS
 
@@ -221,6 +221,7 @@ jobs:
         if: env.OS == 'macos'
         uses: ./ICD-RxJS/.github/actions/run-macos
         with:
+          os_version: ${{ env.OS_VERSION }}
           port: ${{ env.PORT }}
           test_stage_name: ${{ matrix.stage }}
 
