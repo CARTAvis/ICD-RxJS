@@ -7,7 +7,7 @@ export default defineConfig([
     { ignores: ['node_modules/**', 'protobuf/**', 'docs/**'] },
     // Declare the plugins in an entry of their own, without `files`: Rslint silently drops the
     // rules of a plugin declared in an entry that has `files`.
-    { plugins: ['@typescript-eslint', 'jest'] },
+    { plugins: ['@typescript-eslint', 'jest', 'rstest'] },
     {
         files: ['src/**/*.ts'],
         languageOptions: { parserOptions: { project: './tsconfig.json' } },
@@ -19,11 +19,11 @@ export default defineConfig([
             '@typescript-eslint/await-thenable': 'error',
             'no-duplicate-case': 'error',
             // Tests and blocks of the same title cannot be told apart in the logs.
-            'jest/no-identical-title': 'error',
-            'jest/no-standalone-expect': 'error',
-            'jest/no-focused-tests': 'error',
+            'rstest/no-identical-title': 'error',
+            'rstest/no-standalone-expect': 'error',
+            'rstest/no-focused-tests': 'error',
             'jest/no-done-callback': 'error',
-            'jest/valid-expect': 'error',
+            'rstest/valid-expect': 'error',
         },
     },
 ]);

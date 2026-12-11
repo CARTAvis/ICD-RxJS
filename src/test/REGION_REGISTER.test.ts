@@ -291,15 +291,11 @@ describe('REGION_REGISTER: Testing region creation and modification', () => {
         });
 
         describe('Remove region #3', () => {
-            test('REMOVE_REGION is sent', () => {
-                expect(msgController.removeRegion(3)).toEqual(true);
-            });
-
             test(`(Step 3) There is no any ICD message returned:`, async () => {
-                let receiveNumberCurrent = msgController.messageReceiving();
+                const receiveNumberCurrent = msgController.messageReceiving();
+                expect(msgController.removeRegion(3)).toBe(true);
                 await new Promise((resolve) => setTimeout(resolve, 500));
-                let receiveNumberLatter = msgController.messageReceiving();
-                expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 500 ms
+                expect(msgController.messageReceiving()).toBe(receiveNumberCurrent);
             });
 
             describe('Modify region #3', () => {
