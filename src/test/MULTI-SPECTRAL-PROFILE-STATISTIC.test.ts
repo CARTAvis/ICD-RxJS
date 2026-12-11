@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import { ProtobufProcessing } from './Processed';
 
 let testServerUrl = config.serverURL0;
 let testSubdirectory = config.path.QA;
@@ -15,10 +16,10 @@ interface AssertItem {
     addTilesReq: CARTA.IAddRequiredTiles;
     setRegion: CARTA.ISetRegion;
     setSpectralRequirements: CARTA.ISetSpectralRequirements[];
-    ReturnSpectralProfileRawValuesFp64Index: number[];
-    ReturnSpectralProfileRawValuesFp64Number1: Number[];
-    ReturnSpectralProfileRawValuesFp64Number2: Number[];
-    ReturnSpectralProfileRawValuesFp64Number3: Number[];
+    profileChannels: number[];
+    profileValuesMean: number[];
+    profileValuesRms: number[];
+    profileValuesSigma: number[];
 }
 let assertItem: AssertItem = {
     precisionDigits: 7,
@@ -84,11 +85,32 @@ let assertItem: AssertItem = {
             ],
         },
     ],
-    ReturnSpectralProfileRawValuesFp64Index: [0, 300, 600, 900, 1000, 1200, 1500, 1800, 1900],
-    ReturnSpectralProfileRawValuesFp64Number1: [137, 109, 45, 117, 155, 140, 36, 0, 0],
-    ReturnSpectralProfileRawValuesFp64Number2: [125, 53, 60, 185, 122, 183, 124, 0, 0],
-    ReturnSpectralProfileRawValuesFp64Number3: [25, 80, 41, 210, 250, 176, 70, 0, 0],
+    profileChannels: [0, 37, 75, 112, 125, 150, 187, 225, 237],
+    profileValuesMean: [
+        -0.00076424085021704988, -0.0098522730277878605, 0.010788575035048787, 0.00095217938114104347,
+        -0.00028400617834189464, 0.0028671931150237636, 0.00037456417986225077, 0, 0,
+    ],
+    profileValuesRms: [
+        0.0062467408097798246, 0.012430592158349596, 0.04825873557335611, 0.0084795465562742586, 0.0065543674666420585,
+        0.0081163129382518639, 0.0058846344081660805, 0, 0,
+    ],
+    profileValuesSigma: [
+        0.0062001189561202924, 0.0075801035728583609, 0.047039654769287793, 0.0084263292497152014,
+        0.0065485324469809428, 0.0075933781467922151, 0.0058729894458071997, 0, 0,
+    ],
 };
+
+// The values of a profile at some channels. A sum of the pixels in another order changes the last digits,
+// so the values are compared with a relative tolerance and not byte by byte.
+function checkProfileValues(profile: CARTA.ISpectralProfile, channels: number[], expectedValues: number[]) {
+    const values = ProtobufProcessing.ProcessSpectralProfile(profile, 1).values;
+    expect(values.length).toEqual(250);
+    channels.forEach((channel, index) => {
+        expect(Math.abs(values[channel] - expectedValues[index])).toBeLessThanOrEqual(
+            1e-12 * Math.abs(expectedValues[index])
+        );
+    });
+}
 
 let basepath: string;
 describe('MULTI-SPECTRAL-PROFILE-STATISTIC: Test plotting the multi-spectral profiles with setting multi statistics in one region', () => {
@@ -162,11 +184,11 @@ describe('MULTI-SPECTRAL-PROFILE-STATISTIC: Test plotting the multi-spectral pro
                     expect(spectralProfileProgressReponse.progress).toEqual(1);
                     expect(spectralProfileProgressReponse.profiles[0].coordinate).toEqual('z');
                     expect(spectralProfileProgressReponse.profiles[0].statsType).toEqual(CARTA.StatsType.Mean);
-                    assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                        expect(spectralProfileProgressReponse.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                            assertItem.ReturnSpectralProfileRawValuesFp64Number1[index]
-                        );
-                    });
+                    checkProfileValues(
+                        spectralProfileProgressReponse.profiles[0],
+                        assertItem.profileChannels,
+                        assertItem.profileValuesMean
+                    );
                 });
 
                 test(`Plot the second statistics RMS in the spectral profiles and check the values`, async () => {
@@ -189,11 +211,11 @@ describe('MULTI-SPECTRAL-PROFILE-STATISTIC: Test plotting the multi-spectral pro
                     expect(spectralProfileProgressReponse2.progress).toEqual(1);
                     expect(spectralProfileProgressReponse2.profiles[0].coordinate).toEqual('z');
                     expect(spectralProfileProgressReponse2.profiles[0].statsType).toEqual(CARTA.StatsType.RMS);
-                    assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                        expect(spectralProfileProgressReponse2.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                            assertItem.ReturnSpectralProfileRawValuesFp64Number2[index]
-                        );
-                    });
+                    checkProfileValues(
+                        spectralProfileProgressReponse2.profiles[0],
+                        assertItem.profileChannels,
+                        assertItem.profileValuesRms
+                    );
                 });
             });
 
@@ -218,11 +240,11 @@ describe('MULTI-SPECTRAL-PROFILE-STATISTIC: Test plotting the multi-spectral pro
                     expect(spectralProfileProgressReponse3.progress).toEqual(1);
                     expect(spectralProfileProgressReponse3.profiles[0].coordinate).toEqual('z');
                     expect(spectralProfileProgressReponse3.profiles[0].statsType).toEqual(CARTA.StatsType.Sigma);
-                    assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                        expect(spectralProfileProgressReponse3.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                            assertItem.ReturnSpectralProfileRawValuesFp64Number3[index]
-                        );
-                    });
+                    checkProfileValues(
+                        spectralProfileProgressReponse3.profiles[0],
+                        assertItem.profileChannels,
+                        assertItem.profileValuesSigma
+                    );
                 });
             });
         });

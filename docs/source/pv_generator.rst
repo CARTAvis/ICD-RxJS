@@ -207,11 +207,11 @@ This test verifies PV generation cancellation and subsequent retry behavior.
    .. code-block:: protobuf
 
      directory = "set_QA"
-     file = "HD163296_CO_2_1.fits"
+     file = "SDC335.579-0.292.spw0.line.fits"
      file_id = 0
      render_mode = RASTER
 
-2. Frontend sets up cursor, tiles, spatial requirements, and LINE region (same as PV_GENERATOR_FITS)
+2. Frontend sets up cursor, tiles, spatial requirements, and a LINE region from (25, 30) to (237, 242)
 
 3. Frontend sends: **PV_REQUEST** (``PvRequest``)
 
@@ -221,7 +221,7 @@ This test verifies PV generation cancellation and subsequent retry behavior.
      region_id = 1
      width = 3
 
-4. After receiving 3 progress events, Frontend sends: **STOP_PV_CALC** (``StopPvCalc``)
+4. After receiving the first progress event, Frontend sends: **STOP_PV_CALC** (``StopPvCalc``)
 
    .. code-block:: protobuf
 
@@ -229,6 +229,7 @@ This test verifies PV generation cancellation and subsequent retry behavior.
 
 :red-text:`Check 1:` the cancellation should satisfy:
 
+   - The first PV_PROGRESS.progress < 1
    - PV_RESPONSE returns error containing "PV image generator cancelled"
 
 5. After a 5-second wait, Frontend retries: **PV_REQUEST** (``PvRequest``) with same parameters
@@ -236,7 +237,13 @@ This test verifies PV generation cancellation and subsequent retry behavior.
 :red-text:`Check 2:` the retry should satisfy:
 
    - PV_RESPONSE.success = True
-   - Tile data matches expected values
+   - The full-resolution tile at layer 4, x = 0, y = 0 of the PV image is 256 x 256, and its data matches expected values
+
+.. note::
+
+   The image has 3840 channels, so that the PV image takes long enough to cancel: about 1.5 s with the
+   FITS loader reading the pixels itself, and about 40 s through casacore. The backend sends a progress
+   event every 500 ms, so the test cancels at the first one.
 
 PV_GENERATOR_NaN
 ~~~~~~~~~~~~~~~~
