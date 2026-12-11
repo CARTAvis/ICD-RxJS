@@ -139,7 +139,7 @@ let assertItem: AssertItem = {
     ],
 };
 
-describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () => {
+describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines, forwards', () => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -300,7 +300,7 @@ describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () =
     });
 });
 
-describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () => {
+describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines, backwards', () => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

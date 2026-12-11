@@ -106,7 +106,7 @@ describe(`ACCESS_CARTA_NO_CLIENT_FEATURE tests: Testing backend connection witho
     });
 
     afterAll(async () => {
-        await client.closeConnection();
-        await controlClient.closeConnection();
+        client.closeConnection();
+        controlClient.closeConnection();
     });
 });

@@ -96,17 +96,6 @@ function Stream(cartaType: any, InputNum?: number) {
                     }
                 });
                 break;
-            case CARTA.ErrorData:
-                let ErrorStreamData: CARTA.ErrorData[] = [];
-                let resErrorStreamData = msgController.errorStream.pipe(take(InputNum));
-                resErrorStreamData.subscribe((data) => {
-                    ErrorStreamData.push(data);
-                    count++;
-                    if (count === InputNum) {
-                        resolve(ErrorStreamData);
-                    }
-                });
-                break;
             case CARTA.RegionStatsData:
                 let RegionStatsData: CARTA.RegionStatsData[] = [];
                 let resRegionStatsData = msgController.statsStream.pipe(take(InputNum));

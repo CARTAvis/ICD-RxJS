@@ -61,7 +61,7 @@ describe('GET_FILELIST_ROOTPATH_CONCURRENT test: Testing generation of a file li
 
     afterAll(async () => {
         for (let i = 0; i < client.length; i++) {
-            await client[i].closeConnection();
+            client[i].closeConnection();
         }
     });
 });

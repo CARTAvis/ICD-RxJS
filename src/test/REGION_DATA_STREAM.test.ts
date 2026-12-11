@@ -173,7 +173,7 @@ describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
 
             let SpectralProfileData: CARTA.SpectralProfileData[] = [];
             test(`SPECTRAL_PROFILE_DATA should return within ${regionTimeout} ms`, async () => {
-                await msgController.setSpectralRequirements(assertItem.setSpectralRequirements);
+                msgController.setSpectralRequirements(assertItem.setSpectralRequirements);
                 let SpectralProfileDataResponse = await Stream(CARTA.SpectralProfileData, 1);
                 SpectralProfileData.push(SpectralProfileDataResponse[0]);
             });
@@ -190,7 +190,7 @@ describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
             test(
                 `REGION_HISTOGRAM_DATA should returb within ${regionTimeout} ms`,
                 async () => {
-                    await msgController.setHistogramRequirements(assertItem.setHistogramRequirements);
+                    msgController.setHistogramRequirements(assertItem.setHistogramRequirements);
                     let RegionHistDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     RegionHistData.push(RegionHistDataResponse[0]);
                 },

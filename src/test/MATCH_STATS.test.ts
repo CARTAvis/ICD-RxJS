@@ -300,7 +300,7 @@ describe('MATCH_STATS: Testing region stats with spatially and spectrally matche
                 test(
                     `Should set cursor ${index}`,
                     async () => {
-                        await msgController.setCursor(cursor.fileId, cursor.point.x, cursor.point.y);
+                        msgController.setCursor(cursor.fileId, cursor.point.x, cursor.point.y);
                         let SpatialProfileDataResponse = await Stream(CARTA.SpatialProfileData, 1);
                     },
                     cursorTimeout

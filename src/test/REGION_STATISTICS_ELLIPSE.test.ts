@@ -283,7 +283,7 @@ describe('REGION_STATISTICS_ELLIPSE: Testing statistics with ellipse regions', (
                         test(
                             `REGION_STATS_DATA should return within ${regionTimeout} ms`,
                             async () => {
-                                await msgController.setStatsRequirements(assertItem.setStatsRequirements[index]);
+                                msgController.setStatsRequirements(assertItem.setStatsRequirements[index]);
                                 RegionStatsData = await Stream(CARTA.RegionStatsData, 1);
                             },
                             regionTimeout

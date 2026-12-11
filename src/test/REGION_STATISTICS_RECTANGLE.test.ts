@@ -381,7 +381,7 @@ describe('REGION_STATISTICS_RECTANGLE: Testing statistics with rectangle regions
                         test(
                             `REGION_STATS_DATA should return within ${regionTimeout} ms`,
                             async () => {
-                                await msgController.setStatsRequirements(assertItem.setStatsRequirements[index]);
+                                msgController.setStatsRequirements(assertItem.setStatsRequirements[index]);
                                 RegionStatsData = await Stream(CARTA.RegionStatsData, 1);
                             },
                             regionTimeout
@@ -417,7 +417,7 @@ describe('REGION_STATISTICS_RECTANGLE: Testing statistics with rectangle regions
             test(
                 `REGION_STATS_DATA should return within ${regionTimeout} ms`,
                 async () => {
-                    await msgController.setStatsRequirements(assertItem.setStatsRequirements[4]);
+                    msgController.setStatsRequirements(assertItem.setStatsRequirements[4]);
                     RegionStatsData = await Stream(CARTA.RegionStatsData, 1);
                 },
                 regionTimeout

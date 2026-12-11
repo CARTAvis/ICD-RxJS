@@ -291,9 +291,8 @@ describe('REGION_REGISTER: Testing region creation and modification', () => {
         });
 
         describe('Remove region #3', () => {
-            beforeAll(async () => {
-                let removeRegion = msgController.removeRegion(3);
-                expect(removeRegion).toEqual(true);
+            test('REMOVE_REGION is sent', () => {
+                expect(msgController.removeRegion(3)).toEqual(true);
             });
 
             test(`(Step 3) There is no any ICD message returned:`, async () => {

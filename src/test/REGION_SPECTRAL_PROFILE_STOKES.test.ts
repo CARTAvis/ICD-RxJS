@@ -380,7 +380,7 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
                         test(
                             `ERROR_DATA should return within ${regionTimeout} ms`,
                             async () => {
-                                await msgController.setSpectralRequirements(assertItem.setSpectralRequirements[3]);
+                                msgController.setSpectralRequirements(assertItem.setSpectralRequirements[3]);
                                 ErrorData = await Stream(CARTA.ErrorData, 1);
                             },
                             regionTimeout
