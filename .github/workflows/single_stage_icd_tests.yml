@@ -37,6 +37,8 @@ on:
 
 permissions:
   contents: read
+  # For the Summary job of icd_run.yml, which reads the run's jobs.
+  actions: read
 
 jobs:
   icd:

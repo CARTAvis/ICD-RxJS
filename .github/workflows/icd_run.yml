@@ -65,3 +65,29 @@ jobs:
       platform: ${{ toJSON(matrix.platform) }}
       stages: ${{ needs.plan.outputs.stages }}
       carta_backend_branch: ${{ inputs.carta_backend_branch }}
+
+  summary:
+    name: Summary
+    needs: [plan, platform]
+    # Also after a failure or a cancel, but not when planning failed: then there is nothing to sum up.
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Summarize results
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          STAGES: ${{ needs.plan.outputs.stages }}
+          PLATFORMS: ${{ needs.plan.outputs.platforms }}
+        run: bash .github/scripts/summarize_icd_run.sh
