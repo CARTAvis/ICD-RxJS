@@ -1,5 +1,5 @@
 import { CARTA } from 'carta-protobuf';
-import * as Long from 'long';
+import Long from 'long';
 import { Subscription } from 'rxjs';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';

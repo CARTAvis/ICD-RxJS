@@ -1,4 +1,4 @@
-import * as _ from 'lodash';
+import _ from 'lodash';
 import { CARTA } from 'carta-protobuf';
 
 // order matters, since ... and .. both having .. (same for < and <=, > and >=)
