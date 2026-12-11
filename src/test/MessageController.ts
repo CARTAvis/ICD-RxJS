@@ -663,7 +663,8 @@ export class MessageController {
         directory: string,
         file: string,
         type: CARTA.FileType,
-        fileId: number
+        fileId: number,
+        contents: string[] = []
     ): Promise<CARTA.IImportRegionAck> {
         if (this.connectionStatus !== ConnectionStatus.ACTIVE) {
             throw new Error('Not connected');
@@ -673,6 +674,7 @@ export class MessageController {
                 file,
                 type,
                 groupId: fileId,
+                contents,
             });
             const requestId = this.eventCounter;
             this.logEvent(CARTA.EventType.IMPORT_REGION, requestId, message, false);
