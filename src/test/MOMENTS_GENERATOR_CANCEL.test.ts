@@ -106,15 +106,13 @@ describe('MOMENTS_GENERATOR_CANCEL: Testing to cancel a moment generator for an 
                 });
             });
 
-            test(`Receive no MomentProgress till 500 ms`, (done) => {
+            test(`Receive no MomentProgress till 500 ms`, async () => {
                 let receiveNumberCurrent = msgController.messageReceiving();
-                setTimeout(() => {
-                    let receiveNumberLatter = msgController.messageReceiving();
-                    expect(receiveNumberCurrent).toEqual(receiveNumberLatter);
-                    let checkConnectionStatus = msgController.checkConnectionStatus();
-                    expect(checkConnectionStatus).toEqual(ConnectionStatus.ACTIVE);
-                    done();
-                }, 500);
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                let receiveNumberLatter = msgController.messageReceiving();
+                expect(receiveNumberCurrent).toEqual(receiveNumberLatter);
+                let checkConnectionStatus = msgController.checkConnectionStatus();
+                expect(checkConnectionStatus).toEqual(ConnectionStatus.ACTIVE);
             });
 
             test(`Assert MomentResponse.success = true`, () => {

@@ -225,14 +225,12 @@ describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD message
                 });
             });
 
-            test(`(Step 3) Clear Vector Overlay ICD`, (done) => {
+            test(`(Step 3) Clear Vector Overlay ICD`, async () => {
                 msgController.setVectorOverlayParameters(assertItem.setVectorOverlayParameters[1]);
                 let receiveNumberCurrent = msgController.messageReceiving();
-                setTimeout(() => {
-                    let receiveNumberLatter = msgController.messageReceiving();
-                    expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 1000 ms
-                    done();
-                }, 500);
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                let receiveNumberLatter = msgController.messageReceiving();
+                expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 1000 ms
             });
         });
 

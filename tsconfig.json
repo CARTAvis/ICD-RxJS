@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
     "baseUrl": "src",
+    "paths": {
+      "carta-protobuf": ["../protobuf/build"]
+    },
     "outDir": "build/dist",
     "module": "esnext",
     "target": "es6",
@@ -19,7 +22,6 @@
     "noImplicitThis": true,
     "noImplicitAny": false,
     "strictNullChecks": false,
-    "suppressImplicitAnyIndexErrors": true,
     "noUnusedLocals": false,
     "resolveJsonModule": true,
     "esModuleInterop": true,
