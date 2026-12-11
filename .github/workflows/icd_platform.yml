@@ -221,6 +221,7 @@ jobs:
         if: env.OS == 'macos'
         uses: ./ICD-RxJS/.github/actions/run-macos
         with:
+          os_version: ${{ env.OS_VERSION }}
           port: ${{ env.PORT }}
           test_stage_name: ${{ matrix.stage }}
 
