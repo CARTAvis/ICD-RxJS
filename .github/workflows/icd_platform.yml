@@ -6,6 +6,7 @@ name: ICD tests on one platform
 # the backend that the build job built and the ICD-RxJS that the prepare job set up. They have to
 # land on the same machine, which the runner labels of each platform in icd_platforms.json ensure,
 # and no other run may use that workspace in between, which icd_run.yml's concurrency group ensures.
+# The build and prepare markers detect a workspace replaced between attempts of the same run.
 
 on:
   workflow_call:
@@ -31,6 +32,7 @@ env:
   OS_VERSION: ${{ fromJSON(inputs.platform).os_version }}
   IMAGE: ${{ fromJSON(inputs.platform).image }}
   PORT: ${{ fromJSON(inputs.platform).port }}
+  BUILD_DIRECTORY: ${{ fromJSON(inputs.platform).os == 'macos' && 'build' || format('build-{0}', fromJSON(inputs.platform).os_version) }}
 
 jobs:
   build:
@@ -38,6 +40,10 @@ jobs:
     runs-on: ${{ fromJSON(inputs.platform).runner }}
     timeout-minutes: 15
     steps:
+      - name: Invalidate previous workspace
+        shell: bash
+        run: rm -f "$GITHUB_WORKSPACE/$BUILD_DIRECTORY"/.icd-{build,prepare}-run
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -113,12 +119,26 @@ jobs:
           BUILD_DIR=$GITHUB_WORKSPACE/build-${{ env.OS_VERSION }}
           apptainer exec --bind $GITHUB_WORKSPACE:$GITHUB_WORKSPACE --pwd $BUILD_DIR ${{ env.IMAGE }} /bin/bash -c "./carta_backend --version"
 
+      - name: Record backend build
+        shell: bash
+        run: printf '%s\n' "$GITHUB_RUN_ID" > "$GITHUB_WORKSPACE/$BUILD_DIRECTORY/.icd-build-run"
+
   prepare:
     name: Prepare ICD-RxJS
     needs: build
     runs-on: ${{ fromJSON(inputs.platform).runner }}
     timeout-minutes: 5
     steps:
+      - name: Check that this run built the backend
+        shell: bash
+        run: |
+          build_dir="$GITHUB_WORKSPACE/$BUILD_DIRECTORY"
+          if [[ $(cat "$build_dir/.icd-build-run" 2>/dev/null) != "$GITHUB_RUN_ID" ]]; then
+            echo '::error::The backend build for this run is no longer in this workspace. Re-run all jobs.'
+            exit 1
+          fi
+          rm -f "$build_dir/.icd-prepare-run"
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -173,6 +193,10 @@ jobs:
             perl -p -i -e 's/3002/${{ env.PORT }}/' config.json"
           bash $BUILD_DIR/ICD-RxJS/scripts/prepare_save_folder.sh $BUILD_DIR/ICD-RxJS/src/test/config.json ${{ env.PORT }}
 
+      - name: Record prepared workspace
+        shell: bash
+        run: printf '%s\n' "$GITHUB_RUN_ID" > "$GITHUB_WORKSPACE/$BUILD_DIRECTORY/.icd-prepare-run"
+
   stage:
     name: ${{ matrix.stage }}
     needs: [build, prepare]
@@ -184,11 +208,20 @@ jobs:
       matrix:
         stage: ${{ fromJSON(inputs.stages) }}
     steps:
+      - name: Check that this run prepared the workspace
+        shell: bash
+        run: |
+          if [[ $(cat "$GITHUB_WORKSPACE/$BUILD_DIRECTORY/.icd-prepare-run" 2>/dev/null) != "$GITHUB_RUN_ID" ]]; then
+            echo '::error::The prepared workspace for this run is no longer available. Re-run all jobs.'
+            exit 1
+          fi
+
       # The actions come from the ICD-RxJS that the prepare job checked out in this workspace.
       - name: ICD tests (macOS)
         if: env.OS == 'macos'
         uses: ./ICD-RxJS/.github/actions/run-macos
         with:
+          os_version: ${{ env.OS_VERSION }}
           port: ${{ env.PORT }}
           test_stage_name: ${{ matrix.stage }}
 
