@@ -7,6 +7,8 @@ let testServerUrl: string = config.serverURL0;
 let testSubdirectory: string = config.path.QA;
 let connectTimeout: number = config.timeout.connection;
 let PVTimeout: number = config.timeout.pvRequest;
+// The whole PV image of this line takes about 40 s through casacore, and about 1.5 s through the FITS loader
+let PVRegenerateTimeout: number = 2 * config.timeout.pvRequest;
 
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
@@ -18,10 +20,7 @@ interface AssertItem {
     setRegion: CARTA.ISetRegion[];
     setPVRequest: CARTA.IPvRequest;
     imageDataIndex: number[];
-    imageData1: number[];
-    imageDataSequence1: number[];
-    imageData2: number[];
-    imageDataSequence2: number[];
+    imageData: number[];
     stopPV: CARTA.IStopPvCalc;
     pvCancelMessage: string;
 }
@@ -34,7 +33,7 @@ let assertItem: AssertItem = {
     filelist: { directory: testSubdirectory },
     openFile: {
         directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
+        file: 'SDC335.579-0.292.spw0.line.fits',
         hdu: '0',
         fileId: 0,
         renderMode: CARTA.RenderMode.RASTER,
@@ -50,7 +49,8 @@ let assertItem: AssertItem = {
             fileId: 1,
             compressionQuality: 11,
             compressionType: CARTA.CompressionType.ZFP,
-            tiles: [16777216, 16777217],
+            // The first tile at full resolution: layer 4 of a PV image 3840 channels high
+            tiles: [67108864],
         },
     ],
     setCursor: [
@@ -88,8 +88,8 @@ let assertItem: AssertItem = {
             regionInfo: {
                 regionType: CARTA.RegionType.LINE,
                 controlPoints: [
-                    { x: 79, y: 77 },
-                    { x: 362, y: 360 },
+                    { x: 25, y: 30 },
+                    { x: 237, y: 242 },
                 ],
                 rotation: 135,
             },
@@ -100,11 +100,8 @@ let assertItem: AssertItem = {
         regionId: 1,
         width: 3,
     },
-    imageDataIndex: [0, 2500, 5000, 7500, 10000, 15000, 20000, 25000],
-    imageData1: [241, 125, 53, 100, 216, 50, 129, 121],
-    imageDataSequence1: [83, 243, 72, 117, 76, 88, 203, 166, 92, 176, 89],
-    imageData2: [241, 165, 145, 83, 25, 175, 7, 188],
-    imageDataSequence2: [105, 233, 60, 28, 2, 164, 208, 104, 130, 43, 234],
+    imageDataIndex: [0, 2500, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000],
+    imageData: [245, 96, 113, 253, 57, 46, 106, 88, 96, 161],
     stopPV: {
         fileId: 0,
     },
@@ -177,7 +174,7 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
             let pvResponse: any;
             let count = 0;
             test(
-                `(Step 5): PV Request, halt PV when received 3 pvProgress Stream and check cancel`,
+                `(Step 5): PV Request, halt PV when the first pvProgress Stream arrives and check cancel`,
                 async () => {
                     let pvProgressPromise = new Promise((resolve) => {
                         msgController.pvProgressStream.subscribe({
@@ -188,19 +185,23 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
                                     data.progress
                                 );
                                 pvProgressArray.push(data);
-                                if (count == 3) {
+                                if (count == 1) {
                                     msgController.cancelRequestingPV(assertItem.setPVRequest.fileId);
                                     resolve(pvProgressArray);
                                 }
                             },
                         });
                     });
+                    let cancelled = false;
                     try {
                         pvResponse = await msgController.requestPV(assertItem.setPVRequest);
                     } catch (err) {
                         expect(err).toContain(assertItem.pvCancelMessage);
+                        cancelled = true;
                     }
                     pvProgressReponse = await pvProgressPromise;
+                    expect(pvProgressReponse[0].progress).toBeLessThan(1);
+                    expect(cancelled).toBe(true);
                 },
                 PVTimeout
             );
@@ -223,10 +224,10 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
                     expect(PVresponse.success).toBe(true);
                     expect(regionHistogramDataResponse.length).toBe(1);
                 },
-                PVTimeout
+                PVRegenerateTimeout
             );
 
-            test(`(Step 7 & 8): request 2 tiles after PV response`, async () => {
+            test(`(Step 7 & 8): request a tile after PV response`, async () => {
                 msgController.setCursor(
                     assertItem.setCursor[1].fileId,
                     assertItem.setCursor[1].point.x,
@@ -239,57 +240,15 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
                     CARTA.RasterTileData,
                     assertItem.addTilesReq[1].tiles.length + 2
                 );
-                let Tile1 = RasterTileDataResponse2[1];
-                let Tile2 = RasterTileDataResponse2[2];
-
-                if (Tile1.tiles[0].width === 145) {
-                    expect(Tile1.tiles[0].layer).toEqual(1);
-                    expect(Tile1.tiles[0].width).toEqual(145);
-                    expect(Tile1.tiles[0].x).toEqual(1);
-                    for (let i = 0; i < assertItem.imageData1.length; i++) {
-                        expect(Tile1.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData1[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile1.tiles[0].imageData[i + 18800]).toEqual(assertItem.imageDataSequence1[i]);
-                    }
-
-                    expect(Tile2.tiles[0].layer).toEqual(1);
-                    expect(Tile2.tiles[0].width).toEqual(256);
-                    expect(Tile2.tiles[0].height).toEqual(250);
-                    for (let i = 0; i < assertItem.imageData2.length; i++) {
-                        expect(Tile2.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData2[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile2.tiles[0].imageData[i + 35500]).toEqual(assertItem.imageDataSequence2[i]);
-                    }
-                } else if (Tile1.tiles[0].width === 256) {
-                    expect(Tile2.tiles[0].layer).toEqual(1);
-                    expect(Tile2.tiles[0].width).toEqual(145);
-                    expect(Tile2.tiles[0].x).toEqual(1);
-                    for (let i = 0; i < assertItem.imageData2.length; i++) {
-                        expect(Tile2.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData1[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile2.tiles[0].imageData[i + 18800]).toEqual(assertItem.imageDataSequence1[i]);
-                    }
-
-                    expect(Tile1.tiles[0].layer).toEqual(1);
-                    expect(Tile1.tiles[0].width).toEqual(256);
-                    expect(Tile1.tiles[0].height).toEqual(250);
-                    for (let i = 0; i < assertItem.imageData1.length; i++) {
-                        expect(Tile1.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData2[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile1.tiles[0].imageData[i + 35500]).toEqual(assertItem.imageDataSequence2[i]);
-                    }
+                let Tile = RasterTileDataResponse2[1];
+                expect(Tile.tiles[0].layer).toEqual(4);
+                expect(Tile.tiles[0].x).toEqual(0);
+                expect(Tile.tiles[0].y).toEqual(0);
+                expect(Tile.tiles[0].width).toEqual(256);
+                expect(Tile.tiles[0].height).toEqual(256);
+                expect(Tile.tiles[0].imageData.length).toEqual(61320);
+                for (let i = 0; i < assertItem.imageData.length; i++) {
+                    expect(Tile.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(assertItem.imageData[i]);
                 }
             });
         });
