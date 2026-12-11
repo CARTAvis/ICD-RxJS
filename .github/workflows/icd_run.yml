@@ -1,0 +1,93 @@
+name: ICD tests
+# Picks the stages and platforms to test, then runs icd_platform.yml once per platform.
+# Called by the dispatchable workflows (all_stages_icd_tests.yml, icd_tests.yml and
+# single_stage_icd_tests.yml); not dispatched by itself.
+
+on:
+  workflow_call:
+    inputs:
+      carta_backend_branch:
+        description: 'carta-backend branch to use'
+        required: true
+        type: string
+      stages:
+        description: 'Stages to run, separated by spaces or commas, or "all". A stage is a file ICD_test_stages/<name>.tests'
+        required: true
+        type: string
+      platforms:
+        description: 'Platforms to test, separated by spaces or commas, or "all". A platform is an os_version in .github/icd_platforms.json'
+        required: false
+        default: 'all'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      stages: ${{ steps.plan.outputs.stages }}
+      platforms: ${{ steps.plan.outputs.platforms }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            .github
+            ICD_test_stages
+
+      - name: Pick stages and platforms
+        id: plan
+        shell: bash
+        env:
+          STAGES: ${{ inputs.stages }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: bash .github/scripts/plan_icd_run.sh
+
+  platform:
+    name: ${{ matrix.platform.os_version }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    # One run at a time per platform. The jobs of a run share the runner's workspace, so a second
+    # run, from this or another ICD workflow, waits instead of overwriting it. GitHub keeps only one
+    # run waiting per group: a third one cancels the waiting one.
+    concurrency:
+      group: icd-runner-${{ matrix.platform.os_version }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/icd_platform.yml
+    with:
+      platform: ${{ toJSON(matrix.platform) }}
+      stages: ${{ needs.plan.outputs.stages }}
+      carta_backend_branch: ${{ inputs.carta_backend_branch }}
+
+  summary:
+    name: Summary
+    needs: [plan, platform]
+    # Also after a failure or a cancel, but not when planning failed: then there is nothing to sum up.
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Summarize results
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          STAGES: ${{ needs.plan.outputs.stages }}
+          PLATFORMS: ${{ needs.plan.outputs.platforms }}
+        run: bash .github/scripts/summarize_icd_run.sh
