@@ -37,19 +37,18 @@ BEGIN {
     next
 }
 
-{
+/^FAIL / {
+    pass_line = ""
+    next
+}
+
+pass_line && /^[[:blank:]]*✓ / && match($0, /\([0-9]+ ms\)[[:space:]]*$/) {
+    elapsed = substr($0, RSTART + 1, RLENGTH)
+    sub(/ ms\).*/, "", elapsed)
     for (i = 1; i <= ntargets; i++) {
         t = targets[i]
         if (index($0, t)) {
-
-            if (match($0, /\([0-9]+ ms\)/)) {
-                s = substr($0, RSTART, RLENGTH)
-                gsub(/[()]/, "", s)
-                gsub(/ ms/, "", s)
-                print pass_line " -> " t " -> " s " ms"
-            } else {
-                print pass_line " -> " t " -> (no time found)"
-            }
+            print pass_line " -> " t " -> " elapsed " ms"
         }
     }
 }
