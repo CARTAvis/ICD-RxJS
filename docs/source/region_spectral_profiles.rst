@@ -147,7 +147,7 @@ This test verifies that spectral profiles are computed correctly for rectangle r
 
    - Should arrive within 5000 ms
 
-   - Cases 1-3: progress = 1, with valid rawValuesFp64 values at indices [0, 50, 100, 150, 199] matching expected byte arrays for each stats type
+   - Cases 1-3: progress = 1, and for each stats type the values at channels [0, 6, 12, 18, 24] equal the expected values within a relative tolerance of 1e-12
 
    - Case 3 (sub-pixel region): profile length = 25, Sigma values = [0, 0, 0, 0, 0] (single pixel)
 

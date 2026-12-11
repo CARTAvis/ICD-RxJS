@@ -2,6 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import { ProtobufProcessing } from './Processed';
 
 let testServerUrl = config.serverURL0;
 let testSubdirectory = config.path.QA;
@@ -12,7 +13,7 @@ let regionTimeout = config.timeout.region;
 
 interface IProfilesExt extends CARTA.ISpectralProfile {
     profileLength?: number;
-    selectedRawValue64: number[];
+    selectedValues: number[];
 }
 interface ISpectralProfileData extends CARTA.ISpectralProfileData {
     profile?: IProfilesExt[];
@@ -26,7 +27,7 @@ interface AssertItem {
     setSpectralRequirements: CARTA.ISetSpectralRequirements[];
     spectralProfileData: ISpectralProfileData[];
     spectralProfileDataHdf5: ISpectralProfileData[];
-    rawValue64CheckValuesIndex: number[];
+    checkChannels: number[];
 }
 let assertItem: AssertItem = {
     openFile: [
@@ -214,7 +215,7 @@ let assertItem: AssertItem = {
             ],
         },
     ],
-    rawValue64CheckValuesIndex: [0, 50, 100, 150, 199],
+    checkChannels: [0, 6, 12, 18, 24],
     spectralProfileData: [
         {
             regionId: 1,
@@ -223,48 +224,75 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 192, 254, 147, 191],
+                    selectedValues: [
+                        0.007449530879966915, -0.0694509485620074, -0.18637064332142472, 0.01939675040921429,
+                        -0.1345646675908938,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [83, 164, 31, 77, 191],
+                    selectedValues: [
+                        0.00034224974760917637, -0.0031907471758369954, -0.00856232515392979, 0.0008911343598620352,
+                        -0.006182231372977497,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 238, 32, 85, 191],
+                    selectedValues: [
+                        0.00046559567999793217, -0.00463006323746716, -0.012424709554761649, 0.0012931166939476194,
+                        -0.00897097783939292,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [74, 219, 68, 132, 63],
+                    selectedValues: [
+                        0.00326122149449951, 0.005722306433845884, 0.014627967151895323, 0.01023222416723551,
+                        0.01017010270003092,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [34, 49, 194, 133, 63],
+                    selectedValues: [
+                        0.00333367243731321, 0.0034806565031895633, 0.007991335633904985, 0.010506439764471466,
+                        0.004959033347955162,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 196, 37, 89, 63],
+                    selectedValues: [
+                        0.00017016905017896988, 0.00049117186384251, 0.003209661344953929, 0.0015704761711283766,
+                        0.0015514648339376436,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 219, 151, 191],
+                    selectedValues: [
+                        -0.005906142294406891, -0.010745979845523834, -0.029929563403129578, -0.023366529494524002,
+                        -0.01461119670420885,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 179, 139, 63],
+                    selectedValues: [
+                        0.006545555777847767, -0.0005826029810123146, -0.004447650630027056, 0.013531222008168697,
+                        0.000737902068067342,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 219, 151, 191],
+                    selectedValues: [
+                        0.006545555777847767, -0.010745979845523834, -0.029929563403129578, -0.023366529494524002,
+                        -0.01461119670420885,
+                    ],
                 },
             ],
         },
@@ -275,48 +303,75 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 192, 116, 169, 191],
+                    selectedValues: [
+                        -0.011368251231033355, -0.09804585058009252, 0.1304764999076724, 0.049832548131234944,
+                        -0.0627293205470778,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [112, 251, 152, 98, 191],
+                    selectedValues: [
+                        -0.0005222853864586107, -0.004504467214895646, 0.005994410907459441, 0.0022894296695247793,
+                        -0.0028819390738639167,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 192, 116, 105, 191],
+                    selectedValues: [
+                        -0.0007105157019395847, -0.0061278656612557825, 0.008154781244229525, 0.003114534258202184,
+                        -0.003920582534192363,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [132, 153, 232, 115, 63],
+                    selectedValues: [
+                        0.004402592370060913, 0.00961615982237102, 0.011291325726474566, 0.004816100106246274,
+                        0.005945987746020888,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [90, 13, 227, 111, 63],
+                    selectedValues: [
+                        0.004487373332865275, 0.007653829875238454, 0.00806596676392365, 0.0037939596226358413,
+                        0.004616931505647191,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 168, 253, 56, 63],
+                    selectedValues: [
+                        0.000310125113230697, 0.0014795284756701221, 0.0020399045865815424, 0.00037111712373416594,
+                        0.000565676324413289,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 128, 111, 191],
+                    selectedValues: [
+                        -0.010008513927459717, -0.01685650646686554, -0.003966810647398233, -0.0037974780425429344,
+                        -0.011720708571374416,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 86, 129, 63],
+                    selectedValues: [
+                        0.006729725748300552, 0.0073013692162930965, 0.023652417585253716, 0.008677548728883266,
+                        0.004836936481297016,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 86, 129, 191],
+                    selectedValues: [
+                        -0.010008513927459717, -0.01685650646686554, 0.023652417585253716, 0.008677548728883266,
+                        -0.011720708571374416,
+                    ],
                 },
             ],
         },
@@ -327,48 +382,72 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [49, 175, 132, 35, 63],
+                    selectedValues: [
+                        5.831225696672734e-5, -0.0001559136679529845, -0.0001775478198472629, -0.00014906382552664594,
+                        0.00013661580670063363,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [109, 166, 150, 106, 63],
+                    selectedValues: [
+                        0.0012692455292750663, 0.0033936729352661336, 0.0038645695737449495, 0.003244576766118642,
+                        0.0029736287008532707,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [0, 0, 0, 0, 0],
+                    selectedValues: [0, 0, 0, 0, 0],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 0, 28, 230, 62],
+                    selectedValues: [
+                        1.610984213584743e-6, 1.1517015991557855e-5, 1.4934897990315221e-5, 1.0527278391236905e-5,
+                        8.84246765053831e-6,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
             ],
         },
@@ -379,48 +458,48 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
             ],
         },
@@ -433,48 +512,75 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 192, 254, 147, 191],
+                    selectedValues: [
+                        0.007449530879966915, -0.0694509485620074, -0.18637064332142472, 0.01939675040921429,
+                        -0.1345646675908938,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [83, 164, 31, 77, 191],
+                    selectedValues: [
+                        0.0003422497476091763, -0.0031907471758369954, -0.00856232515392979, 0.000891134359862035,
+                        -0.006182231372977496,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 238, 32, 85, 191],
+                    selectedValues: [
+                        0.00046559567999793217, -0.00463006323746716, -0.012424709554761649, 0.0012931166939476194,
+                        -0.00897097783939292,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [9, 25, 68, 132, 63],
+                    selectedValues: [
+                        0.003261221475395097, 0.0057223064082524994, 0.014627967153811577, 0.01023222404336754,
+                        0.010170102639170765,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [34, 49, 194, 133, 63],
+                    selectedValues: [
+                        0.00333367243731321, 0.003480656503189562, 0.007991335633904986, 0.010506439764471465,
+                        0.004959033347955161,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [204, 89, 37, 89, 63],
+                    selectedValues: [
+                        0.00017016904818525078, 0.0004911718594489143, 0.0032096613457948554, 0.0015704761331050315,
+                        0.0015514648153690223,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 219, 151, 191],
+                    selectedValues: [
+                        -0.005906142294406891, -0.010745979845523834, -0.029929563403129578, -0.023366529494524002,
+                        -0.01461119670420885,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 179, 139, 63],
+                    selectedValues: [
+                        0.006545555777847767, -0.0005826029810123146, -0.004447650630027056, 0.013531222008168697,
+                        0.000737902068067342,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 219, 151, 191],
+                    selectedValues: [
+                        0.006545555777847767, -0.010745979845523834, -0.029929563403129578, -0.023366529494524002,
+                        -0.01461119670420885,
+                    ],
                 },
             ],
         },
@@ -485,48 +591,75 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 192, 116, 169, 191],
+                    selectedValues: [
+                        -0.011368251231033355, -0.09804585058009252, 0.1304764999076724, 0.049832548131234944,
+                        -0.0627293205470778,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [112, 251, 152, 98, 191],
+                    selectedValues: [
+                        -0.0005222853864586107, -0.004504467214895646, 0.005994410907459441, 0.0022894296695247793,
+                        -0.0028819390738639167,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 192, 116, 105, 191],
+                    selectedValues: [
+                        -0.0007105157019395847, -0.0061278656612557825, 0.008154781244229525, 0.003114534258202184,
+                        -0.003920582534192363,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [106, 203, 232, 115, 63],
+                    selectedValues: [
+                        0.004402592364383876, 0.009616159827943125, 0.011291325796298836, 0.004816100098894247,
+                        0.005945987756652547,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [91, 13, 227, 111, 63],
+                    selectedValues: [
+                        0.0044873733328652755, 0.007653829875238454, 0.008065966763923649, 0.003793959622635841,
+                        0.00461693150564719,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [128, 32, 253, 56, 63],
+                    selectedValues: [
+                        0.0003101251124308993, 0.0014795284773847545, 0.0020399046118106164, 0.00037111712260110686,
+                        0.0005656763264361919,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 128, 111, 191],
+                    selectedValues: [
+                        -0.010008513927459717, -0.01685650646686554, -0.003966810647398233, -0.0037974780425429344,
+                        -0.011720708571374416,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 86, 129, 63],
+                    selectedValues: [
+                        0.006729725748300552, 0.0073013692162930965, 0.023652417585253716, 0.008677548728883266,
+                        0.004836936481297016,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 86, 129, 191],
+                    selectedValues: [
+                        -0.010008513927459717, -0.01685650646686554, 0.023652417585253716, 0.008677548728883266,
+                        -0.011720708571374416,
+                    ],
                 },
             ],
         },
@@ -537,48 +670,72 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [49, 175, 132, 35, 63],
+                    selectedValues: [
+                        5.831225696672734e-5, -0.0001559136679529845, -0.00017754781984726287, -0.00014906382552664594,
+                        0.0001366158067006336,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, 0.0033936728723347187, 0.003864569589495659, 0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [0, 0, 0, 0, 0],
+                    selectedValues: [0, 0, 0, 0, 0],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 248, 28, 230, 62],
+                    selectedValues: [
+                        1.6109841906343514e-6, 1.151701556442058e-5, 1.4934898112054645e-5, 1.0527278240389743e-5,
+                        8.842467621997122e-6,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 151, 106, 63],
+                    selectedValues: [
+                        0.001269245520234108, -0.0033936728723347187, -0.003864569589495659, -0.003244576742872596,
+                        0.00297362869605422,
+                    ],
                 },
             ],
         },
@@ -589,53 +746,68 @@ let assertItem: AssertItem = {
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     profileLength: 25,
                     statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
                 {
                     coordinate: 'z',
                     statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
+                    selectedValues: [NaN, NaN, NaN, NaN, NaN],
                 },
             ],
         },
     ],
 };
+
+// The values of a profile at the checked channels. A sum of the pixels in another order changes the last digits,
+// so the values are compared with a relative tolerance and not byte by byte.
+function checkProfileValues(profile: CARTA.ISpectralProfile, expectedValues: number[]) {
+    const values = ProtobufProcessing.ProcessSpectralProfile(profile, 1).values;
+    assertItem.checkChannels.forEach((channel, index) => {
+        if (Number.isNaN(expectedValues[index])) {
+            expect(values[channel]).toBeNaN();
+        } else {
+            expect(Math.abs(values[channel] - expectedValues[index])).toBeLessThanOrEqual(
+                1e-12 * Math.abs(expectedValues[index])
+            );
+        }
+    });
+}
 
 let basepath: string;
 describe('REGION_SPECTRAL_PROFILE_RECTANGLE: Testing spectral profiler with rectangle regions', () => {
@@ -751,17 +923,9 @@ describe('REGION_SPECTRAL_PROFILE_RECTANGLE: Testing spectral profiler with rect
                             (f) => f.statsType === CARTA.StatsType.Mean
                         );
                         if (openFile.file.includes('image')) {
-                            assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                expect(meanProfile.rawValuesFp64[input]).toEqual(
-                                    assertProfile.selectedRawValue64[inputIndex]
-                                );
-                            });
+                            checkProfileValues(meanProfile, assertProfile.selectedValues);
                         } else if (openFile.file.includes('hdf5')) {
-                            assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                expect(meanProfile.rawValuesFp64[input]).toEqual(
-                                    assertProfileHdf5.selectedRawValue64[inputIndex]
-                                );
-                            });
+                            checkProfileValues(meanProfile, assertProfileHdf5.selectedValues);
                         }
                     });
 
@@ -771,22 +935,14 @@ describe('REGION_SPECTRAL_PROFILE_RECTANGLE: Testing spectral profiler with rect
                                 let returnedProfile = SpectralProfileData.profiles.find(
                                     (f) => f.statsType === profile.statsType
                                 );
-                                assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                    expect(returnedProfile.rawValuesFp64[input]).toEqual(
-                                        profile.selectedRawValue64[inputIndex]
-                                    );
-                                });
+                                checkProfileValues(returnedProfile, profile.selectedValues);
                             });
                         } else if (openFile.file.includes('hdf5')) {
                             assertItem.spectralProfileDataHdf5[index].profile.map((profile) => {
                                 let returnedProfile = SpectralProfileData.profiles.find(
                                     (f) => f.statsType === profile.statsType
                                 );
-                                assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                    expect(returnedProfile.rawValuesFp64[input]).toEqual(
-                                        profile.selectedRawValue64[inputIndex]
-                                    );
-                                });
+                                checkProfileValues(returnedProfile, profile.selectedValues);
                             });
                         }
                     });
