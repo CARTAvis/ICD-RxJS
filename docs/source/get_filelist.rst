@@ -31,77 +31,47 @@ GET_FILELIST
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/GET_FILELIST.test.ts>`__.
 
-This test verifies that file lists are correctly generated for valid directory paths, including subdirectory traversal, and that appropriate errors are returned for invalid paths.
+This test verifies the file list of the folders the file browser walks through, and that paths which
+cannot be listed fail with a message which says why.
 
-**Case 1: Default path ($BASE)**
+Directories are compared as the backend echoes them: relative to its top-level folder. The base
+folder may itself be below the top-level folder, so the folders below it are requested, and compared,
+with the base folder's path, ``<base path>``, in front. All requests use filter_mode = Content, in which
+the backend lists images only.
 
-1. Frontend sends: **FILE_LIST_REQUEST**
+1. Frontend sends: **FILE_LIST_REQUEST** with ``directory = "$BASE"``
 
-   .. code-block:: text
+:red-text:`Check 1:` FILE_LIST_RESPONSE has success = True, no message, and the folder ``set_QA``
+among its subdirectories. Its directory is ``<base path>``
 
-     directory = "$BASE"
-     filter_mode = 0
+2. Frontend sends: **FILE_LIST_REQUEST** with ``directory = "<base path>/set_QA"``
 
-2. Backend returns: **FILE_LIST_RESPONSE** (``FileListResponse``)
+:red-text:`Check 2:`
 
-:red-text:`Check 1:` the FILE_LIST_RESPONSE should satisfy:
+   - FILE_LIST_RESPONSE has success = True and no message; its directory is ``<base path>/set_QA``,
+     and its parent ``<base path>``, or ``.`` when the base folder is the top-level folder
 
-   - FILE_LIST_RESPONSE.success = True
+   - its files include ``M17_SWex.fits`` (type FITS, 51393600 bytes), ``M17_SWex.image`` (CASA),
+     ``M17_SWex.miriad`` (MIRIAD) and ``M17_SWex.hdf5`` (HDF5, 185333128 bytes). The CASA and MIRIAD
+     images are folders, but are listed as files of their type
 
-   - FILE_LIST_RESPONSE.subdirectories[] should contain "set_QA"
+   - its subdirectories include ``regionTest`` and ``carta_artificial_catalog``, and none of the four
+     images
 
-**Case 2: QA subdirectory**
+3. Frontend sends: **FILE_LIST_REQUEST** of the save folder, ``<base path>/set_QA/tmp`` (in CI, the
+   runner's own folder below it)
 
-3. Frontend sends: **FILE_LIST_REQUEST**
+:red-text:`Check 3:` FILE_LIST_RESPONSE has success = True, its directory is the save folder, and its
+parent the folder above it
 
-   .. code-block:: text
+4. Frontend sends: **FILE_LIST_REQUEST** of three paths which cannot be listed
 
-     directory = "<basepath>/set_QA"
-     filter_mode = 0
+:red-text:`Check 4:` each request fails with the message:
 
-4. Backend returns: **FILE_LIST_RESPONSE**
-
-:red-text:`Check 2:` the FILE_LIST_RESPONSE should satisfy:
-
-   - FILE_LIST_RESPONSE.success = True
-
-   - FILE_LIST_RESPONSE.directory contains "set_QA"
-
-   - FILE_LIST_RESPONSE.files[] should contain "M17_SWex.fits"
-
-   - FILE_LIST_RESPONSE.subdirectories[] should contain "tmp"
-
-**Case 3: Nested subdirectory**
-
-5. Frontend sends: **FILE_LIST_REQUEST**
-
-   .. code-block:: text
-
-     directory = "<basepath>/set_QA/tmp"
-     filter_mode = 0
-
-6. Backend returns: **FILE_LIST_RESPONSE**
-
-:red-text:`Check 3:` the FILE_LIST_RESPONSE should satisfy:
-
-   - FILE_LIST_RESPONSE.success = True
-
-   - FILE_LIST_RESPONSE.directory contains "set_QA/tmp"
-
-   - FILE_LIST_RESPONSE.parent = "set_QA"
-
-**Case 4: Invalid path**
-
-7. Frontend sends: **FILE_LIST_REQUEST**
-
-   .. code-block:: text
-
-     directory = "/unknown/path"
-     filter_mode = 0
-
-:red-text:`Check 4:` the FILE_LIST_RESPONSE should return error:
-
-   - Error message should contain "File list failed"
+   - ``/unknown/path``: "File list failed: Directory /unknown/path does not exist."
+   - ``<base path>/set_QA/M17_SWex.fits``: "File list failed: requested path
+     <base path>/set_QA/M17_SWex.fits is not a directory."
+   - ``..``: "File list failed: Forbidden path."
 
 GET_FILELIST_ROOTPATH_CONCURRENT
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

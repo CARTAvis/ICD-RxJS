@@ -11,3 +11,5 @@ src/test/OPEN_SWAPPED_IMAGES.test.ts
 src/test/CONCAT_STOKES_IMAGES.test.ts
 src/test/CONCAT_STOKES_IMAGES_AXIS_DEGENERACY.test.ts
 src/test/CONCAT_ERROR_MESSAGE.test.ts
+src/test/GET_FILELIST.test.ts
+src/test/OPEN_IMAGE_APPEND.test.ts
