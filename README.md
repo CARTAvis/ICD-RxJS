@@ -48,13 +48,17 @@ npm test src/test/ACCESS_WEBSOCKET.test.ts
 npm test src/test/ACCESS_CARTA_DEFAULT.test.ts
 ```
 
-To verify supported file formats:
+To check FITS beam table support:
 
 ```shell
-npm test src/test/FILEINFO.test.ts
+npm test src/test/OPENFILE_FITS_BEAMTABLE.test.ts
 ```
 
 If a test fails, check the parameters in `config.json` — in particular, the server URL and timeout values (`timeout.readfile`, `timeout.openfile`) — to ensure they match your environment.
+
+## GitHub Actions
+
+The All Stages, ICD tests on ICD-RxJS repo, and Single Stage workflows accept `all` or platform names from `.github/icd_platforms.json` separated by spaces or commas. Each platform runs one dispatch at a time because its jobs share a runner workspace. GitHub queues up to 100 pending runs per platform and cancels new arrivals once that queue is full.
 
 ## Test images
 

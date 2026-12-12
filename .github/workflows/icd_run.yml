@@ -54,12 +54,11 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
-    # One run at a time per platform. The jobs of a run share the runner's workspace, so a second
-    # run, from this or another ICD workflow, waits instead of overwriting it. GitHub keeps only one
-    # run waiting per group: a third one cancels the waiting one.
+    # Each platform's jobs share a runner workspace. Let one run use it at a time and
+    # allow up to 100 pending runs before GitHub starts cancelling new arrivals.
     concurrency:
       group: icd-runner-${{ matrix.platform.os_version }}
-      cancel-in-progress: false
+      queue: max
     uses: ./.github/workflows/icd_platform.yml
     with:
       platform: ${{ toJSON(matrix.platform) }}
