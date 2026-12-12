@@ -39,7 +39,8 @@ on:
         required: false
         type: boolean
       platforms:
-        description: 'Platforms to test, separated by spaces, or "all" (see .github/icd_platforms.json)'
+        description: 'Platform names from .github/icd_platforms.json, separated by spaces or commas (for example, "macOS-15 rhel-9"), or "all"'
+        type: string
         required: false
         default: 'all'
 

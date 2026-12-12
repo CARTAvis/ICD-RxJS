@@ -7,19 +7,10 @@ on:
         required: true
         default: 'dev'
       platforms:
-        description: 'Platform to test'
-        type: choice
+        description: 'Platform names from .github/icd_platforms.json, separated by spaces or commas (for example, "macOS-15 rhel-9"), or "all"'
+        type: string
         required: false
         default: 'all'
-        options:
-          - all
-          - macOS-15
-          - macOS-26
-          - macOS-27
-          - ubuntu-22.04
-          - ubuntu-24.04
-          - rhel-8
-          - rhel-9
 
 permissions:
   contents: read
