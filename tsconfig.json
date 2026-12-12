@@ -11,8 +11,6 @@
       "dom"
     ],
     "sourceMap": true,
-    "allowJs": true,
-    "jsx": "react",
     "moduleResolution": "bundler",
     "rootDir": "src",
     "forceConsistentCasingInFileNames": true,

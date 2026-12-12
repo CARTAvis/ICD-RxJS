@@ -179,7 +179,7 @@ for test_index in "${!test_files[@]}"; do
     [ -n "$test_file" ] || continue  # Skip empty lines
 
     first_attempt_failed=''
-    if ! CI=true npm test -- "$test_file"; then
+    if ! npm test -- "$test_file"; then
         first_attempt_failed=yes
     fi
 
@@ -208,7 +208,7 @@ for test_index in "${!test_files[@]}"; do
     # once and passed once look exactly like a clean one.
     if [ -n "$first_attempt_failed" ]; then
         echo "$test_file failed; retrying once"
-        if CI=true npm test -- "$test_file"; then
+        if npm test -- "$test_file"; then
             retried_tests+=("$test_file")
         else
             failed_tests+=("$test_file")
