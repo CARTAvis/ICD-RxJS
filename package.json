@@ -21,7 +21,8 @@
     "protobufjs": "7.2.6",
     "protobufjs-cli": "1.1.2",
     "rxjs": "^7.8.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "yaml": "2.9.1"
   },
   "scripts": {
     "test": "rstest run"
