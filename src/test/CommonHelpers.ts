@@ -1,3 +1,4 @@
+import { CARTA } from 'carta-protobuf';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
@@ -67,4 +68,15 @@ export async function assertBasePath(requests: { directory?: string }[]) {
     requests.forEach((request) => {
         request.directory = basepath + '/' + request.directory;
     });
+}
+
+/** Each case gets its own request because assertBasePath updates the directory in place. */
+export function imageFormats(name: 'M17_SWex' | 'HH211_IQU' | 'HD163296_CO_2_1'): CARTA.IOpenFile[] {
+    return ['fits', 'image', 'hdf5'].map((extension) => ({
+        directory: TEST_SUBDIRECTORY,
+        file: `${name}.${extension}`,
+        fileId: 0,
+        hdu: '0',
+        renderMode: CARTA.RenderMode.RASTER,
+    }));
 }

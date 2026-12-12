@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout: number = config.timeout.openFile;
 let readFileTimeout: number = config.timeout.readFile;
@@ -32,22 +32,7 @@ interface AssertItem {
     rawValue64CheckValuesIndex: number[];
 }
 let assertItem: AssertItem = {
-    openFile: [
-        {
-            directory: testSubdirectory,
-            file: 'HH211_IQU.fits',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: testSubdirectory,
-            file: 'HH211_IQU.hdf5',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFile: imageFormats('HH211_IQU'),
     setCursor: {
         fileId: 0,
         point: { x: 1.0, y: 1.0 },
@@ -204,8 +189,8 @@ let assertItem: AssertItem = {
 let basepath: string;
 describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions and Stokes', () => {
     const msgController = MessageController.Instance;
-    assertItem.openFile.map((openFile, index) => {
-        describe(`Register a session`, () => {
+    assertItem.openFile.forEach((openFile) => {
+        describe(`Register a session for ${openFile.file}`, () => {
             beforeAll(async () => {
                 await msgController.connect(testServerUrl);
             }, connectTimeout);
@@ -215,7 +200,7 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
                 msgController.closeFile(-1);
                 let fileListResponse = await msgController.getFileList('$BASE', 0);
                 basepath = fileListResponse.directory;
-                assertItem.openFile[index].directory = basepath + '/' + assertItem.openFile[index].directory;
+                openFile.directory = basepath + '/' + openFile.directory;
             });
 
             let regionHistogramData = [];

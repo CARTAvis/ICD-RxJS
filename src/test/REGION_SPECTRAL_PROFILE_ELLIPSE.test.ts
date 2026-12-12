@@ -1,22 +1,15 @@
+import { assertRegionProfiles } from './RegionProfileHelpers';
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout: number = config.timeout.openFile;
 let readFileTimeout: number = config.timeout.readFile;
 let regionTimeout = config.timeout.region;
-
-interface IProfilesExt extends CARTA.ISpectralProfile {
-    profileLength?: number;
-    selectedRawValue64: number[];
-}
-interface ISpectralProfileData extends CARTA.ISpectralProfileData {
-    profile?: IProfilesExt[];
-}
 
 interface AssertItem {
     openFile: CARTA.IOpenFile[];
@@ -25,27 +18,9 @@ interface AssertItem {
     setRegion: CARTA.ISetRegion[];
     regionAck: CARTA.ISetRegionAck[];
     setSpectralRequirements: CARTA.ISetSpectralRequirements[];
-    spectralProfileData: ISpectralProfileData[];
-    spectralProfileDataHdf5: ISpectralProfileData[];
-    rawValue64CheckValuesIndex: number[];
 }
 let assertItem: AssertItem = {
-    openFile: [
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.image',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.hdf5',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFile: imageFormats('M17_SWex'),
     setCursor: {
         fileId: 0,
         point: { x: 1.0, y: 1.0 },
@@ -141,226 +116,39 @@ let assertItem: AssertItem = {
             ],
         },
     ],
-    rawValue64CheckValuesIndex: [0, 50, 100, 150, 199],
-    spectralProfileData: [
-        {
-            regionId: 1,
-            progress: 1,
-            profile: [
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 192, 13, 213, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [118, 95, 104, 143, 63],
-                },
-                {
-                    coordinate: 'z',
-                    profileLength: 25,
-                    statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [78, 23, 112, 142, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [33, 3, 8, 145, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [226, 70, 212, 128, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 80, 253, 122, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 251, 99, 191],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 252, 160, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 251, 160, 63],
-                },
-            ],
-        },
-        {
-            regionId: 2,
-            progress: 1,
-            profile: [
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    profileLength: 25,
-                    statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-            ],
-        },
-    ],
-    spectralProfileDataHdf5: [
-        {
-            regionId: 1,
-            progress: 1,
-            profile: [
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 192, 13, 213, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [118, 95, 104, 143, 63],
-                },
-                {
-                    coordinate: 'z',
-                    profileLength: 25,
-                    statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [78, 23, 112, 142, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [178, 21, 8, 145, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [226, 70, 212, 128, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [218, 87, 253, 122, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 251, 99, 191],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 252, 160, 63],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 251, 160, 63],
-                },
-            ],
-        },
-        {
-            regionId: 2,
-            progress: 1,
-            profile: [
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sum,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.FluxDensity,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    profileLength: 25,
-                    statsType: CARTA.StatsType.Mean,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.RMS,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Sigma,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.SumSq,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Min,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Max,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-                {
-                    coordinate: 'z',
-                    statsType: CARTA.StatsType.Extrema,
-                    selectedRawValue64: [0, 0, 0, 248, 127],
-                },
-            ],
-        },
-    ],
 };
+
+// M17_SWex channels 0, 6, 12, 18 and 24, in setRegion order.
+const expectedProfiles = [
+    {
+        Sum: [0.0698191943229, -0.0990301477141, -0.16021886724, 0.330804280238, 0.0916787220704],
+        FluxDensity: [0.00320766529065, -0.00454968824305, -0.0073608483217, 0.0151979612198, 0.00421194569098],
+        Mean: [0.00303561714447, -0.00450137035064, -0.00728267578366, 0.0150365581926, 0.00416721463956],
+        RMS: [0.00766123422828, 0.0060233538827, 0.00900465857547, 0.0169889557981, 0.00682282265446],
+        Sigma: [0.00719226029275, 0.00409649123723, 0.00542052181599, 0.00809345375642, 0.00552946682672],
+        SumSq: [0.00134997372771, 0.000798177423917, 0.00178384527334, 0.0063497416204, 0.00102411999743],
+        Min: [-0.0074553033337, -0.0139317978173, -0.0225333552808, 0.00232892110944, -0.00694409757853],
+        Max: [0.0181812606752, 0.00119953975081, 0.00260733813047, 0.032536290586, 0.0157465450466],
+        Extrema: [0.0181812606752, -0.0139317978173, -0.0225333552808, 0.032536290586, 0.0157465450466],
+    },
+    {
+        Sum: [NaN, NaN, NaN, NaN, NaN],
+        FluxDensity: [NaN, NaN, NaN, NaN, NaN],
+        Mean: [NaN, NaN, NaN, NaN, NaN],
+        RMS: [NaN, NaN, NaN, NaN, NaN],
+        Sigma: [NaN, NaN, NaN, NaN, NaN],
+        SumSq: [NaN, NaN, NaN, NaN, NaN],
+        Min: [NaN, NaN, NaN, NaN, NaN],
+        Max: [NaN, NaN, NaN, NaN, NaN],
+        Extrema: [NaN, NaN, NaN, NaN, NaN],
+    },
+];
 
 let basepath: string;
 describe('REGION_SPECTRAL_PROFILE_ELLIPSE: Testing spectral profiler with ellipse regions', () => {
     const msgController = MessageController.Instance;
-    assertItem.openFile.map((openFile, index) => {
-        describe(`Register a session`, () => {
+    assertItem.openFile.forEach((openFile) => {
+        describe(`Register a session for ${openFile.file}`, () => {
             beforeAll(async () => {
                 await msgController.connect(testServerUrl);
             }, connectTimeout);
@@ -370,7 +158,7 @@ describe('REGION_SPECTRAL_PROFILE_ELLIPSE: Testing spectral profiler with ellips
                 msgController.closeFile(-1);
                 let fileListResponse = await msgController.getFileList('$BASE', 0);
                 basepath = fileListResponse.directory;
-                assertItem.openFile[index].directory = basepath + '/' + assertItem.openFile[index].directory;
+                openFile.directory = basepath + '/' + openFile.directory;
             });
 
             let regionHistogramData = [];
@@ -451,63 +239,10 @@ describe('REGION_SPECTRAL_PROFILE_ELLIPSE: Testing spectral profiler with ellips
                         regionTimeout
                     );
 
-                    test(`SPECTRAL_PROFILE_DATA.region_id = ${assertItem.spectralProfileData[index].regionId}`, () => {
-                        expect(SpectralProfileData.regionId).toEqual(assertItem.spectralProfileData[index].regionId);
-                    });
-
-                    test(`SPECTRAL_PROFILE_DATA.progress = ${assertItem.spectralProfileData[index].progress}`, () => {
-                        expect(SpectralProfileData.progress).toEqual(assertItem.spectralProfileData[index].progress);
-                    });
-
-                    test('Assert SPECTRAL_PROFILE_DATA.profiles of CARTA.StatsType.Mean', () => {
-                        let meanProfile = SpectralProfileData.profiles.find(
-                            (f) => f.statsType === CARTA.StatsType.Mean
-                        );
-                        let assertProfile = assertItem.spectralProfileData[index].profile.find(
-                            (f) => f.statsType === CARTA.StatsType.Mean
-                        );
-                        let assertProfileHdf5 = assertItem.spectralProfileDataHdf5[index].profile.find(
-                            (f) => f.statsType === CARTA.StatsType.Mean
-                        );
-                        if (openFile.file.includes('image')) {
-                            assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                expect(meanProfile.rawValuesFp64[input]).toEqual(
-                                    assertProfile.selectedRawValue64[inputIndex]
-                                );
-                            });
-                        } else if (openFile.file.includes('hdf5')) {
-                            assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                expect(meanProfile.rawValuesFp64[input]).toEqual(
-                                    assertProfileHdf5.selectedRawValue64[inputIndex]
-                                );
-                            });
-                        }
-                    });
-
-                    test('Assert other SPECTRAL_PROFILE_DATA.profiles', () => {
-                        if (openFile.file.includes('image')) {
-                            assertItem.spectralProfileData[index].profile.map((profile) => {
-                                let returnedProfile = SpectralProfileData.profiles.find(
-                                    (f) => f.statsType === profile.statsType
-                                );
-                                assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                    expect(returnedProfile.rawValuesFp64[input]).toEqual(
-                                        profile.selectedRawValue64[inputIndex]
-                                    );
-                                });
-                            });
-                        } else if (openFile.file.includes('hdf5')) {
-                            assertItem.spectralProfileDataHdf5[index].profile.map((profile) => {
-                                let returnedProfile = SpectralProfileData.profiles.find(
-                                    (f) => f.statsType === profile.statsType
-                                );
-                                assertItem.rawValue64CheckValuesIndex.map((input, inputIndex) => {
-                                    expect(returnedProfile.rawValuesFp64[input]).toEqual(
-                                        profile.selectedRawValue64[inputIndex]
-                                    );
-                                });
-                            });
-                        }
+                    test(`Check the completed profiles for ${openFile.file}`, () => {
+                        expect(SpectralProfileData.regionId).toBe(assertItem.regionAck[index].regionId);
+                        expect(SpectralProfileData.progress).toBe(1);
+                        assertRegionProfiles(SpectralProfileData, expectedProfiles[index]);
                     });
                 });
             });

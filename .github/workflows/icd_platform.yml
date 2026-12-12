@@ -144,6 +144,13 @@ jobs:
         with:
           path: ICD-RxJS
 
+      - name: Check every test belongs to exactly one stage
+        working-directory: ICD-RxJS
+        shell: bash
+        run: |
+          export LC_ALL=C
+          diff -u <(printf '%s\n' src/test/*.test.ts | sort) <(sort ICD_test_stages/*.tests)
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:

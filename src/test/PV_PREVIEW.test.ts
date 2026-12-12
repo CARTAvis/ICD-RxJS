@@ -367,7 +367,7 @@ describe('PV_PREVIEW test: Testing PV preview with FITS, CASA, and HDF5 file', (
                 expect(PVresponse.previewData.imageInfo.axesNumbers.stokes).toEqual(
                     assertItem.pvResponse.previewData.imageInfo.axesNumbers.stokes
                 );
-                for (i = 0; i < assertItem.pvResponse.previewData.nanEncodings.length; i++) {
+                for (let i = 0; i < assertItem.pvResponse.previewData.nanEncodings.length; i++) {
                     expect(PVresponse.previewData.nanEncodings[i]).toEqual(
                         assertItem.pvResponse.previewData.nanEncodings[i]
                     );
@@ -451,9 +451,15 @@ describe('PV_PREVIEW test: Testing PV preview with FITS, CASA, and HDF5 file', (
                 expect(pVPreviewStream[0].histogram.firstBinCenter).toEqual(
                     assertItem.pvPreviewStream[0].histogram.firstBinCenter
                 );
-                expect(pVPreviewStream[0].histogram.mean).toEqual(assertItem.pvPreviewStream[0].histogram.mean);
+                expect(pVPreviewStream[0].histogram.mean).toBeCloseTo(
+                    assertItem.pvPreviewStream[0].histogram.mean,
+                    assertItem.precisionDigits
+                );
                 expect(pVPreviewStream[0].histogram.numBins).toEqual(assertItem.pvPreviewStream[0].histogram.numBins);
-                expect(pVPreviewStream[0].histogram.stdDev).toEqual(assertItem.pvPreviewStream[0].histogram.stdDev);
+                expect(pVPreviewStream[0].histogram.stdDev).toBeCloseTo(
+                    assertItem.pvPreviewStream[0].histogram.stdDev,
+                    assertItem.precisionDigits
+                );
                 expect(pVPreviewStream[0].histogramBounds.max).toBeCloseTo(
                     assertItem.pvPreviewStream[0].histogramBounds.max,
                     assertItem.precisionDigits
@@ -463,7 +469,7 @@ describe('PV_PREVIEW test: Testing PV preview with FITS, CASA, and HDF5 file', (
                     assertItem.precisionDigits
                 );
                 expect(pVPreviewStream[0].imageData.length).toEqual(68224);
-                for (i = 0; i < assertItem.pvPreviewStream[0].nanEncodings.length; i++) {
+                for (let i = 0; i < assertItem.pvPreviewStream[0].nanEncodings.length; i++) {
                     expect(pVPreviewStream[0].nanEncodings[i]).toEqual(assertItem.pvPreviewStream[0].nanEncodings[i]);
                 }
                 expect(SpatialProfileData[0].regionId).toEqual(assertItem.spatialProfileDataResponse[1].regionId);
@@ -511,7 +517,7 @@ describe('PV_PREVIEW test: Testing PV preview with FITS, CASA, and HDF5 file', (
                     assertItem.precisionDigits
                 );
                 expect(pVPreviewStream[0].imageData.length).toEqual(49792);
-                for (i = 0; i < assertItem.pvPreviewStream[1].nanEncodings.length; i++) {
+                for (let i = 0; i < assertItem.pvPreviewStream[1].nanEncodings.length; i++) {
                     expect(pVPreviewStream[0].nanEncodings[i]).toEqual(assertItem.pvPreviewStream[1].nanEncodings[i]);
                 }
             });

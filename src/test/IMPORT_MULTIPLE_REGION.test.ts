@@ -49,14 +49,14 @@ let assertItem: AssertItem = {
         },
         {
             directory: testSubdirectory,
-            file: 'M17_SWex_regionSet1_pix.reg',
+            file: 'M17_SWex_regionSet1_pix_v4.reg',
             groupId: 100,
             type: CARTA.FileType.DS9_REG,
             contents: [],
         },
         {
             directory: testSubdirectory,
-            file: 'M17_SWex_regionSet1_world.reg',
+            file: 'M17_SWex_regionSet1_world_v4.reg',
             groupId: 100,
             type: CARTA.FileType.DS9_REG,
             contents: [],
@@ -79,13 +79,13 @@ let assertItem: AssertItem = {
             success: true,
             message: '',
             regionNumber: 16,
-            regionStyles: { color: 'green', lineWidth: 1 },
+            regionStyles: { color: '#2EE6D6', lineWidth: 2 },
         },
         {
             success: true,
             message: '',
             regionNumber: 16,
-            regionStyles: { color: 'green', lineWidth: 1 },
+            regionStyles: { color: '#2EE6D6', lineWidth: 2 },
         },
     ],
     errorImportRegion: {

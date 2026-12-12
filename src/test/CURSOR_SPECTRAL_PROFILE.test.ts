@@ -14,13 +14,13 @@ import {
 } from './CursorHelpers';
 import {
     assertBasePath,
+    imageFormats,
     CONNECTION_TIMEOUT,
     CURSOR_TIMEOUT,
     OPEN_FILE_TIMEOUT,
     QUIET_TIME,
     READ_FILE_TIMEOUT,
     TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
 } from './CommonHelpers';
 
 /**
@@ -48,22 +48,7 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFiles: [
-        {
-            directory: TEST_SUBDIRECTORY,
-            file: 'M17_SWex.image',
-            hdu: '0',
-            fileId: 0,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: TEST_SUBDIRECTORY,
-            file: 'M17_SWex.hdf5',
-            hdu: '0',
-            fileId: 0,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFiles: imageFormats('M17_SWex'),
     spectralRequirements: {
         fileId: 0,
         regionId: 0,

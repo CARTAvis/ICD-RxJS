@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let readFileTimeout = config.timeout.readFile;
 let regionTimeout = config.timeout.region;
@@ -20,22 +20,7 @@ interface AssertItem {
     precisionDigits: number;
 }
 let assertItem: AssertItem = {
-    openFile: [
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.image',
-            fileId: 0,
-            hdu: '0',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.hdf5',
-            fileId: 0,
-            hdu: '0',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFile: imageFormats('M17_SWex'),
     addRequiredTiles: {
         fileId: 0,
         compressionQuality: 11,
@@ -228,8 +213,9 @@ describe('REGION_STATISTICS_ELLIPSE: Testing statistics with ellipse regions', (
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile[0].directory = basepath + '/' + assertItem.openFile[0].directory;
-            assertItem.openFile[1].directory = basepath + '/' + assertItem.openFile[1].directory;
+            for (const file of assertItem.openFile) {
+                file.directory = basepath + '/' + file.directory;
+            }
         });
 
         assertItem.openFile.map((openFile) => {
