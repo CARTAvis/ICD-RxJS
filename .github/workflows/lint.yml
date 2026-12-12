@@ -1,5 +1,5 @@
 name: Lint
-# Checks the code with Rslint and Prettier (`npm run lint`). Runs on GitHub's own runners, without a
+# Checks the code and workflow helpers. Runs on GitHub's own runners, without a
 # backend, so that every pull request gets a check in a minute or two; the ICD tests run only when
 # dispatched, on the self-hosted runners.
 
@@ -36,6 +36,12 @@ jobs:
       # The repository keeps no package-lock.json, so install from package.json.
       - name: Install packages
         run: npm install --no-audit --no-fund
+
+      - name: Check ICD workflow inputs
+        run: node .github/scripts/test_icd_workflows.mjs
+
+      - name: Test the performance log parser
+        run: bash scripts/test_parse_perf_log.sh
 
       # The type-aware rules need the types of the ICD messages, which build_proto.sh generates.
       - name: Build the ICD messages
