@@ -4,23 +4,28 @@ import WebSocket from 'ws';
 import { CONNECTION_TIMEOUT, TEST_SERVER_URL } from './CommonHelpers';
 
 describe('ACCESS_WEBSOCKET: Testing connections to the websocket server', () => {
-    let testRemoteWebsocketSite = 'wss://echo.websocket.org';
-    test.skip(
-        `should connect to "${testRemoteWebsocketSite}".`,
+    test(
+        'The CARTA WebSocket replies to PING with a text PONG',
         async () => {
-            // Construct a Websocket
-            let Connection = new WebSocket(testRemoteWebsocketSite);
-
-            // Wait until the Websocket opens
-            await once(Connection, 'open');
-            if (config.log.event) {
-                console.log(testRemoteWebsocketSite + '  opened');
+            const socket = new WebSocket(TEST_SERVER_URL);
+            try {
+                const reply = await new Promise<string>((resolve, reject) => {
+                    socket.once('error', reject);
+                    socket.once('open', () => socket.send('PING'));
+                    socket.once('message', (data, binary) => {
+                        if (binary) {
+                            reject(new Error('Expected a text frame'));
+                        } else {
+                            resolve(data.toString());
+                        }
+                    });
+                });
+                expect(reply).toBe('PONG');
+            } finally {
+                socket.close();
             }
-            const closed = once(Connection, 'close');
-            Connection.close();
-            await closed;
         },
-        CONNECTION_TIMEOUT + 2000
+        CONNECTION_TIMEOUT
     );
 
     test(
