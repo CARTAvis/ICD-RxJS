@@ -1,3 +1,4 @@
+import { completeSpectralProfile } from './CursorHelpers';
 import { assertRegionProfiles } from './RegionProfileHelpers';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
@@ -163,20 +164,12 @@ describe('REGION_SPECTRAL_PROFILE_POLYGON: Testing spectral profiler with polygo
                 openFile.directory = basepath + '/' + openFile.directory;
             });
 
-            let regionHistogramData = [];
             test(
                 `[Preparatio of "${openFile.file}"] Open file and Check OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms | `,
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                resolve(regionHistogramData);
-                            },
-                        });
-                    });
-                    let OpenFileResponse = await msgController.loadFile(openFile);
-                    let RegionHistogramData = await regionHistogramDataPromise;
+                    const histogram = Stream(CARTA.RegionHistogramData, 1);
+                    const OpenFileResponse = await msgController.loadFile(openFile);
+                    await histogram;
 
                     expect(OpenFileResponse.success).toBe(true);
                     expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
@@ -230,13 +223,14 @@ describe('REGION_SPECTRAL_PROFILE_POLYGON: Testing spectral profiler with polygo
                 });
 
                 describe(`SET SPECTRAL REQUIREMENTS on ${CARTA.RegionType[region.regionInfo.regionType]} region #${assertItem.regionAck[index].regionId}`, () => {
-                    let SpectralProfileData: any;
+                    let SpectralProfileData: CARTA.SpectralProfileData;
                     test(
                         `SPECTRAL_PROFILE_DATA should return within ${regionTimeout} ms`,
                         async () => {
-                            msgController.setSpectralRequirements(assertItem.setSpectralRequirements[index]);
-                            SpectralProfileData = await Stream(CARTA.SpectralProfileData, 1);
-                            SpectralProfileData = SpectralProfileData[0];
+                            const request = assertItem.setSpectralRequirements[index];
+                            const profile = completeSpectralProfile(request);
+                            msgController.setSpectralRequirements(request);
+                            SpectralProfileData = await profile;
                         },
                         regionTimeout
                     );

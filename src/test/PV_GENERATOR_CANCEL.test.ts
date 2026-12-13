@@ -1,7 +1,7 @@
 import { firstValueFrom } from 'rxjs';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
+import { checkConnection, requestTilePair, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
@@ -188,62 +188,21 @@ describe.each(imageFormats('HD163296_CO_2_1'))('PV_GENERATOR_CANCEL ($file)', (o
                 );
                 let SpatialProfileDataResponse2 = await Stream(CARTA.SpatialProfileData, 1);
 
-                msgController.addRequiredTiles(assertItem.addTilesReq[1]);
-                let RasterTileDataResponse2 = await Stream(
-                    CARTA.RasterTileData,
-                    assertItem.addTilesReq[1].tiles.length + 2
-                );
-                let Tile1 = RasterTileDataResponse2[1];
-                let Tile2 = RasterTileDataResponse2[2];
+                const [left, right] = await requestTilePair(assertItem.addTilesReq[1]);
+                expect(left).toMatchObject({ layer: 1, x: 0, y: 0, width: 256, height: 250 });
+                expect(right).toMatchObject({ layer: 1, x: 1, y: 0, width: 145, height: 250 });
+                for (let i = 0; i < assertItem.imageData1.length; i++) {
+                    expect(right.imageData[assertItem.imageDataIndex[i]]).toEqual(assertItem.imageData1[i]);
+                }
+                for (let i = 0; i <= 10; i++) {
+                    expect(right.imageData[i + 18800]).toEqual(assertItem.imageDataSequence1[i]);
+                }
 
-                if (Tile1.tiles[0].width === 145) {
-                    expect(Tile1.tiles[0].layer).toEqual(1);
-                    expect(Tile1.tiles[0].width).toEqual(145);
-                    expect(Tile1.tiles[0].x).toEqual(1);
-                    for (let i = 0; i < assertItem.imageData1.length; i++) {
-                        expect(Tile1.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData1[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile1.tiles[0].imageData[i + 18800]).toEqual(assertItem.imageDataSequence1[i]);
-                    }
-
-                    expect(Tile2.tiles[0].layer).toEqual(1);
-                    expect(Tile2.tiles[0].width).toEqual(256);
-                    expect(Tile2.tiles[0].height).toEqual(250);
-                    for (let i = 0; i < assertItem.imageData2.length; i++) {
-                        expect(Tile2.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData2[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile2.tiles[0].imageData[i + 35500]).toEqual(assertItem.imageDataSequence2[i]);
-                    }
-                } else if (Tile1.tiles[0].width === 256) {
-                    expect(Tile2.tiles[0].layer).toEqual(1);
-                    expect(Tile2.tiles[0].width).toEqual(145);
-                    expect(Tile2.tiles[0].x).toEqual(1);
-                    for (let i = 0; i < assertItem.imageData2.length; i++) {
-                        expect(Tile2.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData1[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile2.tiles[0].imageData[i + 18800]).toEqual(assertItem.imageDataSequence1[i]);
-                    }
-
-                    expect(Tile1.tiles[0].layer).toEqual(1);
-                    expect(Tile1.tiles[0].width).toEqual(256);
-                    expect(Tile1.tiles[0].height).toEqual(250);
-                    for (let i = 0; i < assertItem.imageData1.length; i++) {
-                        expect(Tile1.tiles[0].imageData[assertItem.imageDataIndex[i]]).toEqual(
-                            assertItem.imageData2[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile1.tiles[0].imageData[i + 35500]).toEqual(assertItem.imageDataSequence2[i]);
-                    }
+                for (let i = 0; i < assertItem.imageData2.length; i++) {
+                    expect(left.imageData[assertItem.imageDataIndex[i]]).toEqual(assertItem.imageData2[i]);
+                }
+                for (let i = 0; i <= 10; i++) {
+                    expect(left.imageData[i + 35500]).toEqual(assertItem.imageDataSequence2[i]);
                 }
             });
         });

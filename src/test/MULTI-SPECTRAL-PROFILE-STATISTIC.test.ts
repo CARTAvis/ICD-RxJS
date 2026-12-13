@@ -1,4 +1,4 @@
-import { spectralProfileValues } from './CursorHelpers';
+import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
@@ -147,77 +147,29 @@ describe.each(imageFormats('HD163296_CO_2_1'))('MULTI-SPECTRAL-PROFILE-STATISTIC
                 expect(setRegionAckResponse.success).toEqual(true);
             });
 
-            describe(`Plot the statistics in the spectral profiles and check the values separately`, () => {
-                test(`Plot the first statistics MEAN in the spectral profiles and check the values`, async () => {
-                    let spectralProfileProgressArray = [];
-                    let spectralProfileProgressPromise = new Promise((resolve) => {
-                        msgController.spectralProfileStream.subscribe({
-                            next: (data) => {
-                                spectralProfileProgressArray.push(data);
-                                if (Math.round(data.progress) == 1) {
-                                    resolve(spectralProfileProgressArray);
-                                }
-                            },
-                        });
-                    });
-
-                    msgController.setSpectralRequirements(assertItem.setSpectralRequirements[0]);
-                    let spectralProfileProgressReponse: any = await spectralProfileProgressPromise;
-                    spectralProfileProgressReponse = spectralProfileProgressReponse.slice(-1)[0];
-                    expect(spectralProfileProgressReponse.regionId).toEqual(1);
-                    expect(spectralProfileProgressReponse.progress).toEqual(1);
-                    expect(spectralProfileProgressReponse.profiles[0].coordinate).toEqual('z');
-                    expect(spectralProfileProgressReponse.profiles[0].statsType).toEqual(CARTA.StatsType.Mean);
-                    checkSamples(spectralProfileProgressReponse.profiles[0], means);
-                });
-
-                test(`Plot the second statistics RMS in the spectral profiles and check the values`, async () => {
-                    let spectralProfileProgressArray2 = [];
-                    let spectralProfileProgressPromise2 = new Promise((resolve) => {
-                        msgController.spectralProfileStream.subscribe({
-                            next: (data) => {
-                                spectralProfileProgressArray2.push(data);
-                                if (Math.round(data.progress) == 1) {
-                                    resolve(spectralProfileProgressArray2);
-                                }
-                            },
-                        });
-                    });
-
-                    msgController.setSpectralRequirements(assertItem.setSpectralRequirements[1]);
-                    let spectralProfileProgressReponse2: any = await spectralProfileProgressPromise2;
-                    spectralProfileProgressReponse2 = spectralProfileProgressReponse2.slice(-1)[0];
-                    expect(spectralProfileProgressReponse2.regionId).toEqual(1);
-                    expect(spectralProfileProgressReponse2.progress).toEqual(1);
-                    expect(spectralProfileProgressReponse2.profiles[0].coordinate).toEqual('z');
-                    expect(spectralProfileProgressReponse2.profiles[0].statsType).toEqual(CARTA.StatsType.RMS);
-                    checkSamples(spectralProfileProgressReponse2.profiles[0], rms);
-                });
+            test('Check the Mean spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[0];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.Mean });
+                checkSamples(profile, means);
             });
-
-            describe(`Plot two statistics method in the spectral profiles`, () => {
-                test(`Request plotting RMS & SIGMA and check the values:`, async () => {
-                    let spectralProfileProgressArray3 = [];
-                    let spectralProfileProgressPromise3 = new Promise((resolve) => {
-                        msgController.spectralProfileStream.subscribe({
-                            next: (data) => {
-                                spectralProfileProgressArray3.push(data);
-                                if (Math.round(data.progress) == 1) {
-                                    resolve(spectralProfileProgressArray3);
-                                }
-                            },
-                        });
-                    });
-
-                    msgController.setSpectralRequirements(assertItem.setSpectralRequirements[2]);
-                    let spectralProfileProgressReponse3: any = await spectralProfileProgressPromise3;
-                    spectralProfileProgressReponse3 = spectralProfileProgressReponse3.slice(-1)[0];
-                    expect(spectralProfileProgressReponse3.regionId).toEqual(1);
-                    expect(spectralProfileProgressReponse3.progress).toEqual(1);
-                    expect(spectralProfileProgressReponse3.profiles[0].coordinate).toEqual('z');
-                    expect(spectralProfileProgressReponse3.profiles[0].statsType).toEqual(CARTA.StatsType.Sigma);
-                    checkSamples(spectralProfileProgressReponse3.profiles[0], sigma);
-                });
+            test('Check the RMS spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[1];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.RMS });
+                checkSamples(profile, rms);
+            });
+            test('Check the Sigma spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[2];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.Sigma });
+                checkSamples(profile, sigma);
             });
         });
         afterAll(() => msgController.closeConnection());

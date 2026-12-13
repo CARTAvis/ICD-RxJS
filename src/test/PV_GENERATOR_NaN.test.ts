@@ -1,6 +1,6 @@
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
+import { checkConnection, requestTilePair, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
@@ -171,71 +171,28 @@ describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) =
                 expect(setRegionAckResponse.success).toEqual(true);
             });
 
-            let regionHistogramData = [];
             test(
-                `(Step 5): PV Request`,
+                '(Step 5) Generate the PV image and receive its histogram',
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                resolve(regionHistogramData);
-                            },
-                        });
-                    });
-                    let PVresponse = await msgController.requestPV(assertItem.setPVRequest);
-                    let regionHistogramDataResponse = await regionHistogramDataPromise;
-                    expect(PVresponse.success).toBe(true);
-                    expect(regionHistogramDataResponse.length).toBe(1);
+                    const histogram = Stream(CARTA.RegionHistogramData, 1);
+                    const response = await msgController.requestPV(assertItem.setPVRequest);
+                    expect(response.success).toBe(true);
+                    expect((await histogram)[0].fileId).toBe(assertItem.addTilesReq[1].fileId);
                 },
                 PVTimeout
             );
 
             test(`(Step 6 & 7): request 2 tiles after PV response`, async () => {
-                msgController.addRequiredTiles(assertItem.addTilesReq[1]);
-                let RasterTileDataResponse2 = await Stream(
-                    CARTA.RasterTileData,
-                    assertItem.addTilesReq[1].tiles.length + 2
-                );
-                let Tile1 = RasterTileDataResponse2[1];
-                let Tile2 = RasterTileDataResponse2[2];
+                const [left, right] = await requestTilePair(assertItem.addTilesReq[1]);
+                expect(left).toMatchObject({ layer: 1, x: 0, y: 0, width: 256, height: 25 });
+                expect(right).toMatchObject({ layer: 1, x: 1, y: 0, width: 5, height: 25 });
+                expectEmptyZfpPayload(right.imageData, assertItem.imageDataSequence1);
 
-                if (Tile1.tiles[0].width === 5) {
-                    expect(Tile1.tiles[0].layer).toEqual(1);
-                    expect(Tile1.tiles[0].width).toEqual(5);
-                    expect(Tile1.tiles[0].height).toEqual(25);
-                    expect(Tile1.tiles[0].x).toEqual(1);
-                    expectEmptyZfpPayload(Tile1.tiles[0].imageData, assertItem.imageDataSequence1);
-
-                    expect(Tile2.tiles[0].layer).toEqual(1);
-                    expect(Tile2.tiles[0].width).toEqual(256);
-                    expect(Tile2.tiles[0].height).toEqual(25);
-                    for (let i = 0; i < assertItem.imageData2.length; i++) {
-                        expect(Tile2.tiles[0].imageData[assertItem.imageDataIndex2[i]]).toEqual(
-                            assertItem.imageData2[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile2.tiles[0].imageData[i + 2510]).toEqual(assertItem.imageDataSequence2[i]);
-                    }
-                } else if (Tile1.tiles[0].width === 256) {
-                    expect(Tile2.tiles[0].layer).toEqual(1);
-                    expect(Tile2.tiles[0].width).toEqual(5);
-                    expect(Tile2.tiles[0].height).toEqual(25);
-                    expect(Tile2.tiles[0].x).toEqual(1);
-                    expectEmptyZfpPayload(Tile2.tiles[0].imageData, assertItem.imageDataSequence1);
-
-                    expect(Tile1.tiles[0].layer).toEqual(1);
-                    expect(Tile1.tiles[0].width).toEqual(256);
-                    expect(Tile1.tiles[0].height).toEqual(25);
-                    for (let i = 0; i < assertItem.imageData2.length; i++) {
-                        expect(Tile1.tiles[0].imageData[assertItem.imageDataIndex2[i]]).toEqual(
-                            assertItem.imageData2[i]
-                        );
-                    }
-                    for (let i = 0; i <= 10; i++) {
-                        expect(Tile1.tiles[0].imageData[i + 2510]).toEqual(assertItem.imageDataSequence2[i]);
-                    }
+                for (let i = 0; i < assertItem.imageData2.length; i++) {
+                    expect(left.imageData[assertItem.imageDataIndex2[i]]).toEqual(assertItem.imageData2[i]);
+                }
+                for (let i = 0; i <= 10; i++) {
+                    expect(left.imageData[i + 2510]).toEqual(assertItem.imageDataSequence2[i]);
                 }
             });
             test(`(step 8): set cursor and check the return value`, async () => {

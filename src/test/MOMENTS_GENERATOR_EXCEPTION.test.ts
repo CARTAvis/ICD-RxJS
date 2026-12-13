@@ -53,9 +53,6 @@ let assertItem: AssertItem = {
 
 let basepath: string;
 describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_EXCEPTION ($file)', (openFile) => {
-    function sleep(ms) {
-        return new Promise((resolve) => setTimeout(resolve, ms));
-    }
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -82,87 +79,35 @@ describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_EXCEPTION ($fi
                 },
                 readFileTimeout
             );
-
-            let regionHistogramDataArray = [];
-            let RegionHistogramResponse: any = [];
-            let momentResponse: any;
-            test(`Request 3 moment images`, async () => {
-                await sleep(200);
-                let regionHistogramDataPromise = new Promise((resolve) => {
-                    msgController.histogramStream.subscribe({
-                        next: (data) => {
-                            regionHistogramDataArray.push(data);
-                            resolve(regionHistogramDataArray);
-                        },
-                    });
-                });
-                momentResponse = await msgController.requestMoment(assertItem.momentRequest[0]);
-                RegionHistogramResponse = await regionHistogramDataPromise;
-                expect(RegionHistogramResponse.length).toEqual(assertItem.momentRequest[0].moments.length);
-            });
         });
 
-        let FileId: number[] = [];
-        describe(`Moment generator again`, () => {
-            let regionHistogramDataArray = [];
-            let regionHistogramDataResponse: any = [];
-            let momentResponse: any;
-            let momentProgressArray = [];
-            let momentProgressReponse: any;
+        let momentFileIds: number[];
+        for (const request of assertItem.momentRequest) {
             test(
-                `Receive a series of moment progress & MomentProgress.progress < 1`,
+                `Generate ${request.moments.length} moment images and match their histograms to the file acknowledgements`,
                 async () => {
-                    await sleep(200);
-                    let momentProgressPromise = new Promise((resolve) => {
-                        msgController.momentProgressStream.subscribe({
-                            next: (data) => {
-                                momentProgressArray.push(data);
-                                resolve(momentProgressArray);
-                            },
-                        });
+                    const histograms = Stream(CARTA.RegionHistogramData, request.moments.length);
+                    const progress = Stream(CARTA.MomentProgress, 1);
+                    const response = await msgController.requestMoment(request);
+                    expect(response.success).toBe(true);
+                    expect(response.openFileAcks).toHaveLength(request.moments.length);
+                    momentFileIds = response.openFileAcks.map((ack) => {
+                        expect(ack.success).toBe(true);
+                        return ack.fileId;
                     });
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramDataArray.push(data);
-                                resolve(regionHistogramDataArray);
-                            },
-                        });
-                    });
-                    momentResponse = await msgController.requestMoment(assertItem.momentRequest[1]);
-                    regionHistogramDataResponse = await regionHistogramDataPromise;
-                    expect(regionHistogramDataResponse.length).toEqual(assertItem.momentRequest[1].moments.length);
-                    momentProgressReponse = await momentProgressPromise;
-                    FileId = regionHistogramDataResponse.map((data) => data.fileId);
-                    expect(momentProgressReponse.length).toBeGreaterThan(0);
+                    expect(new Set(momentFileIds).size).toBe(request.moments.length);
+                    expect((await histograms).map((data) => data.fileId).sort()).toEqual([...momentFileIds].sort());
+                    expect((await progress)[0].progress).toBeLessThanOrEqual(1);
                 },
                 momentTimeout
             );
+        }
 
-            test(`Receive ${assertItem.momentRequest[1].moments.length} REGION_HISTOGRAM_DATA`, () => {
-                expect(FileId.length).toEqual(assertItem.momentRequest[1].moments.length);
-            });
-
-            test(`Assert MomentResponse.success = true`, () => {
-                expect(momentResponse.success).toBe(true);
-            });
-
-            test(`Assert MomentResponse.openFileAcks.length = ${assertItem.momentRequest[1].moments.length}`, () => {
-                expect(momentResponse.openFileAcks.length).toEqual(assertItem.momentRequest[1].moments.length);
-            });
-
-            test(`Assert all MomentResponse.openFileAcks[].success = true`, () => {
-                momentResponse.openFileAcks.map((ack) => {
-                    expect(ack.success).toBe(true);
-                });
-            });
-        });
-
-        describe(`Requset moment image`, () => {
+        describe(`Request the second moment image`, () => {
             let SpatialProfileData: any;
             test(`Receive the image data until RasterTileSync.endSync = true`, async () => {
                 msgController.addRequiredTiles({
-                    fileId: FileId[1],
+                    fileId: momentFileIds[1],
                     tiles: [0],
                     compressionType: CARTA.CompressionType.ZFP,
                     compressionQuality: 11,
@@ -171,7 +116,7 @@ describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_EXCEPTION ($fi
             });
 
             test(`Receive SpatialProfileData`, async () => {
-                msgController.setCursor(FileId[1], assertItem.setCursor.point.x, assertItem.setCursor.point.y);
+                msgController.setCursor(momentFileIds[1], assertItem.setCursor.point.x, assertItem.setCursor.point.y);
                 SpatialProfileData = await Stream(CARTA.SpatialProfileData, 1);
             });
 

@@ -36,9 +36,6 @@ let assertItem: AssertItem = {
 let basepath: string;
 describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_CANCEL ($file)', (openFile) => {
     openFile.fileId = setFileId;
-    function sleep(ms) {
-        return new Promise((resolve) => setTimeout(resolve, ms));
-    }
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -68,36 +65,21 @@ describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_CANCEL ($file)
         });
 
         describe(`Moment generator cancel`, () => {
-            let momentProgressArray = [];
-            let momentProgressReponse: any;
-            let momentResponse: any;
-            let count = 0;
+            let momentResponse: CARTA.IMomentResponse;
             test(
-                `Request a moment progress but cancel after receiving 5 MomentProgress`,
+                'Cancel after five partial progress updates',
                 async () => {
-                    let momentProgressPromise = new Promise((resolve) => {
-                        msgController.momentProgressStream.subscribe({
-                            next: (data) => {
-                                count++;
-                                momentProgressArray.push(data);
-                                if (count == 5) {
-                                    msgController.cancelRequestingMoment(setFileId);
-                                    resolve(momentProgressArray);
-                                }
-                            },
-                        });
-                    });
-                    momentResponse = await msgController.requestMoment(assertItem.momentRequest);
-                    momentProgressReponse = await momentProgressPromise;
+                    const updates = Stream(CARTA.MomentProgress, 5);
+                    const response = msgController.requestMoment(assertItem.momentRequest);
+                    const progress = await updates;
+                    msgController.cancelRequestingMoment(setFileId);
+                    momentResponse = await response;
+                    for (const update of progress) {
+                        expect(update.progress).toBeLessThan(1);
+                    }
                 },
                 momentTimeout
             );
-
-            test(`Assert MomentProgress.progress < 1.0`, () => {
-                momentProgressReponse.map((ack) => {
-                    expect(ack.progress).toBeLessThan(1.0);
-                });
-            });
 
             test(`Receive no MomentProgress till 500 ms`, async () => {
                 let receiveNumberCurrent = msgController.messageReceiving();
