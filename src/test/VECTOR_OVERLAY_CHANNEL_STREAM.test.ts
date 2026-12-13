@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -26,7 +27,6 @@ interface IRegionHistogramDataExt extends CARTA.IRegionHistogramData {
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     setVectorOverlayParameters: CARTA.ISetVectorOverlayParameters[];
     VectorOverlayTileData: IVectorOverlayTileDataExt[];
@@ -41,13 +41,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HH211_IQU.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: {
         fileId: 0,
         compressionQuality: 11,
@@ -170,7 +163,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('VECTOR_OVERLAY_CHANNEL_STREAM: Testing the vector overlay ICD messages with the channel stream', () => {
+describe.each(imageFormats('HH211_IQU'))('VECTOR_OVERLAY_CHANNEL_STREAM ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -181,7 +174,7 @@ describe('VECTOR_OVERLAY_CHANNEL_STREAM: Testing the vector overlay ICD messages
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Initialization: open the image`, () => {
@@ -190,7 +183,7 @@ describe('VECTOR_OVERLAY_CHANNEL_STREAM: Testing the vector overlay ICD messages
                 async () => {
                     msgController.closeFile(-1);
                     msgController.closeFile(0);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     expect(OpenFileResponse.success).toEqual(true);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                 },

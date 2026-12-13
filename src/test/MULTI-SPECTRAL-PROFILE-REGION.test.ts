@@ -1,17 +1,16 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout = config.timeout.openFile;
 
 interface AssertItem {
     precisionDigits: number;
     registerViewer: CARTA.IRegisterViewer;
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     setRegion: CARTA.ISetRegion[];
     setSpectralRequirements: CARTA.ISetSpectralRequirements[];
@@ -24,13 +23,6 @@ let assertItem: AssertItem = {
     registerViewer: {
         sessionId: 0,
         clientFeatureFlags: 5,
-    },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
-        fileId: 0,
-        hdu: '',
-        renderMode: CARTA.RenderMode.RASTER,
     },
 
     addTilesReq: {
@@ -93,7 +85,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MULTI-SPECTRAL-PROFILE-REGION: Test plotting the multi-spectral profiles with two regions in one image', () => {
+describe.each(imageFormats('HD163296_CO_2_1'))('MULTI-SPECTRAL-PROFILE-REGION ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -105,18 +97,18 @@ describe('MULTI-SPECTRAL-PROFILE-REGION: Test plotting the multi-spectral profil
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
             msgController.closeFile(-1);
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Prepare the image`, () => {
             test(
-                `Should open image ${assertItem.openFile.file}:`,
+                `Should open image ${openFile.file}:`,
                 async () => {
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                 },
                 openFileTimeout
             );

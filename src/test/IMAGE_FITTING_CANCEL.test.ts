@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -12,7 +13,6 @@ let imageFittingTimeout: number = config.timeout.imageFitting;
 interface AssertItem {
     register: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    fileOpen: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles[];
     setCursor: CARTA.ISetCursor;
     fittingRequest: CARTA.IFittingRequest[];
@@ -30,13 +30,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    fileOpen: {
-        directory: testSubdirectory,
-        file: 'M17_SWex-channel0-addOneGaussian.fits',
-        hdu: '0',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: [
         {
             fileId: 0,
@@ -124,7 +117,7 @@ function sleep(ms) {
 }
 
 let basepath: string;
-describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.', () => {
+describe.each(imageFormats('M17_SWex-channel0-addOneGaussian'))('IMAGE_FITTING_CANCEL ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -135,7 +128,7 @@ describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.',
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpen.directory = basepath + '/' + assertItem.filelist.directory;
+            openFile.directory = basepath + '/' + assertItem.filelist.directory;
         });
 
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
@@ -145,7 +138,7 @@ describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.',
                     async () => {
                         msgController.closeFile(-1);
                         msgController.closeFile(0);
-                        let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen);
+                        let OpenFileResponse = await msgController.loadFile(openFile);
                         expect(OpenFileResponse.success).toEqual(true);
                         let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     },

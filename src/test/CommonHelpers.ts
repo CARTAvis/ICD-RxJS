@@ -71,7 +71,9 @@ export async function assertBasePath(requests: { directory?: string }[]) {
 }
 
 /** Each case gets its own request because assertBasePath updates the directory in place. */
-export function imageFormats(name: 'M17_SWex' | 'HH211_IQU' | 'HD163296_CO_2_1'): CARTA.IOpenFile[] {
+export function imageFormats(
+    name: 'M17_SWex' | 'HH211_IQU' | 'HD163296_CO_2_1' | 'M17_SWex-channel0-addOneGaussian'
+): CARTA.IOpenFile[] {
     return ['fits', 'image', 'hdf5'].map((extension) => ({
         directory: TEST_SUBDIRECTORY,
         file: `${name}.${extension}`,

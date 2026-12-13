@@ -1,3 +1,4 @@
+import { spectralProfileValues } from './CursorHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -21,7 +22,7 @@ interface AssertItem {
     setRegion: CARTA.ISetRegion[];
 }
 
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 8,
     openFile: [
         {
@@ -181,8 +182,30 @@ let assertItem: AssertItem = {
     ],
 };
 
+function assertMatchingProfiles(messages: CARTA.ISpectralProfileData[]) {
+    const first = messages.find((data) => data.fileId === 100).profiles;
+    const last = messages.find((data) => data.fileId === 103).profiles;
+    expect(first).toHaveLength(1);
+    expect(last).toHaveLength(1);
+    expect(last[0]).toMatchObject({ coordinate: first[0].coordinate, statsType: first[0].statsType });
+    const reference = spectralProfileValues(first[0]);
+    const actual = spectralProfileValues(last[0]);
+    expect(reference).toHaveLength(250);
+    expect(actual).toHaveLength(reference.length);
+    reference.forEach((value, channel) => {
+        if (Number.isNaN(value)) {
+            expect(actual[channel]).toBeNaN();
+        } else {
+            expect(actual[channel]).toBeCloseTo(value, 9);
+        }
+    });
+}
+
 let basepath: string;
-describe('MATCH_SPECTRAL: Test region spectral profile with spatially and spectrally matched images', () => {
+describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL (%s)', (file) => {
+    const openFile = template.openFile.map((request) => ({ ...request }));
+    openFile[openFile.length - 1].file = file;
+    const assertItem = { ...template, openFile };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -267,9 +290,7 @@ describe('MATCH_SPECTRAL: Test region spectral profile with spatially and spectr
             });
 
             test(`Assert the first profile equal to the last profile`, () => {
-                expect(
-                    SpectralProfileData.find((data) => data.fileId == assertItem.openFile[0].fileId).profiles
-                ).toEqual(SpectralProfileData.find((data) => data.fileId == assertItem.openFile[3].fileId).profiles);
+                assertMatchingProfiles(SpectralProfileData);
             });
         });
 
@@ -309,11 +330,7 @@ describe('MATCH_SPECTRAL: Test region spectral profile with spatially and spectr
             });
 
             test(`Assert the first profile equal to the last profile`, () => {
-                let p0 = SpectralProfileData.find((data) => data.fileId == assertItem.openFile[0].fileId).profiles;
-                let p3 = SpectralProfileData.find((data) => data.fileId == assertItem.openFile[3].fileId).profiles;
-                for (let index = 0; index < p0[0].rawValuesFp64.length; index++) {
-                    expect(p0[0].rawValuesFp64[index]).toEqual(p3[0].rawValuesFp64[index]);
-                }
+                assertMatchingProfiles(SpectralProfileData);
             });
         });
 

@@ -32,7 +32,7 @@ interface AssertItem {
     };
 }
 
-let assertItem: AssertItem = {
+const template: AssertItem = {
     filelist: { directory: testSubdirectory },
     fileOpen: [
         {
@@ -314,7 +314,11 @@ function setChannelAndCollectTiles(setImageChannel: CARTA.ISetImageChannels): Pr
 }
 
 let basepath: string;
-describe('ANIMATOR_CONTOUR_MATCH: Testing animation playback of a spectrally matched image', () => {
+describe.each(['M17_SWex.image', 'M17_SWex.hdf5'])('ANIMATOR_CONTOUR_MATCH (%s)', (file) => {
+    const assertItem = {
+        ...template,
+        fileOpen: [{ ...template.fileOpen[0] }, { ...template.fileOpen[1], file }],
+    };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

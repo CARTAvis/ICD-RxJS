@@ -1,5 +1,5 @@
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
+import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
 import { assertBackendIsAlive, assertOpenFile, assertTilesAndProfiles } from './CloseFileHelpers';
 import {
@@ -9,20 +9,19 @@ import {
     READ_FILE_TIMEOUT,
     TEST_SERVER_URL,
     TEST_SUBDIRECTORY,
+    imageFormats,
     assertBasePath,
 } from './CommonHelpers';
-import { take } from 'rxjs/operators';
+import { firstValueFrom } from 'rxjs';
+import { filter, take, toArray } from 'rxjs/operators';
 import Long from 'long';
 
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
-    filelist: CARTA.IFileListRequest;
-    fileOpen: CARTA.IOpenFile;
     addRequiredTiles: CARTA.IAddRequiredTiles[];
     setCursor: CARTA.ISetCursor;
     setSpatialReq: CARTA.ISetSpatialRequirements;
     startAnimation: CARTA.IStartAnimation;
-    animationFlowControl: CARTA.IAnimationFlowControl;
     AnimatorStopChannel: number;
 }
 
@@ -30,14 +29,6 @@ let assertItem: AssertItem = {
     registerViewer: {
         sessionId: 0,
         clientFeatureFlags: 5,
-    },
-    filelist: { directory: TEST_SUBDIRECTORY },
-    fileOpen: {
-        directory: TEST_SUBDIRECTORY,
-        file: 'M17_SWex.fits',
-        hdu: '0',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
     },
     addRequiredTiles: [
         {
@@ -84,29 +75,27 @@ let assertItem: AssertItem = {
             compressionQuality: 9,
         },
     },
-    animationFlowControl: {
-        fileId: 0,
-        animationId: 1,
-    },
     AnimatorStopChannel: 2,
 };
 
-describe('Testing CLOSE_FILE with large-size image and test CLOSE_FILE during the TILE data streaming :', () => {
+describe.each(imageFormats('M17_SWex'))('CLOSE_FILE_ANIMATION ($file)', (openFile) => {
+    const filelist = { directory: TEST_SUBDIRECTORY };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
+            msgController.sessionId = 0;
             await msgController.connect(TEST_SERVER_URL);
         }, CONNECTION_TIMEOUT);
 
         checkConnection();
         test(`Get basepath and modify the directory path`, async () => {
-            await assertBasePath([assertItem.fileOpen, assertItem.filelist]);
+            await assertBasePath([openFile, filelist]);
         });
 
         test(
-            `(Step 1) OPEN_FILE_ACK and REGION_HISTOGRAM_DATA of "${assertItem.fileOpen.file}" should arrive within ${OPEN_FILE_TIMEOUT} ms | `,
+            `(Step 1) OPEN_FILE_ACK and REGION_HISTOGRAM_DATA of "${openFile.file}" should arrive within ${OPEN_FILE_TIMEOUT} ms | `,
             async () => {
-                await assertOpenFile(assertItem.fileOpen, -1);
+                await assertOpenFile(openFile, -1);
             },
             OPEN_FILE_TIMEOUT
         );
@@ -123,40 +112,36 @@ describe('Testing CLOSE_FILE with large-size image and test CLOSE_FILE during th
             READ_FILE_TIMEOUT
         );
 
-        let sequence: number[] = [];
         test(
             `(Step 3) START_ANIMATION & ANIMATION_FLOW_CONTROL, then CLOSE_FILE during the animation streaming & Check whether the backend is alive:`,
             async () => {
-                let StartAnimationResponse: CARTA.IStartAnimationAck;
-                StartAnimationResponse = await msgController.startAnimation({
+                // A fast loader can deliver a frame before START_ANIMATION_ACK is handled.
+                const count = assertItem.AnimatorStopChannel;
+                const histograms = firstValueFrom(msgController.histogramStream.pipe(take(count), toArray()));
+                const frames = firstValueFrom(
+                    msgController.rasterSyncStream.pipe(
+                        filter((sync) => sync.endSync && sync.animationId > 0),
+                        take(count),
+                        toArray()
+                    )
+                );
+                const ack = await msgController.startAnimation({
                     ...assertItem.startAnimation,
                     looping: true,
                     reverse: false,
                     frameRate: 5,
                 });
-                expect(StartAnimationResponse.success).toEqual(true);
+                expect(ack.success).toBe(true);
                 msgController.addRequiredTiles(assertItem.addRequiredTiles[1]);
-                for (let i = 0; i < assertItem.AnimatorStopChannel; i++) {
-                    let RegionHistogramData: CARTA.RegionHistogramData[] = [];
-                    msgController.histogramStream.pipe(take(1)).subscribe({
-                        next: (data) => {
-                            RegionHistogramData.push(data);
-                        },
-                        complete: () => {
-                            expect(RegionHistogramData[0].channel).toEqual(i + 1);
-                        },
-                    });
-                    let RasterTileData = await Stream(
-                        CARTA.RasterTileData,
-                        assertItem.addRequiredTiles[1].tiles.length + 2
-                    );
-                    sequence.push(RasterTileData[0].channel);
+                const [syncs, data] = await Promise.all([frames, histograms]);
+                expect(data.map((item) => item.channel)).toEqual([1, 2]);
+                expect(syncs.map((sync) => sync.channel)).toEqual([1, 2]);
+                for (const sync of syncs) {
+                    expect(sync.tileCount).toBe(assertItem.addRequiredTiles[1].tiles.length);
                     msgController.sendAnimationFlowControl({
-                        ...assertItem.animationFlowControl,
-                        receivedFrame: {
-                            channel: RasterTileData[0].channel,
-                            stokes: 0,
-                        },
+                        fileId: sync.fileId,
+                        animationId: sync.animationId,
+                        receivedFrame: { channel: sync.channel, stokes: sync.stokes },
                         timestamp: Long.fromNumber(Date.now()),
                     });
                 }
@@ -166,7 +151,7 @@ describe('Testing CLOSE_FILE with large-size image and test CLOSE_FILE during th
 
                 // The backend may still returning the remain message
                 // To check whether the backend is still alive
-                await assertBackendIsAlive(assertItem.filelist);
+                await assertBackendIsAlive(filelist);
             },
             PLAY_ANIMATOR_TIMEOUT
         );

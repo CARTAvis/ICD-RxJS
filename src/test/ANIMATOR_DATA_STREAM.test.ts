@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -12,7 +13,6 @@ let regionTimeout = config.timeout.region;
 interface AssertItem {
     precisionDigits: number;
     registerViewer: CARTA.IRegisterViewer;
-    openFile: CARTA.IOpenFile;
     filelist: CARTA.IFileListRequest;
     cursor: CARTA.ISetCursor;
     spatial: CARTA.ISetSpatialRequirements;
@@ -27,13 +27,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.image',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     precisionDigits: 4,
     cursor: {
         fileId: 0,
@@ -97,7 +90,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('ANIMATOR_NAVIGATION: Testing using animator to see different frames/channels/stokes', () => {
+describe.each(imageFormats('M17_SWex'))('ANIMATOR_DATA_STREAM ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -108,13 +101,13 @@ describe('ANIMATOR_NAVIGATION: Testing using animator to see different frames/ch
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.filelist.directory;
+            openFile.directory = basepath + '/' + assertItem.filelist.directory;
         });
 
         describe(`Go to "${testSubdirectory}" folder and open images`, () => {
             test(`Preparation`, async () => {
                 msgController.closeFile(-1);
-                let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                let OpenFileResponse = await msgController.loadFile(openFile);
                 expect(OpenFileResponse.success).toEqual(true);
                 let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                 msgController.setCursor(assertItem.cursor.fileId, assertItem.cursor.point.x, assertItem.cursor.point.y);

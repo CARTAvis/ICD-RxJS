@@ -27,7 +27,7 @@ interface AssertItem {
     profiles: CARTA.ISpatialProfile[];
     testProfile: ISingleProfile[];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 4,
     openFile: [
         {
@@ -207,7 +207,10 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MATCH_SPATIAL: Test cursor value and spatial profile with spatially matched images', () => {
+describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPATIAL (%s)', (file) => {
+    const openFile = template.openFile.map((request) => ({ ...request }));
+    openFile[openFile.length - 1].file = file;
+    const assertItem = { ...template, openFile };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -12,7 +13,6 @@ let PVTimeout: number = config.timeout.pvRequest;
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles[];
     setCursor: CARTA.ISetCursor[];
     setSpatialReq: CARTA.ISetSpatialRequirements[];
@@ -30,13 +30,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.fits',
-        hdu: '0',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: [
         {
             fileId: 0,
@@ -120,7 +113,7 @@ const expectEmptyZfpPayload = (imageData: Uint8Array, recorded: number[]) => {
 };
 
 let basepath: string;
-describe('PV_GENERATOR_NaN:Testing PV generator with a region covers NaN and none pixel.', () => {
+describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -131,7 +124,7 @@ describe('PV_GENERATOR_NaN:Testing PV generator with a region covers NaN and non
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
@@ -139,11 +132,11 @@ describe('PV_GENERATOR_NaN:Testing PV generator with a region covers NaN and non
                 `(step 1): Open image`,
                 async () => {
                     msgController.closeFile(-1);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                 },
                 readTimeout
             );

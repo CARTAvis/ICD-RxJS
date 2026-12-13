@@ -1,13 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
-import {
-    assertBasePath,
-    CONNECTION_TIMEOUT,
-    OPEN_FILE_TIMEOUT,
-    TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
-} from './CommonHelpers';
+import { assertBasePath, CONNECTION_TIMEOUT, OPEN_FILE_TIMEOUT, TEST_SERVER_URL, imageFormats } from './CommonHelpers';
 import { describeSavedImage, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
 /**
@@ -15,13 +9,6 @@ import { describeSavedImage, openImage, PlaneStats, SaveCase } from './SaveImage
  * and U. channels = [0, 2, 1] and stokes = [1, 2, 1] keep channels 0 to 2 of Stokes Q and U, as the
  * frontend sends for the Stokes option "BC". The saved cube's Stokes 0 is Q and Stokes 1 is U.
  */
-const sourceFile: CARTA.IOpenFile = {
-    directory: TEST_SUBDIRECTORY,
-    file: 'HH211_IQU.fits',
-    hdu: '',
-    fileId: 0,
-    renderMode: CARTA.RenderMode.RASTER,
-};
 
 /** Channel 0 of Q and channel 2 of U of HH211_IQU.fits, computed from the file */
 const Q_CHANNEL_0: PlaneStats = {
@@ -75,7 +62,7 @@ const saveCases: SaveCase[] = [
     },
 ];
 
-describe('SAVE_IMAGE_STOKES: Testing save of a range of channels and Stokes of an image cube', () => {
+describe.each(imageFormats('HH211_IQU'))('SAVE_IMAGE_STOKES ($file)', (sourceFile) => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);

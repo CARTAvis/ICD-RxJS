@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -23,7 +24,7 @@ interface AssertItem {
     ReturnSpectralProfileRawValuesFp64NumberFirst: Number[];
     ReturnSpectralProfileRawValuesFp64NumberSecond: Number[];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 7,
     registerViewer: {
         sessionId: 0,
@@ -148,7 +149,8 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MULTI-SPECTRAL-PROFILE-IMAGE: Test plotting the multi-spectral profiles with two matched images', () => {
+describe.each(imageFormats('HD163296_CO_2_1'))('MULTI-SPECTRAL-PROFILE-IMAGE ($file)', (sourceFile) => {
+    const assertItem = { ...template, openFile: [sourceFile, { ...template.openFile[1] }] };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

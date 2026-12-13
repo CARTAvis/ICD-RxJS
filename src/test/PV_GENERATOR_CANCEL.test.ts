@@ -1,3 +1,5 @@
+import { firstValueFrom } from 'rxjs';
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -11,7 +13,6 @@ let PVTimeout: number = config.timeout.pvRequest;
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles[];
     setCursor: CARTA.ISetCursor[];
     setSpatialReq: CARTA.ISetSpatialRequirements[];
@@ -22,7 +23,6 @@ interface AssertItem {
     imageDataSequence1: number[];
     imageData2: number[];
     imageDataSequence2: number[];
-    stopPV: CARTA.IStopPvCalc;
     pvCancelMessage: string;
 }
 
@@ -32,13 +32,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
-        hdu: '0',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: [
         {
             fileId: 0,
@@ -105,20 +98,11 @@ let assertItem: AssertItem = {
     imageDataSequence1: [83, 243, 72, 117, 76, 88, 203, 166, 92, 176, 89],
     imageData2: [241, 165, 145, 83, 25, 175, 7, 188],
     imageDataSequence2: [105, 233, 60, 28, 2, 164, 208, 104, 130, 43, 234],
-    stopPV: {
-        fileId: 0,
-    },
     pvCancelMessage: 'PV image generator cancelled',
 };
 
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms)).then(() => {
-        console.log('sleep!');
-    });
-}
-
 let basepath: string;
-describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
+describe.each(imageFormats('HD163296_CO_2_1'))('PV_GENERATOR_CANCEL ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -129,17 +113,17 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Preparation`, () => {
             test(`(step 1): Open image`, async () => {
                 msgController.closeFile(-1);
-                let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                let OpenFileResponse = await msgController.loadFile(openFile);
                 let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                 expect(OpenFileResponse.success).toBe(true);
-                expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
             });
 
             test(`(step 2): set cursor and add required tiles`, async () => {
@@ -172,56 +156,26 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
                 expect(setRegionAckResponse.success).toEqual(true);
             });
 
-            let pvProgressArray = [];
-            let pvProgressReponse: any;
-            let pvResponse: any;
-            let count = 0;
             test(
-                `(Step 5): PV Request, halt PV when received 3 pvProgress Stream and check cancel`,
+                'Cancel a running PV calculation before completion',
                 async () => {
-                    let pvProgressPromise = new Promise((resolve) => {
-                        msgController.pvProgressStream.subscribe({
-                            next: (data) => {
-                                count++;
-                                console.log(
-                                    'request ' + assertItem.openFile.file + ' PV response progress :',
-                                    data.progress
-                                );
-                                pvProgressArray.push(data);
-                                if (count == 3) {
-                                    msgController.cancelRequestingPV(assertItem.setPVRequest.fileId);
-                                    resolve(pvProgressArray);
-                                }
-                            },
-                        });
-                    });
-                    try {
-                        pvResponse = await msgController.requestPV(assertItem.setPVRequest);
-                    } catch (err) {
-                        expect(err).toContain(assertItem.pvCancelMessage);
-                    }
-                    pvProgressReponse = await pvProgressPromise;
+                    // Fast readers can finish before the first periodic progress event (500 ms).
+                    // Allow the backend to start the request, then cancel without waiting for an update.
+                    const response = msgController.requestPV({ ...assertItem.setPVRequest, width: 20 });
+                    await new Promise((resolve) => setTimeout(resolve, 20));
+                    msgController.cancelRequestingPV(openFile.fileId);
+                    await expect(response).rejects.toContain(assertItem.pvCancelMessage);
                 },
                 PVTimeout
             );
 
-            let regionHistogramData = [];
             test(
-                `(Step 6): Request PV Request again`,
+                'Generate a PV image after cancellation',
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                resolve(regionHistogramData);
-                            },
-                        });
-                    });
-                    await sleep(5000);
-                    let PVresponse = await msgController.requestPV(assertItem.setPVRequest);
-                    let regionHistogramDataResponse = await regionHistogramDataPromise;
-                    expect(PVresponse.success).toBe(true);
-                    expect(regionHistogramDataResponse.length).toBe(1);
+                    const histogram = firstValueFrom(msgController.histogramStream);
+                    const response = await msgController.requestPV(assertItem.setPVRequest);
+                    expect(response.success).toBe(true);
+                    expect((await histogram).fileId).toBe(1);
                 },
                 PVTimeout
             );

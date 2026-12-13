@@ -19,7 +19,7 @@ interface AssertItem {
     setRegion: CARTA.ISetRegion[];
     setStatsRequirements: CARTA.ISetStatsRequirements[][];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 4,
     openFile: [
         {
@@ -266,7 +266,10 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MATCH_STATS: Testing region stats with spatially and spectrally matched images', () => {
+describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_STATS (%s)', (file) => {
+    const openFile = template.openFile.map((request) => ({ ...request }));
+    openFile[openFile.length - 1].file = file;
+    const assertItem = { ...template, openFile };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

@@ -24,13 +24,13 @@ let assertItem: AssertItem = {
     fileListResponseGroup: [
         {
             success: true,
-            subdirectories: ['set_QA'],
+            subdirectories: [{ name: 'set_QA' }],
         },
         {
             success: true,
             directory: testSubdirectory,
             files: [{ name: 'M17_SWex.fits' }],
-            subdirectories: ['tmp'],
+            subdirectories: [{ name: 'tmp' }],
         },
         {
             success: true,
@@ -102,7 +102,7 @@ describe('GET_FILELIST_DEFAULT_PATH tests: Testing generation of a file list at 
                             let FileListResponseTempSubdirectories = FileListResponseTemp.subdirectories.map(
                                 (f) => f.name
                             );
-                            expect(FileListResponseTempSubdirectories).toEqual(expect.arrayContaining([subdir]));
+                            expect(FileListResponseTempSubdirectories).toEqual(expect.arrayContaining([subdir.name]));
                         });
                     });
                 }

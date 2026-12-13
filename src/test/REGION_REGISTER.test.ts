@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout: number = config.timeout.openFile;
 let readFileTimeout = config.timeout.readFile;
@@ -12,7 +12,6 @@ let regionTimeout = config.timeout.region;
 let returnTimeout = config.timeout.messageEvent;
 
 interface AssertItem {
-    openFile: CARTA.IOpenFile;
     addRequiredTiles: CARTA.IAddRequiredTiles;
     setCursor: CARTA.ISetCursor;
     setRegion: CARTA.ISetRegion[];
@@ -20,13 +19,6 @@ interface AssertItem {
     failedRegion: CARTA.ISetRegion;
 }
 let assertItem: AssertItem = {
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.fits',
-        fileId: 0,
-        hdu: '',
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addRequiredTiles: {
         tiles: [0],
         fileId: 0,
@@ -212,7 +204,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('REGION_REGISTER: Testing region creation and modification', () => {
+describe.each(imageFormats('M17_SWex'))('REGION_REGISTER ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -223,7 +215,7 @@ describe('REGION_REGISTER: Testing region creation and modification', () => {
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         let regionHistogramData = [];
@@ -239,11 +231,11 @@ describe('REGION_REGISTER: Testing region creation and modification', () => {
                         },
                     });
                 });
-                let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                let OpenFileResponse = await msgController.loadFile(openFile);
                 let RegionHistogramData = await regionHistogramDataPromise;
 
                 expect(OpenFileResponse.success).toBe(true);
-                expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
             },
             openFileTimeout
         );

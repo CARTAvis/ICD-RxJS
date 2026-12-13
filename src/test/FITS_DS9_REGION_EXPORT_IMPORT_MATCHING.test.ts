@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -14,7 +15,6 @@ let importTimeout = config.timeout.import;
 let exportTimeout = config.timeout.export;
 
 interface AssertItem {
-    openFile: CARTA.IOpenFile;
     precisionDigits: number;
     setRegion: CARTA.ISetRegion[];
     exportRegion: CARTA.IExportRegion[];
@@ -24,13 +24,6 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.fits',
-        fileId: 0,
-        hdu: '',
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     precisionDigits: 3,
     regionType: ['Point', 'Rectangle', 'Ellipse', 'Polygon'],
     setRegion: [
@@ -115,7 +108,7 @@ let assertItem: AssertItem = {
 let platformOS: String;
 let basepath: string;
 let isRedHat9: boolean;
-describe('FITS_DS9_REGION_EXPORT_IMPORT_MATCHING test: check the difference (precision) exported/imported region', () => {
+describe.each(imageFormats('M17_SWex'))('DS9_REGION_EXPORT_IMPORT_MATCHING ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -133,20 +126,20 @@ describe('FITS_DS9_REGION_EXPORT_IMPORT_MATCHING test: check the difference (pre
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
-        describe(`Go to "${testSubdirectory}" folder and open image "${assertItem.openFile.file} and set regions"`, () => {
+        describe(`Go to "${testSubdirectory}" folder and open image "${openFile.file} and set regions"`, () => {
             let OpenFileAck: any;
             let RegionHistogramData: any;
             test(
                 `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
                 async () => {
-                    OpenFileAck = await msgController.loadFile(assertItem.openFile);
+                    OpenFileAck = await msgController.loadFile(openFile);
                     RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileAck.success).toBe(true);
-                    expect(OpenFileAck.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileAck.fileInfo.name).toEqual(openFile.file);
                 },
                 openFileTimeout
             );

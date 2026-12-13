@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController, ConnectionStatus } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let readFileTimeout = config.timeout.readFile;
 let momentTimeout = config.timeout.moment;
@@ -12,7 +12,6 @@ let momentTimeout = config.timeout.moment;
 interface AssertItem {
     precisionDigit: number;
     registerViewer: CARTA.IRegisterViewer;
-    openFile: CARTA.IOpenFile;
     momentRequest: CARTA.IMomentRequest[];
     setCursor: CARTA.ISetCursor;
 }
@@ -22,13 +21,6 @@ let assertItem: AssertItem = {
     registerViewer: {
         sessionId: 0,
         clientFeatureFlags: 5,
-    },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
     },
     momentRequest: [
         {
@@ -60,7 +52,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MOMENTS_GENERATOR_EXCEPTION: Testing moments generator for exception', () => {
+describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_EXCEPTION ($file)', (openFile) => {
     function sleep(ms) {
         return new Promise((resolve) => setTimeout(resolve, ms));
     }
@@ -74,7 +66,7 @@ describe('MOMENTS_GENERATOR_EXCEPTION: Testing moments generator for exception',
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Preparation`, () => {
@@ -82,11 +74,11 @@ describe('MOMENTS_GENERATOR_EXCEPTION: Testing moments generator for exception',
                 `Open image`,
                 async () => {
                     msgController.closeFile(-1);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                 },
                 readFileTimeout
             );

@@ -54,6 +54,12 @@ To check FITS beam table support:
 npm test src/test/OPENFILE_FITS_BEAMTABLE.test.ts
 ```
 
+To compare tile values, spatial profiles, contours and cube histograms across FITS, CASA and HDF5, put `M17_SWex.fits`, `M17_SWex.image` and `M17_SWex.hdf5` in the configured QA directory and run
+
+```shell
+npm test src/test/IMAGE_FORMATS.test.ts
+```
+
 If a test fails, check the parameters in `config.json` — in particular, the server URL and timeout values (`timeout.readfile`, `timeout.openfile`) — to ensure they match your environment.
 
 ## Linting
@@ -63,6 +69,8 @@ If a test fails, check the parameters in `config.json` — in particular, the se
 ## GitHub Actions
 
 The All Stages, ICD tests on ICD-RxJS repo, and Single Stage workflows accept `all` or platform names from `.github/icd_platforms.json` separated by spaces or commas. Each platform runs one dispatch at a time because its jobs share a runner workspace. GitHub queues up to 100 pending runs per platform and cancels new arrivals once that queue is full.
+
+Add each new `src/test/*.test.ts` path to one file under `ICD_test_stages/`. The all-stages workflow checks for missing, duplicate and stale entries before running the stages. Use `imageFormats` from `CommonHelpers.ts` for shared fixtures. Keep format-specific checks such as FITS extensions and CASA beam tables in their own cases.
 
 ## Test images
 
