@@ -59,7 +59,8 @@ let assertItem: AssertItem = {
                 regionType: 3,
                 rotation: 0,
                 controlPoints: [
-                    { x: 300, y: 200 },
+                    // Cross the bottom edge without putting a whole row on a pixel-center tie.
+                    { x: 300.25, y: 199.75 },
                     { x: 400, y: 400 },
                 ],
             },

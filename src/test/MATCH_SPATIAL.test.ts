@@ -27,7 +27,7 @@ interface AssertItem {
     profiles: CARTA.ISpatialProfile[];
     testProfile: ISingleProfile[];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 4,
     openFile: [
         {
@@ -207,7 +207,10 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MATCH_SPATIAL: Test cursor value and spatial profile with spatially matched images', () => {
+describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPATIAL (%s)', (file) => {
+    const openFile = template.openFile.map((request) => ({ ...request }));
+    openFile[openFile.length - 1].file = file;
+    const assertItem = { ...template, openFile };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -243,7 +246,7 @@ describe('MATCH_SPATIAL: Test cursor value and spatial profile with spatially ma
                 test(
                     `Assert SpatialProfileData ${JSON.stringify(assertItem.spatialProfileData[index])}`,
                     async () => {
-                        await msgController.setCursor(cursor.fileId, cursor.point.x, cursor.point.y);
+                        msgController.setCursor(cursor.fileId, cursor.point.x, cursor.point.y);
                         let spatialProfileData = await Stream(CARTA.SpatialProfileData, 1);
                         expect(spatialProfileData[0]).toMatchObject(assertItem.spatialProfileData[index]);
                         expect(spatialProfileData[0].regionId).toEqual(0);
@@ -259,7 +262,7 @@ describe('MATCH_SPATIAL: Test cursor value and spatial profile with spatially ma
             test(
                 `Assert SpatialProfileData`,
                 async () => {
-                    await msgController.setSpatialRequirements(assertItem.setSpatialRequirements[0]);
+                    msgController.setSpatialRequirements(assertItem.setSpatialRequirements[0]);
                     spatialProfileData = await Stream(CARTA.SpatialProfileData, 1);
                     spatialProfileData0 = spatialProfileData[0];
                     expect(spatialProfileData[0].profiles).toMatchObject(assertItem.profiles);
@@ -286,8 +289,8 @@ describe('MATCH_SPATIAL: Test cursor value and spatial profile with spatially ma
             test(
                 `Should receive SpatialProfileData x2`,
                 async () => {
-                    await msgController.setSpatialRequirements(assertItem.setSpatialRequirements[1]);
-                    await msgController.setSpatialRequirements(assertItem.setSpatialRequirements[2]);
+                    msgController.setSpatialRequirements(assertItem.setSpatialRequirements[1]);
+                    msgController.setSpatialRequirements(assertItem.setSpatialRequirements[2]);
                     spatialProfileData = await Stream(CARTA.SpatialProfileData, 2);
                 },
                 profileTimeout

@@ -96,17 +96,6 @@ function Stream(cartaType: any, InputNum?: number) {
                     }
                 });
                 break;
-            case CARTA.ErrorData:
-                let ErrorStreamData: CARTA.ErrorData[] = [];
-                let resErrorStreamData = msgController.errorStream.pipe(take(InputNum));
-                resErrorStreamData.subscribe((data) => {
-                    ErrorStreamData.push(data);
-                    count++;
-                    if (count === InputNum) {
-                        resolve(ErrorStreamData);
-                    }
-                });
-                break;
             case CARTA.RegionStatsData:
                 let RegionStatsData: CARTA.RegionStatsData[] = [];
                 let resRegionStatsData = msgController.statsStream.pipe(take(InputNum));
@@ -153,6 +142,23 @@ function Stream(cartaType: any, InputNum?: number) {
                 break;
         }
     });
+}
+
+/** A tile stream is bracketed by sync messages. Tiles can arrive in either order. */
+export async function requestTilePair(request: CARTA.IAddRequiredTiles): Promise<CARTA.ITileData[]> {
+    expect(request.tiles).toHaveLength(2);
+    const response = Stream(CARTA.RasterTileData, 4);
+    MessageController.Instance.addRequiredTiles(request);
+    const [start, first, second, end] = await response;
+    expect(start).toMatchObject({ fileId: request.fileId, tileCount: 2, endSync: false });
+    expect(end).toMatchObject({ fileId: request.fileId, syncId: start.syncId, endSync: true });
+    return [first, second]
+        .map((message) => {
+            expect(message).toMatchObject({ fileId: request.fileId, syncId: start.syncId });
+            expect(message.tiles).toHaveLength(1);
+            return message.tiles[0];
+        })
+        .sort((a, b) => a.x - b.x);
 }
 
 function ChannelMapStream(rasterTileDataLen: number, channels: number) {

@@ -1,3 +1,5 @@
+import { take } from 'rxjs';
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -12,7 +14,6 @@ let imageFittingTimeout: number = config.timeout.imageFitting;
 interface AssertItem {
     register: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    fileOpen: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles[];
     setCursor: CARTA.ISetCursor;
     fittingRequest: CARTA.IFittingRequest[];
@@ -30,13 +31,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    fileOpen: {
-        directory: testSubdirectory,
-        file: 'M17_SWex-channel0-addOneGaussian.fits',
-        hdu: '0',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: [
         {
             fileId: 0,
@@ -117,14 +111,8 @@ let assertItem: AssertItem = {
     },
 };
 
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms)).then(() => {
-        console.log('sleep!');
-    });
-}
-
 let basepath: string;
-describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.', () => {
+describe.each(imageFormats('M17_SWex-channel0-addOneGaussian'))('IMAGE_FITTING_CANCEL ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -135,7 +123,7 @@ describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.',
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.fileOpen.directory = basepath + '/' + assertItem.filelist.directory;
+            openFile.directory = basepath + '/' + assertItem.filelist.directory;
         });
 
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
@@ -145,7 +133,7 @@ describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.',
                     async () => {
                         msgController.closeFile(-1);
                         msgController.closeFile(0);
-                        let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen);
+                        let OpenFileResponse = await msgController.loadFile(openFile);
                         expect(OpenFileResponse.success).toEqual(true);
                         let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     },
@@ -182,29 +170,16 @@ describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.',
                 test(
                     `Send Image fitting request and cancel image fitting after receiving 10 fittingProgressStream`,
                     async () => {
-                        let imageFittingProgressArray = [];
-                        let imageFittingProgressReponse: any;
-                        let count = 0;
-                        let imageFittingProgressPromise = new Promise((resolve) => {
-                            msgController.fittingProgressStream.subscribe({
-                                next: (data) => {
-                                    count++;
-                                    console.log('Image Fitting progress :', data.progress);
-                                    imageFittingProgressArray.push(data);
-                                    if (count == 10) {
-                                        msgController.cancelRequestingFitting(assertItem.stopFittingRequest.fileId);
-                                        resolve('cancel fitting');
-                                    }
-                                },
-                            });
+                        const progress = msgController.fittingProgressStream.pipe(take(10)).subscribe({
+                            complete: () => msgController.cancelRequestingFitting(assertItem.stopFittingRequest.fileId),
                         });
-
                         try {
-                            let response = await msgController.requestFitting(assertItem.fittingRequest[0]);
-                        } catch (err) {
-                            expect(err).toContain(assertItem.imageFittingCancelMessage);
+                            await expect(msgController.requestFitting(assertItem.fittingRequest[0])).rejects.toContain(
+                                assertItem.imageFittingCancelMessage
+                            );
+                        } finally {
+                            progress.unsubscribe();
                         }
-                        imageFittingProgressReponse = await imageFittingProgressPromise;
                     },
                     imageFittingTimeout
                 );
@@ -214,8 +189,6 @@ describe('IMAGE_FITTING_CANCEL test: Testing cancel function in image fitting.',
                 test(
                     `Send Image fitting request again, let the fitting request finished and matching the result`,
                     async () => {
-                        await sleep(3000);
-
                         let response2 = await msgController.requestFitting(assertItem.fittingRequest[0]);
 
                         expect(response2.resultValues[0].center.x).toBeCloseTo(

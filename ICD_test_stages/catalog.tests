@@ -1,3 +1,4 @@
 src/test/CATALOG_GENERAL.test.ts
 src/test/CATALOG_FITS_VOT.test.ts
 src/test/CATALOG_LARGE.test.ts
+src/test/IMPORT_MULTIPLE_CATALOG.test.ts

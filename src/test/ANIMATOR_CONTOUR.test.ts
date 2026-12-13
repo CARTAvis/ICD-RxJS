@@ -1,5 +1,6 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
-import * as Long from 'long';
+import Long from 'long';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
@@ -15,7 +16,6 @@ let playAnimatorTimeout = config.timeout.playAnimator;
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     setContour: CARTA.ISetContourParameters;
     startAnimation: CARTA.IStartAnimation[];
@@ -30,13 +30,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: {
         fileId: 0,
         compressionQuality: 11,
@@ -139,7 +132,7 @@ let assertItem: AssertItem = {
     ],
 };
 
-describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () => {
+describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR forward ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -156,10 +149,10 @@ describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () =
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
             let OpenFileResponse: CARTA.IOpenFileAck;
             test(
-                `"${assertItem.openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
+                `"${openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
                 async () => {
-                    assertItem.openFile.directory = basepath + '/' + assertItem.filelist.directory;
-                    OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    openFile.directory = basepath + '/' + assertItem.filelist.directory;
+                    OpenFileResponse = await msgController.loadFile(openFile);
                     expect(OpenFileResponse.success).toEqual(true);
 
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
@@ -306,7 +299,7 @@ describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () =
     });
 });
 
-describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () => {
+describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR backward ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -323,10 +316,10 @@ describe('ANIMATOR_CONTOUR: Testing animation playback with contour lines', () =
         describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
             let OpenFileResponse: CARTA.IOpenFileAck;
             test(
-                `"${assertItem.openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
+                `"${openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
                 async () => {
-                    assertItem.openFile.directory = basepath + '/' + assertItem.filelist.directory;
-                    OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    openFile.directory = basepath + '/' + assertItem.filelist.directory;
+                    OpenFileResponse = await msgController.loadFile(openFile);
                     expect(OpenFileResponse.success).toEqual(true);
 
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);

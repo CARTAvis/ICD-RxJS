@@ -7,7 +7,7 @@ import {
     OPEN_FILE_TIMEOUT,
     SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
+    imageFormats,
 } from './CommonHelpers';
 import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
@@ -20,15 +20,6 @@ import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCas
  * pixels move by the corner, from (321, 401) to (321 - 25, 401 - 425) = (296, -24), so each pixel keeps
  * its world coordinates, and the pixels have to be those of the box in the source image.
  */
-const sourceFiles: CARTA.IOpenFile[] = [
-    {
-        directory: TEST_SUBDIRECTORY,
-        file: 'M17_SWex.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
-];
 
 const regions: CARTA.IRegionInfo[] = [
     {
@@ -122,7 +113,7 @@ const saveCases: SaveCase[] = [
     },
 ];
 
-describe('SAVE_IMAGE_CHOP: Testing save of the part of an image inside a region', () => {
+describe.each(imageFormats('M17_SWex'))('SAVE_IMAGE_CHOP ($file)', (sourceFile) => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);
@@ -131,21 +122,19 @@ describe('SAVE_IMAGE_CHOP: Testing save of the part of an image inside a region'
     checkConnection();
 
     test(`Get the base path and prefix the image directory with it`, async () => {
-        await assertBasePath(sourceFiles);
+        await assertBasePath([sourceFile]);
         msgController.closeFile(-1);
     });
 
-    sourceFiles.forEach((sourceFile) => {
-        test(
-            `OPEN_FILE_ACK of "${sourceFile.file}" and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
-            async () => {
-                const openFileAck = await openImage(sourceFile);
-                expect(openFileAck.success).toBe(true);
-                expect(openFileAck.fileInfo.name).toEqual(sourceFile.file);
-            },
-            OPEN_FILE_TIMEOUT
-        );
-    });
+    test(
+        `OPEN_FILE_ACK of "${sourceFile.file}" and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
+        async () => {
+            const openFileAck = await openImage(sourceFile);
+            expect(openFileAck.success).toBe(true);
+            expect(openFileAck.fileInfo.name).toEqual(sourceFile.file);
+        },
+        OPEN_FILE_TIMEOUT
+    );
 
     test(
         `SET_REGION_ACK should succeed for a rectangle and a polygon on file 0, with ids 1 and 2`,

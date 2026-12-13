@@ -13,13 +13,13 @@ import {
 } from './CursorHelpers';
 import {
     assertBasePath,
+    imageFormats,
     CONNECTION_TIMEOUT,
     CURSOR_TIMEOUT,
     QUIET_TIME,
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
 } from './CommonHelpers';
 
 /**
@@ -44,22 +44,7 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFiles: [
-        {
-            directory: TEST_SUBDIRECTORY,
-            file: 'HH211_IQU.fits',
-            hdu: '0',
-            fileId: 0,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: TEST_SUBDIRECTORY,
-            file: 'HH211_IQU.hdf5',
-            hdu: '0',
-            fileId: 0,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFiles: imageFormats('HH211_IQU'),
     cursor: { x: 1006, y: 478 },
     profiles: [
         { coordinate: 'z', spectrum: [NaN, NaN, -0.00118628004565835, -0.0067349644377827644, 0.006951151881366968] },

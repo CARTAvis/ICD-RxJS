@@ -1,6 +1,7 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import config from './config.json';
-import * as Long from 'long';
+import Long from 'long';
 import { take } from 'rxjs/operators';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController, ConnectionStatus } from './MessageController';
@@ -16,7 +17,6 @@ let playAnimatorTimeout = config.timeout.playAnimator;
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    fileOpen: CARTA.IOpenFile[];
     initTilesReq: CARTA.IAddRequiredTiles;
     initSetCursor: CARTA.ISetCursor;
     initSpatialRequirements: CARTA.ISetSpatialRequirements;
@@ -42,15 +42,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    fileOpen: [
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.image',
-            hdu: '',
-            fileId: 0,
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
     initTilesReq: {
         fileId: 0,
         compressionQuality: 9,
@@ -300,7 +291,7 @@ let assertItem: AssertItem = {
     numArray7: [3, 10, 3, 10, 3, 10, 3, 10, 3, 10, 3, 10],
 };
 
-describe('PERF_ANIMATION_PLAYBACK', () => {
+describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(testServerUrl);
@@ -322,10 +313,10 @@ describe('PERF_ANIMATION_PLAYBACK', () => {
     describe(`Go to "${assertItem.filelist.directory}" folder`, () => {
         let OpenFileResponse: CARTA.IOpenFileAck;
         test(
-            `(Step 1)"${assertItem.fileOpen[0].file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
+            `(Step 1)"${openFile.file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms`,
             async () => {
-                assertItem.fileOpen[0].directory = basepath + '/' + assertItem.filelist.directory;
-                OpenFileResponse = await msgController.loadFile(assertItem.fileOpen[0]);
+                openFile.directory = basepath + '/' + assertItem.filelist.directory;
+                OpenFileResponse = await msgController.loadFile(openFile);
                 let RegionHistogramData: CARTA.RegionHistogramData[] = [];
                 let resRegionHistogramData = msgController.histogramStream.pipe(take(1));
                 resRegionHistogramData.subscribe((data) => {

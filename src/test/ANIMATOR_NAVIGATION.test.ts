@@ -18,7 +18,7 @@ interface AssertItem {
     regionHistogramDatas: CARTA.IRegionHistogramData[];
     rasterTileDatas: CARTA.IRasterTileData[];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     registerViewer: {
         sessionId: 0,
         apiKey: '',
@@ -185,7 +185,12 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('ANIMATOR_NAVIGATION: Testing using animator to see different frames/channels/stokes', () => {
+describe.each(['fits', 'image', 'hdf5'])('ANIMATOR_NAVIGATION (%s)', (extension) => {
+    const fileOpens = template.fileOpens.map((request) => ({
+        ...request,
+        file: request.file.replace(/\.hdf5$/, '.' + extension),
+    }));
+    const assertItem = { ...template, fileOpens };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -237,9 +242,9 @@ describe('ANIMATOR_NAVIGATION: Testing using animator to see different frames/ch
                             RasterTileDataResponse = await Stream(CARTA.RasterTileData, 3);
                         });
 
-                        test(`REGION_HISTOGRAM_DATA.file_id = ${assertItem.regionHistogramDatas[index].regionId}`, () => {
-                            expect(lastRegionHistogramData[0].regionId).toEqual(
-                                assertItem.regionHistogramDatas[index].regionId
+                        test(`REGION_HISTOGRAM_DATA.file_id = ${assertItem.regionHistogramDatas[index].fileId}`, () => {
+                            expect(lastRegionHistogramData[0].fileId).toEqual(
+                                assertItem.regionHistogramDatas[index].fileId
                             );
                         });
 

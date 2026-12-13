@@ -164,17 +164,17 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
         test(
             `RasterTileData * 4 + SpatialProfileData * 1 + RasterTileSync *2 (start & end)?`,
             async () => {
-                await msgController.addRequiredTiles(assertItem.initTilesReq);
+                msgController.addRequiredTiles(assertItem.initTilesReq);
                 RasterTileDataResponse = await Stream(CARTA.RasterTileData, assertItem.initTilesReq.tiles.length + 2);
 
-                await msgController.setCursor(
+                msgController.setCursor(
                     assertItem.initSetCursor.fileId,
                     assertItem.initSetCursor.point.x,
                     assertItem.initSetCursor.point.y
                 );
                 let SpatialProfileDataResponse1 = await Stream(CARTA.SpatialProfileData, 1);
 
-                await msgController.setSpatialRequirements(assertItem.initSpatialReq);
+                msgController.setSpatialRequirements(assertItem.initSpatialReq);
                 let SpatialProfileDataResponse2 = await Stream(CARTA.SpatialProfileData, 1);
             },
             readFileTimeout

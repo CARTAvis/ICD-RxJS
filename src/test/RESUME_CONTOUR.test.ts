@@ -1,7 +1,7 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
-import { take } from 'rxjs/operators';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
@@ -15,7 +15,7 @@ interface AssertItem {
     resumeSessionAck?: CARTA.IResumeSessionAck;
     setImageChannels: CARTA.ISetImageChannels;
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 4,
     resumeSession: {
         images: [
@@ -54,7 +54,9 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('RESUME CONTOUR: Test to resume contour lines', () => {
+describe.each(imageFormats('M17_SWex'))('RESUME_CONTOUR ($file)', (openFile) => {
+    const image = { ...template.resumeSession.images[0], ...openFile };
+    const assertItem = { ...template, resumeSession: { images: [image] } };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -70,23 +72,15 @@ describe('RESUME CONTOUR: Test to resume contour lines', () => {
                 basepath + '/' + assertItem.resumeSession.images[0].directory;
         });
 
-        let RegionHistogramData = [];
         test(
             `Resume Image: REGION_HISTOGRAM_DATA & RESUME_SESSION_ACK should arrive within ${resumeTimeout} ms`,
             async () => {
-                let regionHistogramDataPromise = new Promise((resolve) => {
-                    msgController.histogramStream.subscribe({
-                        next: (data) => {
-                            RegionHistogramData.push(data);
-                            if (RegionHistogramData.length === 1) {
-                                resolve(RegionHistogramData);
-                            }
-                        },
-                    });
-                });
-                let ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
-                let regionHistogramDataResponse = await regionHistogramDataPromise;
+                const histogram = Stream(CARTA.RegionHistogramData, assertItem.resumeSession.images.length);
+                const ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
                 expect(ResumeAck.success).toBe(assertItem.resumeSessionAck.success);
+                expect((await histogram).map((data) => data.fileId).sort()).toEqual(
+                    assertItem.resumeSession.images.map((image) => image.fileId)
+                );
                 if (ResumeAck.message) {
                     console.log(`RESUME_SESSION_ACK error message: 
                         ${ResumeAck.message}`);
@@ -96,47 +90,26 @@ describe('RESUME CONTOUR: Test to resume contour lines', () => {
         );
 
         describe(`Register another session`, () => {
-            let RegionHistogramData2 = [];
             test(
                 `Resume Images again: REGION_HISTOGRAM_DATA & RESUME_SESSION_ACK should arrive within ${resumeTimeout} ms`,
                 async () => {
                     msgController.closeFile(-1);
                     await msgController.connect(testServerUrl);
-                    let regionHistogramDataPromise2 = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                RegionHistogramData2.push(data);
-                                if (RegionHistogramData2.length === 1) {
-                                    resolve(RegionHistogramData2);
-                                }
-                            },
-                        });
-                    });
-                    let ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
+                    const histogram = Stream(CARTA.RegionHistogramData, assertItem.resumeSession.images.length);
+                    const ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
                     expect(ResumeAck.success).toBe(assertItem.resumeSessionAck.success);
-                    let regionHistogramDataResponse2 = await regionHistogramDataPromise2;
+                    expect((await histogram).map((data) => data.fileId).sort()).toEqual(
+                        assertItem.resumeSession.images.map((image) => image.fileId)
+                    );
                 },
                 resumeTimeout
             );
 
-            let RegionHistogramData3 = [];
             test(`Receive ${assertItem.resumeSession.images[0].contourSettings.levels.length} set of contour lines and REGION_HISTOGRAM_DATA(channel of 1)`, async () => {
+                const contours = Stream(CARTA.ContourImageData, image.contourSettings.levels.length);
+                const histogram = Stream(CARTA.RegionHistogramData, 1);
                 msgController.setChannels(assertItem.setImageChannels);
-                let ContourImageResponse = await Stream(
-                    CARTA.ContourImageData,
-                    assertItem.resumeSession.images[0].contourSettings.levels.length
-                );
-                let regionHistogramDataPromise3 = new Promise((resolve) => {
-                    msgController.histogramStream.subscribe({
-                        next: (data) => {
-                            RegionHistogramData3.push(data);
-                            if (RegionHistogramData3.length === 1) {
-                                resolve(RegionHistogramData3);
-                            }
-                        },
-                    });
-                });
-                let regionHistogramDataResponse3 = await regionHistogramDataPromise3;
+                const [ContourImageResponse, regionHistogramDataResponse3] = await Promise.all([contours, histogram]);
                 expect(ContourImageResponse.length).toEqual(
                     assertItem.resumeSession.images[0].contourSettings.levels.length
                 );

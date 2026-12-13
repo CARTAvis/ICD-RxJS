@@ -1,32 +1,20 @@
+import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout = config.timeout.openFile;
 
 interface AssertItem {
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     setRegion: CARTA.ISetRegion;
     setSpectralRequirements: CARTA.ISetSpectralRequirements[];
-    ReturnSpectralProfileRawValuesFp64Index: number[];
-    ReturnSpectralProfileRawValuesFp64Number1: Number[];
-    ReturnSpectralProfileRawValuesFp64Number2: Number[];
-    ReturnSpectralProfileRawValuesFp64Number3: Number[];
 }
 let assertItem: AssertItem = {
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HH211_IQU.fits',
-        fileId: 0,
-        hdu: '',
-        renderMode: CARTA.RenderMode.RASTER,
-    },
-
     addTilesReq: {
         fileId: 0,
         compressionQuality: 11,
@@ -89,14 +77,10 @@ let assertItem: AssertItem = {
             ],
         },
     ],
-    ReturnSpectralProfileRawValuesFp64Index: [0, 5, 10, 15, 20, 25, 30, 35, 39],
-    ReturnSpectralProfileRawValuesFp64Number1: [202, 58, 229, 63, 220, 156, 70, 189, 63],
-    ReturnSpectralProfileRawValuesFp64Number2: [10, 1, 168, 190, 232, 120, 204, 28, 190],
-    ReturnSpectralProfileRawValuesFp64Number3: [211, 167, 75, 62, 249, 74, 233, 192, 63],
 };
 
 let basepath: string;
-describe('MULTI-SPECTRAL-PROFILE-POLARIZATION: Test plotting the multi-spectral profiles with setting multi polarizations in one region', () => {
+describe.each(imageFormats('HH211_IQU'))('MULTI-SPECTRAL-PROFILE-POLARIZATION ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -108,18 +92,18 @@ describe('MULTI-SPECTRAL-PROFILE-POLARIZATION: Test plotting the multi-spectral 
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
             msgController.closeFile(-1);
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Prepare the image`, () => {
             test(
-                `Should open image ${assertItem.openFile.file}:`,
+                `Should open image ${openFile.file}:`,
                 async () => {
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                 },
                 openFileTimeout
             );
@@ -146,85 +130,46 @@ describe('MULTI-SPECTRAL-PROFILE-POLARIZATION: Test plotting the multi-spectral 
                 expect(setRegionAckResponse.success).toEqual(true);
             });
 
-            test(`Plot the first polarizations Iz in the spectral profiles and check the values`, async () => {
-                let spectralProfileProgressArray = [];
-                let spectralProfileProgressPromise = new Promise((resolve) => {
-                    msgController.spectralProfileStream.subscribe({
-                        next: (data) => {
-                            spectralProfileProgressArray.push(data);
-                            if (Math.round(data.progress) == 1) {
-                                resolve(spectralProfileProgressArray);
-                            }
-                        },
-                    });
-                });
-
-                msgController.setSpectralRequirements(assertItem.setSpectralRequirements[0]);
-                let spectralProfileProgressReponse: any = await spectralProfileProgressPromise;
-                spectralProfileProgressReponse = spectralProfileProgressReponse.slice(-1)[0];
-                expect(spectralProfileProgressReponse.regionId).toEqual(1);
-                expect(spectralProfileProgressReponse.progress).toEqual(1);
-                expect(spectralProfileProgressReponse.profiles[0].coordinate).toEqual('Iz');
-                expect(spectralProfileProgressReponse.profiles[0].statsType).toEqual(CARTA.StatsType.Mean);
-                assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                    expect(spectralProfileProgressReponse.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                        assertItem.ReturnSpectralProfileRawValuesFp64Number1[index]
-                    );
-                });
+            // Channel means computed from finite FITS pixels in each rectangle.
+            const channels = [0, 1, 2, 3, 4];
+            test('Check the Iz spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[0];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'Iz', statsType: CARTA.StatsType.Mean });
+                const values = spectralProfileValues(profile);
+                expect(values).toHaveLength(5);
+                const expected = [
+                    0.000708858855247, 0.000911882512624, 0.00126024723198, 0.000687776084082, 0.000785533684287,
+                ];
+                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
             });
-
-            test(`Adding the second polarizations Qz in the spectral profiles and check the values`, async () => {
-                let spectralProfileProgressArray2 = [];
-                let spectralProfileProgressPromise2 = new Promise((resolve) => {
-                    msgController.spectralProfileStream.subscribe({
-                        next: (data) => {
-                            spectralProfileProgressArray2.push(data);
-                            if (Math.round(data.progress) == 1) {
-                                resolve(spectralProfileProgressArray2);
-                            }
-                        },
-                    });
-                });
-
-                msgController.setSpectralRequirements(assertItem.setSpectralRequirements[1]);
-                let spectralProfileProgressReponse2: any = await spectralProfileProgressPromise2;
-                spectralProfileProgressReponse2 = spectralProfileProgressReponse2.slice(-1)[0];
-                expect(spectralProfileProgressReponse2.regionId).toEqual(1);
-                expect(spectralProfileProgressReponse2.progress).toEqual(1);
-                expect(spectralProfileProgressReponse2.profiles[0].coordinate).toEqual('Qz');
-                expect(spectralProfileProgressReponse2.profiles[0].statsType).toEqual(CARTA.StatsType.Mean);
-                assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                    expect(spectralProfileProgressReponse2.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                        assertItem.ReturnSpectralProfileRawValuesFp64Number2[index]
-                    );
-                });
+            test('Check the Qz spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[1];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'Qz', statsType: CARTA.StatsType.Mean });
+                const values = spectralProfileValues(profile);
+                expect(values).toHaveLength(5);
+                const expected = [
+                    -0.000122105260807, -2.33070959813e-5, -3.38547589479e-5, -3.42197998855e-6, -8.83032125466e-6,
+                ];
+                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
             });
-
-            test(`Adding the third polarizations Qz in the spectral profiles and check the values`, async () => {
-                let spectralProfileProgressArray3 = [];
-                let spectralProfileProgressPromise3 = new Promise((resolve) => {
-                    msgController.spectralProfileStream.subscribe({
-                        next: (data) => {
-                            spectralProfileProgressArray3.push(data);
-                            if (Math.round(data.progress) == 1) {
-                                resolve(spectralProfileProgressArray3);
-                            }
-                        },
-                    });
-                });
-
-                msgController.setSpectralRequirements(assertItem.setSpectralRequirements[2]);
-                let spectralProfileProgressReponse3: any = await spectralProfileProgressPromise3;
-                spectralProfileProgressReponse3 = spectralProfileProgressReponse3.slice(-1)[0];
-                expect(spectralProfileProgressReponse3.regionId).toEqual(1);
-                expect(spectralProfileProgressReponse3.progress).toEqual(1);
-                expect(spectralProfileProgressReponse3.profiles[0].coordinate).toEqual('Uz');
-                expect(spectralProfileProgressReponse3.profiles[0].statsType).toEqual(CARTA.StatsType.Mean);
-                assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                    expect(spectralProfileProgressReponse3.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                        assertItem.ReturnSpectralProfileRawValuesFp64Number3[index]
-                    );
-                });
+            test('Check the Uz spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[2];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'Uz', statsType: CARTA.StatsType.Mean });
+                const values = spectralProfileValues(profile);
+                expect(values).toHaveLength(5);
+                const expected = [
+                    1.03258688371e-5, 1.09966202699e-5, -2.43632799533e-6, -1.22284928842e-5, 3.1310824961e-5,
+                ];
+                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
             });
         });
         afterAll(() => msgController.closeConnection());

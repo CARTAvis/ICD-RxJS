@@ -23,7 +23,7 @@ interface AssertItem {
     pairedRasterTileData: CARTA.IRasterTileData[];
 }
 
-let assertItem: AssertItem = {
+const template: AssertItem = {
     fileOpens: [
         {
             directory: testSubdirectory,
@@ -194,7 +194,12 @@ function RasterSilence(durationMs: number) {
 }
 
 let basepath: string;
-describe('TILE_DATA_INACTIVE_FILE: Testing SET_IMAGE_CHANNELS against a second, inactive file', () => {
+describe.each(['fits', 'image', 'hdf5'])('TILE_DATA_INACTIVE_FILE (%s)', (extension) => {
+    const fileOpens = template.fileOpens.map((request) => ({
+        ...request,
+        file: request.file.replace(/\.hdf5$/, '.' + extension),
+    }));
+    const assertItem = { ...template, fileOpens };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

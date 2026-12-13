@@ -20,7 +20,7 @@ import {
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
     TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
+    imageFormats,
 } from './CommonHelpers';
 
 /**
@@ -44,7 +44,6 @@ interface CursorCase {
 }
 
 interface AssertItem {
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     spatialRequirements: CARTA.ISetSpatialRequirements;
     initialCursor: CursorCase;
@@ -52,13 +51,6 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFile: {
-        directory: TEST_SUBDIRECTORY,
-        file: 'M17_SWex.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: {
         fileId: 0,
         compressionQuality: 11,
@@ -221,7 +213,7 @@ function assertProfiles(message: CARTA.SpatialProfileData, cursor: CursorCase) {
     assertSameValue(yValues[cursor.point.y!], cursor.value);
 }
 
-describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossing NaN pixels are delivered correctly', () => {
+describe.each(imageFormats('M17_SWex'))('CURSOR_SPATIAL_PROFILE_NaN ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);
@@ -230,7 +222,7 @@ describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossin
     checkConnection();
 
     test(`Get the base path and prefix the image directory with it`, async () => {
-        await assertBasePath([assertItem.openFile]);
+        await assertBasePath([openFile]);
     });
 
     test(
@@ -238,11 +230,11 @@ describe('CURSOR_SPATIAL_PROFILE_NaN: Testing if cursor spatial profiles crossin
         async () => {
             msgController.closeFile(-1);
             const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
-            const openFileAck = await msgController.loadFile(assertItem.openFile);
+            const openFileAck = await msgController.loadFile(openFile);
             await regionHistogramDataStream;
 
             expect(openFileAck.success).toBe(true);
-            expect(openFileAck.fileInfo.name).toEqual(assertItem.openFile.file);
+            expect(openFileAck.fileInfo.name).toEqual(openFile.file);
         },
         OPEN_FILE_TIMEOUT
     );

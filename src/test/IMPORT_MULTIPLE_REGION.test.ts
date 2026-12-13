@@ -20,8 +20,6 @@ interface AssertItem {
     openFile: CARTA.IOpenFile;
     importRegion: CARTA.IImportRegion[];
     importRegionAck: IRegionAck[];
-    errorImportRegion: CARTA.IImportRegion;
-    errorImportRegionAck: CARTA.IErrorData;
 }
 
 let assertItem: AssertItem = {
@@ -49,14 +47,14 @@ let assertItem: AssertItem = {
         },
         {
             directory: testSubdirectory,
-            file: 'M17_SWex_regionSet1_pix.reg',
+            file: 'M17_SWex_regionSet1_pix_v4.reg',
             groupId: 100,
             type: CARTA.FileType.DS9_REG,
             contents: [],
         },
         {
             directory: testSubdirectory,
-            file: 'M17_SWex_regionSet1_world.reg',
+            file: 'M17_SWex_regionSet1_world_v4.reg',
             groupId: 100,
             type: CARTA.FileType.DS9_REG,
             contents: [],
@@ -79,25 +77,15 @@ let assertItem: AssertItem = {
             success: true,
             message: '',
             regionNumber: 16,
-            regionStyles: { color: 'green', lineWidth: 1 },
+            regionStyles: { color: '#2EE6D6', lineWidth: 2 },
         },
         {
             success: true,
             message: '',
             regionNumber: 16,
-            regionStyles: { color: 'green', lineWidth: 1 },
+            regionStyles: { color: '#2EE6D6', lineWidth: 2 },
         },
     ],
-    errorImportRegion: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.image',
-        groupId: 100,
-        type: CARTA.FileType.CASA,
-        contents: [],
-    },
-    errorImportRegionAck: {
-        message: 'Import region failed:',
-    },
 };
 
 let basepath: string;
@@ -171,20 +159,22 @@ describe('IMPORT_MULTIPLE_REGION: Opening multiple region files at once', () => 
             });
         });
 
-        describe(`Check the error import region request`, () => {
-            let importRegionAck: any;
-            test(`Request the wrong catalog formate to catalog file info request and match the error message`, async () => {
-                try {
-                    importRegionAck = await msgController.importRegion(
-                        assertItem.errorImportRegion.directory,
-                        assertItem.errorImportRegion.file,
-                        assertItem.errorImportRegion.type,
-                        assertItem.errorImportRegion.groupId
-                    );
-                } catch (err) {
-                    expect(err).toContain(assertItem.errorImportRegionAck.message);
-                }
-            });
+        test('Reject a missing region file', async () => {
+            await expect(
+                msgController.importRegion(
+                    testSubdirectory,
+                    'missing-region.crtf',
+                    CARTA.FileType.CRTF,
+                    assertItem.openFile.fileId
+                )
+            ).rejects.toContain('Import region failed:');
+        });
+
+        test('Reject a CASA image supplied as a region file', async () => {
+            const { directory, file, fileId } = assertItem.openFile;
+            await expect(msgController.importRegion(directory, file, CARTA.FileType.CASA, fileId)).rejects.toBe(
+                'Region importer failed.'
+            );
         });
 
         afterAll(() => msgController.closeConnection());

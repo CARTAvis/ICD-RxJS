@@ -91,6 +91,6 @@ describe(`ACCESS_CARTA_SAME_ID_TWICE tests: Testing REGISTER_VIEWER sent twice o
     });
 
     afterAll(async () => {
-        await client.closeConnection();
+        client.closeConnection();
     });
 });
