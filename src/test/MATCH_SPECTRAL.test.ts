@@ -268,16 +268,10 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
             );
         });
 
-        function completeProfiles() {
-            return Promise.all(
-                assertItem.setSpectralRequirements.map(({ fileId, regionId }) =>
-                    firstValueFrom(
-                        msgController.spectralProfileStream.pipe(
-                            filter(
-                                (data) => data.fileId === fileId && data.regionId === regionId && data.progress === 1
-                            )
-                        )
-                    )
+        function completeProfile({ fileId, regionId }: CARTA.ISetSpectralRequirements) {
+            return firstValueFrom(
+                msgController.spectralProfileStream.pipe(
+                    filter((data) => data.fileId === fileId && data.regionId === regionId && data.progress === 1)
                 )
             );
         }
@@ -285,11 +279,13 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
         test(
             'Match completed profiles for all four images',
             async () => {
-                const profiles = completeProfiles();
+                const profiles: CARTA.ISpectralProfileData[] = [];
                 for (const request of assertItem.setSpectralRequirements) {
+                    const profile = completeProfile(request);
                     await msgController.setSpectralRequirements(request);
+                    profiles.push(await profile);
                 }
-                assertMatchingProfiles(await profiles);
+                assertMatchingProfiles(profiles);
             },
             profileTimeout * assertItem.setSpectralRequirements.length
         );
@@ -297,7 +293,7 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
         test(
             'Match completed profiles after changing the region',
             async () => {
-                const profiles = completeProfiles();
+                const profiles = Promise.all(assertItem.setSpectralRequirements.map(completeProfile));
                 const { fileId, regionId, regionInfo } = assertItem.setRegion[1];
                 const ack = await msgController.setRegion(fileId, regionId, regionInfo);
                 expect(ack.success).toBe(true);
