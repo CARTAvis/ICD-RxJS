@@ -2,7 +2,7 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
 import { assertBasePath, CONNECTION_TIMEOUT, OPEN_FILE_TIMEOUT, TEST_SERVER_URL, imageFormats } from './CommonHelpers';
-import { describeSavedImage, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
+import { describeSavedImage, imageShape, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
 /**
  * Save of a range of channels and Stokes: HH211_IQU is a 1049 x 1049 cube of 5 channels in Stokes I, Q
@@ -63,6 +63,7 @@ const saveCases: SaveCase[] = [
 ];
 
 describe.each(imageFormats('HH211_IQU'))('SAVE_IMAGE_STOKES ($file)', (sourceFile) => {
+    const expected = { ...STOKES_EXPECTED };
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);
@@ -81,11 +82,19 @@ describe.each(imageFormats('HH211_IQU'))('SAVE_IMAGE_STOKES ($file)', (sourceFil
             const openFileAck = await openImage(sourceFile);
             expect(openFileAck.success).toBe(true);
             expect(openFileAck.fileInfo.name).toEqual(sourceFile.file);
+            // Preserve the source axis order when selecting three channels and two Stokes planes.
+            const shape = imageShape(openFileAck);
+            if (shape[2] === 3) {
+                expect(shape).toEqual([1049, 1049, 3, 5]);
+                expected.shape = [1049, 1049, 2, 3];
+            } else {
+                expect(shape).toEqual([1049, 1049, 5, 3]);
+            }
         },
         OPEN_FILE_TIMEOUT
     );
 
-    saveCases.forEach(describeSavedImage);
+    saveCases.forEach((saveCase) => describeSavedImage({ ...saveCase, expected }));
 
     afterAll(() => msgController.closeConnection());
 });
