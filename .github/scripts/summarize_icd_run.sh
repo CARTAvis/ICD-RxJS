@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Write a table of an ICD run's results: one row per stage (and Build and Prepare), one column
-# per platform.
+# per platform. Include scientific reference verification when selected on Linux.
 #
 # Reads from the environment:
 #   STAGES, PLATFORMS  The JSON arrays that plan_icd_run.sh wrote: the stage names, and the
@@ -28,22 +28,33 @@ summary=$(jq -r \
     # Job names end in "<platform> / <job>", after the names of the calling jobs.
     (map({key: (.name | split(" / ") | .[-2:] | join(" / ")), value: .}) | from_entries) as $jobs
     | [$platforms[].os_version] as $columns
-    | (["Build", "Prepare ICD-RxJS"] + $stages) as $rows
-    | def minutes: if .started_at and .completed_at
+    | [$platforms[] | select(.os == "linux") | .os_version] as $linux
+    | "Verify scientific FITS references" as $reference_job
+    | any($stages[]; . == "cube_histogram" or . == "cursor" or . == "moment"
+          or . == "pv_generator" or . == "region_statistics" or . == "save_image") as $verify
+    | (["Build", "Prepare ICD-RxJS"] + (if $verify and ($linux | length) > 0
+        then [$reference_job] else [] end) + $stages) as $rows
+    | def applicable($row; $column):
+          $row != $reference_job or ($linux | index($column)) != null;
+      def minutes: if .started_at and .completed_at
           then ((.completed_at | fromdate) - (.started_at | fromdate)) as $s | if $s < 60 then "<1 min" else "\($s / 60 | round) min" end
           else "" end;
       def mark: {success: "✅", failure: "❌", cancelled: "🚫", skipped: "⏭️", timed_out: "⏱️"}[.conclusion // ""] // "❔";
       def cell($row; $column): $jobs[$column + " / " + $row] as $job
-          | if $job == null then "–"
+          | if (applicable($row; $column) | not) then "n/a"
+            elif $job == null then "–"
             elif $job.conclusion == "success" then "✅ \($job | minutes)"
             else "[\($job | mark) \($job.conclusion // $job.status)](\($job.html_url))" end;
-      [$rows[] as $row | $columns[] as $column | $jobs[$column + " / " + $row] | select(. == null or .conclusion != "success")] as $bad
-    | ([$rows[] as $row | $columns[] | select($jobs[. + " / " + $row].conclusion == "success")] | length) as $passed
+      [$rows[] as $row | $columns[] as $column | select(applicable($row; $column))
+          | $jobs[$column + " / " + $row]] as $expected
+    | ($expected | map(select(. == null or .conclusion != "success"))) as $bad
+    | ($expected | length) as $total
+    | ($total - ($bad | length)) as $passed
     | "## ICD results",
       "",
       (if ($bad | length) == 0
        then "All \($passed) jobs passed."
-       else "\($passed) of \(($rows | length) * ($columns | length)) jobs passed. – means the job did not run, because a job it needs failed." end),
+       else "\($passed) of \($total) jobs passed. – means the job is missing." end),
       "",
       "| | " + ($columns | join(" | ")) + " |",
       "|---|" + ($columns | map("---") | join("|")) + "|",

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +62,46 @@ try {
             expected,
             `Platforms for ${selection}`
         );
+    }
+
+    const jobsFile = join(directory, 'jobs.json');
+    const referenceJob = 'Verify scientific FITS references';
+    const workflowJobs = (stages, scientificResult) =>
+        subset.flatMap((platform) => {
+            const jobs = ['Build', 'Prepare ICD-RxJS', ...stages].map((name) => ({
+                name: `ICD / ${platform.os_version} / ${name}`,
+                conclusion: 'success',
+            }));
+            if (platform.os === 'linux' && scientificResult) {
+                jobs.push({
+                    name: `ICD / ${platform.os_version} / ${referenceJob}`,
+                    conclusion: scientificResult,
+                    html_url: 'https://example.com/verification',
+                });
+            }
+            return jobs;
+        });
+
+    for (const [selected, scientificResult, status, result, row] of [
+        [['cursor'], 'success', 0, 'All 7 jobs passed.', true],
+        [['cursor'], 'failure', 1, '6 of 7 jobs passed.', true],
+        [['cursor'], null, 1, '6 of 7 jobs passed.', true],
+        [['catalog'], null, 0, 'All 6 jobs passed.', false],
+    ]) {
+        writeFileSync(jobsFile, JSON.stringify(workflowJobs(selected, scientificResult)));
+        const report = spawnSync('bash', ['.github/scripts/summarize_icd_run.sh'], {
+            encoding: 'utf8',
+            env: {
+                ...process.env,
+                JOBS_FILE: jobsFile,
+                STAGES: JSON.stringify(selected),
+                PLATFORMS: JSON.stringify(subset),
+                GITHUB_STEP_SUMMARY: '',
+            },
+        });
+        assert.equal(report.status, status, report.stderr);
+        assert.ok(report.stdout.includes(result), report.stdout);
+        assert.equal(report.stdout.includes(`| ${referenceJob} | n/a |`), row, report.stdout);
     }
 } finally {
     rmSync(directory, { recursive: true, force: true });

@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
+from fixture_checks import first_difference
+
 
 def valid_planes(hdu):
     """Yield finite float32 pixels in each channel of the first Stokes plane."""
@@ -93,22 +95,9 @@ def main():
         return
 
     actual = json.loads(args.fixture.read_text(encoding="utf-8"))
-    differences = []
-    for section in ("source", "histogram"):
-        actual_fields = actual.get(section, {})
-        for field, value in expected[section].items():
-            if actual_fields.get(field) != value:
-                if field == "bins" and isinstance(actual_fields.get(field), list):
-                    committed = actual_fields[field]
-                    first = next((i for i, pair in enumerate(zip(committed, value)) if pair[0] != pair[1]), None)
-                    if first is not None:
-                        differences.append(f"histogram.bins[{first}]: committed {committed[first]}, calculated {value[first]}")
-                        continue
-                    differences.append(f"histogram.bins length: committed {len(committed)}, calculated {len(value)}")
-                else:
-                    differences.append(f"{section}.{field}: committed {actual_fields.get(field)!r}, calculated {value!r}")
-    if differences:
-        parser.exit(1, "\n".join(differences) + "\n")
+    difference = first_difference(actual, expected, {"mean", "stdDev"})
+    if difference:
+        parser.exit(1, f"{args.fixture}: {difference}\n")
 
 
 if __name__ == "__main__":

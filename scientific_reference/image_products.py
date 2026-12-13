@@ -10,6 +10,8 @@ from astropy import units as u
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from fixture_checks import first_difference
+
 
 def json_values(values):
     return [round(float(value), 12) if np.isfinite(value) else None for value in values]
@@ -232,6 +234,18 @@ PRODUCTS = {
 }
 
 
+# Preserve exact source pixels, geometry, and masks. Only calculations can vary by
+# the last few digits across NumPy builds and platform math libraries.
+ROUNDED_FIELDS = {
+    "moment-maps": {"regionSum", "values"},
+    "small-moment-map": {"rows"},
+    "pv-diagram": {"rows"},
+    "wide-pv-diagram": {"rows"},
+    "region-statistics": {"Mean", "RMS", "Sigma", "Sum", "SumSq", "FluxDensity"},
+    "saved-crop": {"frequenciesHz", "velocitiesKmS", "raDeg", "decDeg"},
+}
+
+
 def reference(qa_directory, product):
     filename, calculate = PRODUCTS[product]
     image = qa_directory / filename
@@ -283,9 +297,9 @@ def main():
         return
 
     committed = json.loads(fixture.read_text(encoding="utf-8"))
-    if committed != expected:
-        fields = sorted(key for key in committed.keys() | expected.keys() if committed.get(key) != expected.get(key))
-        parser.exit(1, f"{fixture} differs from the FITS reference in {', '.join(fields)}\n")
+    difference = first_difference(committed, expected, ROUNDED_FIELDS.get(args.product, ()))
+    if difference:
+        parser.exit(1, f"{fixture}: {difference}\n")
     if args.saved_file:
         verify_saved_file(args.saved_file, expected)
 

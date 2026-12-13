@@ -83,7 +83,9 @@ Each test stage lists the required images, packed into `.tgz` archives. Use the 
 
 The scientific ICD assertions use committed references calculated from the QA images with
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
-On Linux, CI recalculates the references for the stages selected for the run.
+On Linux, CI recalculates the references for the stages selected for the run. Fixture verification
+allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
+values. Input metadata, counts, raw pixels, and NaN masks compare exactly.
 
 Using Python 3.13 and the existing QA image, run:
 
