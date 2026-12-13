@@ -1,5 +1,4 @@
-import { firstValueFrom, filter } from 'rxjs';
-import { spectralProfileValues } from './CursorHelpers';
+import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -268,20 +267,12 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
             );
         });
 
-        function completeProfile({ fileId, regionId }: CARTA.ISetSpectralRequirements) {
-            return firstValueFrom(
-                msgController.spectralProfileStream.pipe(
-                    filter((data) => data.fileId === fileId && data.regionId === regionId && data.progress === 1)
-                )
-            );
-        }
-
         test(
             'Match completed profiles for all four images',
             async () => {
                 const profiles: CARTA.ISpectralProfileData[] = [];
                 for (const request of assertItem.setSpectralRequirements) {
-                    const profile = completeProfile(request);
+                    const profile = completeSpectralProfile(request);
                     msgController.setSpectralRequirements(request);
                     profiles.push(await profile);
                 }
@@ -293,7 +284,7 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
         test(
             'Match completed profiles after changing the region',
             async () => {
-                const profiles = Promise.all(assertItem.setSpectralRequirements.map(completeProfile));
+                const profiles = Promise.all(assertItem.setSpectralRequirements.map(completeSpectralProfile));
                 const { fileId, regionId, regionInfo } = assertItem.setRegion[1];
                 const ack = await msgController.setRegion(fileId, regionId, regionInfo);
                 expect(ack.success).toBe(true);

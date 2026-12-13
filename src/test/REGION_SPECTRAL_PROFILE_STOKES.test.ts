@@ -1,3 +1,4 @@
+import { completeSpectralProfile } from './CursorHelpers';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
@@ -261,13 +262,14 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
                 });
 
                 describe(`SET SPECTRAL REQUIREMENTS on ${CARTA.RegionType[region.regionInfo.regionType]} region #${assertItem.regionAck[index].regionId}`, () => {
-                    let SpectralProfileData: any;
+                    let SpectralProfileData: CARTA.SpectralProfileData;
                     test(
                         `SPECTRAL_PROFILE_DATA should return within ${regionTimeout} ms`,
                         async () => {
-                            msgController.setSpectralRequirements(assertItem.setSpectralRequirements[index]);
-                            SpectralProfileData = await Stream(CARTA.SpectralProfileData, 1);
-                            SpectralProfileData = SpectralProfileData[0];
+                            const request = assertItem.setSpectralRequirements[index];
+                            const profile = completeSpectralProfile(request);
+                            msgController.setSpectralRequirements(request);
+                            SpectralProfileData = await profile;
                         },
                         regionTimeout
                     );
@@ -295,11 +297,11 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
                     });
 
                     describe(`Change to stokes = ${assertItem.setImageChannels[1].stokes}`, () => {
-                        let SpectralProfileData: any;
+                        let SpectralProfileData: CARTA.SpectralProfileData;
                         test(
                             'Receive the new Stokes tile and end sync',
                             async () => {
-                                const profile = Stream(CARTA.SpectralProfileData, 1);
+                                const profile = completeSpectralProfile(assertItem.setSpectralRequirements[index]);
                                 const tiles = Stream(CARTA.RasterTileData, 3);
                                 const request = assertItem.setImageChannels[1];
                                 msgController.setChannels(request);
@@ -312,15 +314,15 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
                         );
 
                         test(`SPECTRAL_PROFILE_DATA.region_id = ${assertItem.spectralProfileData[1].regionId}`, () => {
-                            expect(SpectralProfileData[0].regionId).toEqual(assertItem.spectralProfileData[1].regionId);
+                            expect(SpectralProfileData.regionId).toEqual(assertItem.spectralProfileData[1].regionId);
                         });
 
                         test(`SPECTRAL_PROFILE_DATA.progress = ${assertItem.spectralProfileData[1].progress}`, () => {
-                            expect(SpectralProfileData[0].progress).toEqual(assertItem.spectralProfileData[1].progress);
+                            expect(SpectralProfileData.progress).toEqual(assertItem.spectralProfileData[1].progress);
                         });
 
                         test('Assert SPECTRAL_PROFILE_DATA.profiles of CARTA.StatsType.Mean', () => {
-                            let meanProfile = SpectralProfileData[0].profiles.find(
+                            let meanProfile = SpectralProfileData.profiles.find(
                                 (f) => f.statsType === CARTA.StatsType.Mean
                             );
                             let assertProfile = assertItem.spectralProfileData[1].profile.find(
@@ -335,19 +337,21 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
                     });
 
                     describe(`Set coordinate = ${assertItem.setSpectralRequirements[2].spectralProfiles[0].coordinate}`, () => {
-                        let SpectralProfileData: any;
+                        let SpectralProfileData: CARTA.SpectralProfileData;
                         test(`SPECTRAL_PROFILE_DATA.region_id = ${assertItem.spectralProfileData[2].regionId}`, async () => {
-                            msgController.setSpectralRequirements(assertItem.setSpectralRequirements[2]);
-                            SpectralProfileData = await Stream(CARTA.SpectralProfileData, 1);
-                            expect(SpectralProfileData[0].regionId).toEqual(assertItem.spectralProfileData[2].regionId);
+                            const request = assertItem.setSpectralRequirements[2];
+                            const profile = completeSpectralProfile(request);
+                            msgController.setSpectralRequirements(request);
+                            SpectralProfileData = await profile;
+                            expect(SpectralProfileData.regionId).toEqual(assertItem.spectralProfileData[2].regionId);
                         });
 
                         test(`SPECTRAL_PROFILE_DATA.progress = ${assertItem.spectralProfileData[2].progress}`, () => {
-                            expect(SpectralProfileData[0].progress).toEqual(assertItem.spectralProfileData[2].progress);
+                            expect(SpectralProfileData.progress).toEqual(assertItem.spectralProfileData[2].progress);
                         });
 
                         test('Assert SPECTRAL_PROFILE_DATA.profiles of CARTA.StatsType.Mean', () => {
-                            let meanProfile = SpectralProfileData[0].profiles.find(
+                            let meanProfile = SpectralProfileData.profiles.find(
                                 (f) => f.statsType === CARTA.StatsType.Mean
                             );
                             let assertProfile = assertItem.spectralProfileData[2].profile.find(
