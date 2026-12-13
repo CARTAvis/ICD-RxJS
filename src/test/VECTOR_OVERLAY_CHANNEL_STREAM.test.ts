@@ -11,17 +11,17 @@ let connectTimeout: number = config.timeout.connection;
 let vectorOverlayTimeout: number = config.timeout.vectorOverlay;
 
 interface IVectorOverlayTileDataExt extends CARTA.IVectorOverlayTileData {
-    totalAngleImageDataLength?: Number;
-    totalIntensityImageDataLength?: Number;
-    selectedAngleImageDataIndex?: Number[];
-    selectedAngleImageDataValue?: Number[];
-    selectedIntensityImageDataIndex?: Number[];
-    selectedIntensityImageDataValue?: Number[];
+    totalAngleImageDataLength?: number;
+    totalIntensityImageDataLength?: number;
+    selectedAngleImageDataIndex?: number[];
+    selectedAngleImageDataValue?: number[];
+    selectedIntensityImageDataIndex?: number[];
+    selectedIntensityImageDataValue?: number[];
 }
 
 interface IRegionHistogramDataExt extends CARTA.IRegionHistogramData {
-    selectBinIndex?: Number[];
-    selectBinValue?: Number[];
+    selectBinIndex?: number[];
+    selectBinValue?: number[];
 }
 
 interface AssertItem {

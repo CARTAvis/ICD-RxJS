@@ -1,3 +1,4 @@
+import { take } from 'rxjs';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
@@ -110,12 +111,6 @@ let assertItem: AssertItem = {
     },
 };
 
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms)).then(() => {
-        console.log('sleep!');
-    });
-}
-
 let basepath: string;
 describe.each(imageFormats('M17_SWex-channel0-addOneGaussian'))('IMAGE_FITTING_CANCEL ($file)', (openFile) => {
     const msgController = MessageController.Instance;
@@ -175,29 +170,16 @@ describe.each(imageFormats('M17_SWex-channel0-addOneGaussian'))('IMAGE_FITTING_C
                 test(
                     `Send Image fitting request and cancel image fitting after receiving 10 fittingProgressStream`,
                     async () => {
-                        let imageFittingProgressArray = [];
-                        let imageFittingProgressReponse: any;
-                        let count = 0;
-                        let imageFittingProgressPromise = new Promise((resolve) => {
-                            msgController.fittingProgressStream.subscribe({
-                                next: (data) => {
-                                    count++;
-                                    console.log('Image Fitting progress :', data.progress);
-                                    imageFittingProgressArray.push(data);
-                                    if (count == 10) {
-                                        msgController.cancelRequestingFitting(assertItem.stopFittingRequest.fileId);
-                                        resolve('cancel fitting');
-                                    }
-                                },
-                            });
+                        const progress = msgController.fittingProgressStream.pipe(take(10)).subscribe({
+                            complete: () => msgController.cancelRequestingFitting(assertItem.stopFittingRequest.fileId),
                         });
-
                         try {
-                            let response = await msgController.requestFitting(assertItem.fittingRequest[0]);
-                        } catch (err) {
-                            expect(err).toContain(assertItem.imageFittingCancelMessage);
+                            await expect(msgController.requestFitting(assertItem.fittingRequest[0])).rejects.toContain(
+                                assertItem.imageFittingCancelMessage
+                            );
+                        } finally {
+                            progress.unsubscribe();
                         }
-                        imageFittingProgressReponse = await imageFittingProgressPromise;
                     },
                     imageFittingTimeout
                 );
@@ -207,8 +189,6 @@ describe.each(imageFormats('M17_SWex-channel0-addOneGaussian'))('IMAGE_FITTING_C
                 test(
                     `Send Image fitting request again, let the fitting request finished and matching the result`,
                     async () => {
-                        await sleep(3000);
-
                         let response2 = await msgController.requestFitting(assertItem.fittingRequest[0]);
 
                         expect(response2.resultValues[0].center.x).toBeCloseTo(

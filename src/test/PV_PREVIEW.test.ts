@@ -16,19 +16,19 @@ interface AssertItem {
     setRegion: CARTA.ISetRegion[];
     setPVRequest: CARTA.IPvRequest[];
     pvResponse: CARTA.IPvResponse;
-    histogramBinsIndex: Number[];
-    histogramBinsValue: Number[];
-    imageDataIndex: Number[];
-    imageDataValue: Number[];
+    histogramBinsIndex: number[];
+    histogramBinsValue: number[];
+    imageDataIndex: number[];
+    imageDataValue: number[];
     precisionDigits: number;
     setSpatialReq: CARTA.ISetSpatialRequirements[];
     closepvpreview: CARTA.IClosePvPreview;
     spatialProfileDataResponse: CARTA.ISpatialProfileData[];
-    spatialProfileDataRawValueIndex: Number[];
-    spatialProfileDataRawValue: Number[];
+    spatialProfileDataRawValueIndex: number[];
+    spatialProfileDataRawValue: number[];
     pvPreviewStream: CARTA.IPvPreviewData[];
-    pvPreviewStreamImageDataIndex: Number[];
-    pvPreviewStreamImageDataValue: Number[];
+    pvPreviewStreamImageDataIndex: number[];
+    pvPreviewStreamImageDataValue: number[];
 }
 
 let assertItem: AssertItem = {
