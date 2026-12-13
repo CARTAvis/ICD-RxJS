@@ -9,6 +9,20 @@ function workflow(name) {
     return parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 }
 
+function plan(selection, output) {
+    writeFileSync(output, '');
+    execFileSync('bash', ['.github/scripts/plan_icd_run.sh'], {
+        encoding: 'utf8',
+        env: {
+            ...process.env,
+            STAGES: 'all',
+            PLATFORMS: selection,
+            GITHUB_OUTPUT: output,
+            GITHUB_STEP_SUMMARY: '',
+        },
+    });
+}
+
 const stages = readdirSync('ICD_test_stages')
     .filter((file) => file.endsWith('.tests'))
     .map((file) => file.slice(0, -'.tests'.length))
@@ -45,16 +59,7 @@ const directory = mkdtempSync(join(tmpdir(), 'icd-plan-'));
 try {
     const output = join(directory, 'output');
     for (const [selection, expected] of selections) {
-        writeFileSync(output, '');
-        execFileSync('bash', ['.github/scripts/plan_icd_run.sh'], {
-            env: {
-                ...process.env,
-                STAGES: 'all',
-                PLATFORMS: selection,
-                GITHUB_OUTPUT: output,
-                GITHUB_STEP_SUMMARY: '',
-            },
-        });
+        plan(selection, output);
         const [plannedStages, plannedPlatforms] = readFileSync(output, 'utf8').trimEnd().split('\n');
         assert.deepEqual(JSON.parse(plannedStages.slice('stages='.length)), stages, `Stages for ${selection}`);
         assert.deepEqual(
@@ -63,6 +68,10 @@ try {
             `Platforms for ${selection}`
         );
     }
+    assert.throws(() => plan('macos-15', output), {
+        status: 1,
+        stdout: /::error::Unknown platform 'macos-15'\./,
+    });
 
     const jobsFile = join(directory, 'jobs.json');
     const referenceJob = 'Verify scientific FITS references';
@@ -106,4 +115,4 @@ try {
 } finally {
     rmSync(directory, { recursive: true, force: true });
 }
-console.log(`Verified platform input on all three dispatch forms and ${selections.length} planner selections`);
+console.log(`Verified platform input on all three dispatch forms, ${selections.length} valid selections, and one invalid selection`);
