@@ -79,6 +79,62 @@ Download the test images from:
 
 Each test stage lists the required images, packed into `.tgz` archives. Use the **Download all files** link or copy the **wget** command from the page.
 
+## Scientific reference values
+
+The scientific ICD assertions use committed references calculated from the QA images with
+Astropy and NumPy. Rstest uses the JSON fixtures directly.
+On Linux, CI recalculates the references for the stages selected for the run.
+
+Using Python 3.13 and the existing QA image, run:
+
+```shell
+python3.13 -m venv /tmp/icd-reference-venv
+source /tmp/icd-reference-venv/bin/activate
+python -m pip install -r scientific_reference/requirements.txt
+python -m unittest discover -s scientific_reference
+python scientific_reference/cube_histogram.py --check \
+  /path/to/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
+```
+
+Use `--write` to regenerate the fixture after an intentional reference or input change. The
+fixture records the image checksum and selection. The calculation uses all channels of HDU 0
+at Stokes index 0, discards nonfinite pixels, and takes the finite minimum and maximum as the
+automatic bounds. The bin count is the integer square root of the spatial pixel count, with a
+minimum of two. The float32 bin calculation assigns interior edges to the bin on their right
+and includes the maximum in the last bin. Mean and sample standard deviation use float64
+accumulation and are stored to ten decimal places. Rstest compares the bin counts exactly and
+uses the test's existing four-decimal-place absolute comparison for the floating-point fields.
+
+For the other references, run:
+
+```shell
+for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram region-statistics saved-crop; do
+  python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
+done
+```
+
+- The cursor reference uses both full spectra from `M17_SWex.fits`, with null representing NaN
+  in JSON. The ICD test compares the original float32 samples exactly.
+- The moment reference uses the FITS spectral WCS and radio Doppler velocities in km/s.
+  It checks six pixels in each of the 13 moment maps (including an empty masked spectrum),
+  plus all channels of the input rectangle's sum profile. The moments use the request's
+  inclusive channel range and intensity mask. A second, 13 × 13 integrated map checks
+  every output pixel and includes both finite and masked pixels. The region sum uses all
+  channels and finite pixels.
+- The PV reference checks every pixel of a one-pixel-wide horizontal cut. Rows increase in
+  source channel order, and columns run from the second control point to the first.
+  A three-pixel-wide diagonal cut also checks the aperture averages with the output axes reversed.
+- Region statistics cover a rectangle, an ellipse, and a polygon. Flux density uses the
+  FITS beam area and the projected area per pixel.
+- The saved FITS crop checks every selected pixel and its NaN mask, spatial and spectral axis
+  order, descending channel frequencies, radio velocities at the requested rest frequency,
+  and ICRS coordinates exported from the saved image. Use `--saved-file /path/to/output.fits`
+  with `--check saved-crop` to also read and verify the saved file directly with Astropy.
+- The generated-image checks read uncompressed float32 tiles. They compare NaN locations
+  exactly and allow a relative tolerance of 2e-6 with an absolute floor of 1e-7. The floor is
+  1e-5 km/s for weighted velocity dispersion because the backend subtracts float32
+  second-moment terms before taking the square root.
+
 ## Documentation
 
 The test documentation is built with [Sphinx](https://www.sphinx-doc.org/) using the Read the Docs theme. A hosted copy is available at <https://carta.asiaa.sinica.edu.tw/icd-test-docs/index.html>.

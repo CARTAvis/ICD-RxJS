@@ -2,6 +2,9 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import reference from './fixtures/pv-diagram.json';
+import wideReference from './fixtures/wide-pv-diagram.json';
+import { assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 
 let testServerUrl: string = config.serverURL0;
 let testSubdirectory: string = config.path.QA;
@@ -247,6 +250,63 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
                 }
             });
         });
+
+        test(
+            'Horizontal PV diagram agrees with the FITS reference',
+            async () => {
+                const fileId = assertItem.openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: reference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({
+                    fileId,
+                    regionId: region.regionId,
+                    width: reference.width,
+                    spectralRange: reference.spectralRange,
+                });
+                expect(response.success).toBe(true);
+                const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                expect(height).toEqual(reference.rows.length);
+                expect(width).toEqual(reference.rows[0].length);
+                for (const [y, row] of reference.rows.entries()) {
+                    for (const [x, expected] of row.entries()) {
+                        assertReferencePixel(values[y * width + x], expected, `PV pixel at (${x}, ${y})`);
+                    }
+                }
+            },
+            PVTimeout
+        );
+
+        test(
+            'Wide diagonal PV cut averages each aperture with the output axes reversed',
+            async () => {
+                const fileId = assertItem.openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: wideReference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({
+                    fileId,
+                    regionId: region.regionId,
+                    width: wideReference.width,
+                    spectralRange: wideReference.spectralRange,
+                    reverse: true,
+                });
+                expect(response.success).toBe(true);
+                const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                expect(height).toEqual(wideReference.rows.length);
+                expect(width).toEqual(wideReference.rows[0].length);
+                wideReference.rows.forEach((row, y) =>
+                    row.forEach((expected, x) =>
+                        assertReferencePixel(values[y * width + x], expected, `Wide PV at channel ${x}, offset ${y}`)
+                    )
+                );
+            },
+            PVTimeout
+        );
 
         afterAll(() => msgController.closeConnection());
     });
