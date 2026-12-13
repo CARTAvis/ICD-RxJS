@@ -296,16 +296,20 @@ describe('REGION_SPECTRAL_PROFILE_STOKES: Testing spectral profiler with regions
 
                     describe(`Change to stokes = ${assertItem.setImageChannels[1].stokes}`, () => {
                         let SpectralProfileData: any;
-                        beforeAll(async () => {
-                            const profile = Stream(CARTA.SpectralProfileData, 1);
-                            const tiles = Stream(CARTA.RasterTileData, 3);
-                            const request = assertItem.setImageChannels[1];
-                            msgController.setChannels(request);
-                            SpectralProfileData = await profile;
-                            const [, tile, end] = await tiles;
-                            expect(tile).toMatchObject({ fileId: request.fileId, stokes: request.stokes });
-                            expect(end).toMatchObject({ syncId: tile.syncId, endSync: true });
-                        }, config.timeout.changeChannel);
+                        test(
+                            'Receive the new Stokes tile and end sync',
+                            async () => {
+                                const profile = Stream(CARTA.SpectralProfileData, 1);
+                                const tiles = Stream(CARTA.RasterTileData, 3);
+                                const request = assertItem.setImageChannels[1];
+                                msgController.setChannels(request);
+                                SpectralProfileData = await profile;
+                                const [, tile, end] = await tiles;
+                                expect(tile).toMatchObject({ fileId: request.fileId, stokes: request.stokes });
+                                expect(end).toMatchObject({ syncId: tile.syncId, endSync: true });
+                            },
+                            config.timeout.changeChannel
+                        );
 
                         test(`SPECTRAL_PROFILE_DATA.region_id = ${assertItem.spectralProfileData[1].regionId}`, () => {
                             expect(SpectralProfileData[0].regionId).toEqual(assertItem.spectralProfileData[1].regionId);

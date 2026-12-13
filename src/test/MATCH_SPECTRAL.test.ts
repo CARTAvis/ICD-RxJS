@@ -282,7 +282,7 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
                 const profiles: CARTA.ISpectralProfileData[] = [];
                 for (const request of assertItem.setSpectralRequirements) {
                     const profile = completeProfile(request);
-                    await msgController.setSpectralRequirements(request);
+                    msgController.setSpectralRequirements(request);
                     profiles.push(await profile);
                 }
                 assertMatchingProfiles(profiles);

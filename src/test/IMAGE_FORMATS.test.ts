@@ -23,15 +23,19 @@ import config from './config.json';
 
 describe.each(imageFormats('M17_SWex'))('M17_SWex image data ($file)', (image) => {
     const client = MessageController.Instance;
-    beforeAll(async () => {
-        await client.connect(TEST_SERVER_URL);
-        await assertBasePath([image]);
-        const initial = Stream(CARTA.RegionHistogramData, 1);
-        const ack = await client.loadFile(image);
-        expect(ack.success).toBe(true);
-        expect(ack.fileInfo.name).toBe(image.file);
-        await initial;
-    }, CONNECTION_TIMEOUT + OPEN_FILE_TIMEOUT);
+    test(
+        'Open the requested image',
+        async () => {
+            await client.connect(TEST_SERVER_URL);
+            await assertBasePath([image]);
+            const initial = Stream(CARTA.RegionHistogramData, 1);
+            const ack = await client.loadFile(image);
+            expect(ack.success).toBe(true);
+            expect(ack.fileInfo.name).toBe(image.file);
+            await initial;
+        },
+        CONNECTION_TIMEOUT + OPEN_FILE_TIMEOUT
+    );
 
     afterAll(() => client.closeConnection());
 
