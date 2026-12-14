@@ -85,7 +85,7 @@ The scientific ICD assertions use committed references calculated from the QA im
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
 The first selected Linux platform uses uv to provision Python 3.13 and recalculates the
 references once per run. Select **Scientific references** in the grouped ICD workflow to
-run the six relevant stages. Fixture verification
+run the seven relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
 values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
 sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
@@ -116,7 +116,39 @@ For the other references, run:
 for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
+python scientific_reference/image_fitting.py --check src/test/fixtures
 ```
+
+#### Gaussian image fitting
+
+Before running the image fitting stage locally, copy both `src/test/fixtures/fitting-*.fits`
+files into the backend's configured `path.save` directory (default `set_QA/tmp`). CI copies
+them into each runner's save folder. To regenerate the images and JSON, replace `--check`
+with `--write` in the fitting command and refresh the backend copies.
+
+The two 32 × 32 images have one source or an overlapping pair, a 1.5 Jy/beam background,
+a 3 × 2 arcsec beam, square one-arcsecond pixels, Gaussian noise (seed 138, standard
+deviation 0.01 Jy/beam) and four masked pixels. SciPy fits the stored finite pixels with
+all parameters free. Coordinates are zero-based. The major-axis position angle runs from
++y toward −x, modulo 180°. Integrated flux in Jy is peak times the product of fitted
+FWHMs divided by the product of beam FWHMs in pixels. CARTA starts from perturbed values
+in reverse order. Each source matches the closest unused centroid, retaining the same
+index for errors and flux.
+
+- The reference uses the normal-scaled median absolute deviation of the finite image.
+  Component uncertainties use beam-correlated Gaussian errors evaluated at the SciPy fit.
+  Background uncertainty uses the diagonal of the inverse Jacobian normal matrix scaled
+  by the larger of that noise estimate and the residual standard error. A central-difference
+  projection checks the covariance independently.
+- Fitted values must be within three reference standard errors of both the inputs and
+  the independent fit. Uncertainties must agree within 5%. Selected model and residual
+  pixels allow three noise standard deviations between solvers. Every pixel also checks
+  the returned Gaussian model, residual and reconstruction within 1e-6 absolute or 2e-6
+  relative error, with exact NaN masks.
+- Fixture verification compares input checksums and masks exactly. SciPy results allow
+  1e-8 relative or 1e-10 absolute differences for solver rounding across platforms.
+
+#### Other image products
 
 - The cursor reference uses both full spectra from `M17_SWex.fits`, with null representing NaN
   in JSON. The ICD test compares the original float32 samples exactly.
