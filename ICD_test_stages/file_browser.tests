@@ -11,5 +11,9 @@ src/test/OPEN_SWAPPED_IMAGES.test.ts
 src/test/CONCAT_STOKES_IMAGES.test.ts
 src/test/CONCAT_STOKES_IMAGES_AXIS_DEGENERACY.test.ts
 src/test/CONCAT_ERROR_MESSAGE.test.ts
-src/test/GET_FILELIST.test.ts
+src/test/OPENFILE_CASA_BEAMTABLE.test.ts
+src/test/OPENFILE_FITS_BEAMTABLE.test.ts
+src/test/OPEN_FITS_GZ.test.ts
 src/test/OPEN_IMAGE_APPEND.test.ts
+src/test/OPEN_IMAGE_CASA_VARIENTS.test.ts
+src/test/OPEN_IMAGE_PV.test.ts

@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout: number = config.timeout.openFile;
 let readFileTimeout: number = config.timeout.readFile;
@@ -24,22 +24,7 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFile: [
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.image',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.hdf5',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFile: imageFormats('M17_SWex'),
     setCursor: {
         fileId: 0,
         point: { x: 1.0, y: 1.0 },
@@ -152,7 +137,7 @@ describe('REGION_HISTOGRAM test: Testing histogram with rectangle regions', () =
                 msgController.closeFile(-1);
                 let fileListResponse = await msgController.getFileList('$BASE', 0);
                 basepath = fileListResponse.directory;
-                assertItem.openFile[index].directory = basepath + '/' + assertItem.openFile[index].directory;
+                openFile.directory = basepath + '/' + openFile.directory;
             });
 
             let regionHistogramData = [];
@@ -226,7 +211,7 @@ describe('REGION_HISTOGRAM test: Testing histogram with rectangle regions', () =
                     test(
                         `REGION_HISTOGRAM_DATA should arrive within ${regionTimeout} ms`,
                         async () => {
-                            await msgController.setHistogramRequirements(assertItem.histogram[index]);
+                            msgController.setHistogramRequirements(assertItem.histogram[index]);
                             RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
                         },
                         regionTimeout

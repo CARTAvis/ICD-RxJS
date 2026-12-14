@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController, ConnectionStatus } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let readFileTimeout = config.timeout.readFile;
 let momentTimeout = config.timeout.moment;
@@ -12,7 +12,6 @@ const setFileId = 200;
 interface AssertItem {
     precisionDigit: number;
     registerViewer: CARTA.IRegisterViewer;
-    openFile: CARTA.IOpenFile;
     momentRequest: CARTA.IMomentRequest;
 }
 
@@ -21,13 +20,6 @@ let assertItem: AssertItem = {
     registerViewer: {
         sessionId: 0,
         clientFeatureFlags: 5,
-    },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
-        hdu: '',
-        fileId: setFileId,
-        renderMode: CARTA.RenderMode.RASTER,
     },
     momentRequest: {
         fileId: setFileId,
@@ -42,10 +34,8 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MOMENTS_GENERATOR_CANCEL: Testing to cancel a moment generator for an image', () => {
-    function sleep(ms) {
-        return new Promise((resolve) => setTimeout(resolve, ms));
-    }
+describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_CANCEL ($file)', (openFile) => {
+    openFile.fileId = setFileId;
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -56,7 +46,7 @@ describe('MOMENTS_GENERATOR_CANCEL: Testing to cancel a moment generator for an 
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Preparation`, () => {
@@ -64,57 +54,40 @@ describe('MOMENTS_GENERATOR_CANCEL: Testing to cancel a moment generator for an 
                 `Open image`,
                 async () => {
                     msgController.closeFile(-1);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                 },
                 readFileTimeout
             );
         });
 
         describe(`Moment generator cancel`, () => {
-            let momentProgressArray = [];
-            let momentProgressReponse: any;
-            let momentResponse: any;
-            let count = 0;
+            let momentResponse: CARTA.IMomentResponse;
             test(
-                `Request a moment progress but cancel after receiving 5 MomentProgress`,
+                'Cancel after five partial progress updates',
                 async () => {
-                    let momentProgressPromise = new Promise((resolve) => {
-                        msgController.momentProgressStream.subscribe({
-                            next: (data) => {
-                                count++;
-                                momentProgressArray.push(data);
-                                if (count == 5) {
-                                    msgController.cancelRequestingMoment(setFileId);
-                                    resolve(momentProgressArray);
-                                }
-                            },
-                        });
-                    });
-                    momentResponse = await msgController.requestMoment(assertItem.momentRequest);
-                    momentProgressReponse = await momentProgressPromise;
+                    const updates = Stream(CARTA.MomentProgress, 5);
+                    const response = msgController.requestMoment(assertItem.momentRequest);
+                    const progress = await updates;
+                    msgController.cancelRequestingMoment(setFileId);
+                    momentResponse = await response;
+                    for (const update of progress) {
+                        expect(update.progress).toBeLessThan(1);
+                    }
                 },
                 momentTimeout
             );
 
-            test(`Assert MomentProgress.progress < 1.0`, () => {
-                momentProgressReponse.map((ack) => {
-                    expect(ack.progress).toBeLessThan(1.0);
-                });
-            });
-
-            test(`Receive no MomentProgress till 500 ms`, (done) => {
+            test(`Receive no MomentProgress till 500 ms`, async () => {
                 let receiveNumberCurrent = msgController.messageReceiving();
-                setTimeout(() => {
-                    let receiveNumberLatter = msgController.messageReceiving();
-                    expect(receiveNumberCurrent).toEqual(receiveNumberLatter);
-                    let checkConnectionStatus = msgController.checkConnectionStatus();
-                    expect(checkConnectionStatus).toEqual(ConnectionStatus.ACTIVE);
-                    done();
-                }, 500);
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                let receiveNumberLatter = msgController.messageReceiving();
+                expect(receiveNumberCurrent).toEqual(receiveNumberLatter);
+                let checkConnectionStatus = msgController.checkConnectionStatus();
+                expect(checkConnectionStatus).toEqual(ConnectionStatus.ACTIVE);
             });
 
             test(`Assert MomentResponse.success = true`, () => {
@@ -147,10 +120,8 @@ describe('MOMENTS_GENERATOR_CANCEL: Testing to cancel a moment generator for an 
                 expect(momentResponse.success).toBe(true);
             });
 
-            test(`Assert openFileAcks[].fileInfo.name = "HD163296_CO_2_1.fits.moment.minimum_coord"`, () => {
-                expect(momentResponse.openFileAcks[0].fileInfo.name).toEqual(
-                    'HD163296_CO_2_1.fits.moment.minimum_coord'
-                );
+            test(`Assert openFileAcks[].fileInfo.name = "${openFile.file}.moment.minimum_coord"`, () => {
+                expect(momentResponse.openFileAcks[0].fileInfo.name).toEqual(`${openFile.file}.moment.minimum_coord`);
             });
 
             test(`Assert openFileAcks[].fileInfoExtended`, () => {

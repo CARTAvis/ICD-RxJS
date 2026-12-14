@@ -1,3 +1,4 @@
+import { filter, firstValueFrom } from 'rxjs';
 import { CARTA } from 'carta-protobuf';
 import { ConnectionStatus, MessageController } from './MessageController';
 import { QUIET_TIME } from './CommonHelpers';
@@ -317,4 +318,13 @@ export async function assertNoResponse(send: () => boolean, quietTime: number) {
     await new Promise((resolve) => setTimeout(resolve, quietTime));
     expect(msgController.messageReceiving()).toEqual(countBefore);
     expect(ConnectionStatus[msgController.checkConnectionStatus()]).toEqual('ACTIVE');
+}
+
+/** Subscribe before the request so a cached response cannot arrive before the listener. */
+export function completeSpectralProfile({ fileId, regionId }: CARTA.ISetSpectralRequirements) {
+    return firstValueFrom(
+        MessageController.Instance.spectralProfileStream.pipe(
+            filter((data) => data.fileId === fileId && data.regionId === regionId && data.progress === 1)
+        )
+    );
 }

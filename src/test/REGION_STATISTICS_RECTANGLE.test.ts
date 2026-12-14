@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let readFileTimeout = config.timeout.readFile;
 let regionTimeout = config.timeout.region;
@@ -25,22 +25,7 @@ let assertItem: AssertItem = {
         sessionId: 0,
         clientFeatureFlags: 5,
     },
-    openFile: [
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.image',
-            fileId: 0,
-            hdu: '0',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: testSubdirectory,
-            file: 'M17_SWex.hdf5',
-            fileId: 0,
-            hdu: '0',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
+    openFile: imageFormats('M17_SWex'),
     addRequiredTiles: {
         fileId: 0,
         compressionQuality: 11,
@@ -326,8 +311,9 @@ describe('REGION_STATISTICS_RECTANGLE: Testing statistics with rectangle regions
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile[0].directory = basepath + '/' + assertItem.openFile[0].directory;
-            assertItem.openFile[1].directory = basepath + '/' + assertItem.openFile[1].directory;
+            for (const file of assertItem.openFile) {
+                file.directory = basepath + '/' + file.directory;
+            }
         });
 
         assertItem.openFile.map((openFile) => {
@@ -381,7 +367,7 @@ describe('REGION_STATISTICS_RECTANGLE: Testing statistics with rectangle regions
                         test(
                             `REGION_STATS_DATA should return within ${regionTimeout} ms`,
                             async () => {
-                                await msgController.setStatsRequirements(assertItem.setStatsRequirements[index]);
+                                msgController.setStatsRequirements(assertItem.setStatsRequirements[index]);
                                 RegionStatsData = await Stream(CARTA.RegionStatsData, 1);
                             },
                             regionTimeout
@@ -409,35 +395,36 @@ describe('REGION_STATISTICS_RECTANGLE: Testing statistics with rectangle regions
                         });
                     });
                 });
-            });
-        });
+                describe(`SET STATS REQUIREMENTS on region #-1`, () => {
+                    let RegionStatsData: any;
+                    test(
+                        `REGION_STATS_DATA should return within ${regionTimeout} ms`,
+                        async () => {
+                            msgController.setStatsRequirements(assertItem.setStatsRequirements[4]);
+                            RegionStatsData = await Stream(CARTA.RegionStatsData, 1);
+                        },
+                        regionTimeout
+                    );
 
-        describe(`SET STATS REQUIREMENTS on region #-1`, () => {
-            let RegionStatsData: any;
-            test(
-                `REGION_STATS_DATA should return within ${regionTimeout} ms`,
-                async () => {
-                    await msgController.setStatsRequirements(assertItem.setStatsRequirements[4]);
-                    RegionStatsData = await Stream(CARTA.RegionStatsData, 1);
-                },
-                regionTimeout
-            );
+                    test(`REGION_STATS_DATA.region_id = ${assertItem.regionStatsData[4].regionId}`, () => {
+                        expect(RegionStatsData[0].regionId).toEqual(assertItem.regionStatsData[4].regionId);
+                    });
 
-            test(`REGION_STATS_DATA.region_id = ${assertItem.regionStatsData[4].regionId}`, () => {
-                expect(RegionStatsData[0].regionId).toEqual(assertItem.regionStatsData[4].regionId);
-            });
-
-            test('Assert & Check REGION_STATS_DATA.statistics', () => {
-                assertItem.regionStatsData[4].statistics.map((stats) => {
-                    if (isNaN(stats.value)) {
-                        expect(
-                            isNaN(RegionStatsData[0].statistics.find((f) => f.statsType === stats.statsType).value)
-                        ).toBe(true);
-                    } else {
-                        expect(
-                            RegionStatsData[0].statistics.find((f) => f.statsType === stats.statsType).value
-                        ).toBeCloseTo(stats.value, assertItem.precisionDigits);
-                    }
+                    test('Assert & Check REGION_STATS_DATA.statistics', () => {
+                        assertItem.regionStatsData[4].statistics.map((stats) => {
+                            if (isNaN(stats.value)) {
+                                expect(
+                                    isNaN(
+                                        RegionStatsData[0].statistics.find((f) => f.statsType === stats.statsType).value
+                                    )
+                                ).toBe(true);
+                            } else {
+                                expect(
+                                    RegionStatsData[0].statistics.find((f) => f.statsType === stats.statsType).value
+                                ).toBeCloseTo(stats.value, assertItem.precisionDigits);
+                            }
+                        });
+                    });
                 });
             });
         });

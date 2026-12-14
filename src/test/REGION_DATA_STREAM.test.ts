@@ -1,17 +1,16 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let connectTimeout = config.timeout.connection;
 let openFileTimeout: number = config.timeout.openFile;
 let readFileTimeout = config.timeout.readFile;
 let regionTimeout = config.timeout.region;
 
 interface AssertItem {
-    openFile: CARTA.IOpenFile;
     setCursor: CARTA.ISetCursor;
     addTilesRequire: CARTA.IAddRequiredTiles;
     setRegion: CARTA.ISetRegion;
@@ -25,13 +24,6 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.image',
-        fileId: 0,
-        hdu: '',
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     setCursor: {
         fileId: 0,
         point: { x: 1.0, y: 1.0 },
@@ -92,7 +84,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
+describe.each(imageFormats('M17_SWex'))('REGION_DATA_STREAM ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -103,7 +95,7 @@ describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         let regionHistogramData = [];
@@ -119,11 +111,11 @@ describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
                         },
                     });
                 });
-                let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                let OpenFileResponse = await msgController.loadFile(openFile);
                 let RegionHistogramData = await regionHistogramDataPromise;
 
                 expect(OpenFileResponse.success).toBe(true);
-                expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
             },
             openFileTimeout
         );
@@ -173,7 +165,7 @@ describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
 
             let SpectralProfileData: CARTA.SpectralProfileData[] = [];
             test(`SPECTRAL_PROFILE_DATA should return within ${regionTimeout} ms`, async () => {
-                await msgController.setSpectralRequirements(assertItem.setSpectralRequirements);
+                msgController.setSpectralRequirements(assertItem.setSpectralRequirements);
                 let SpectralProfileDataResponse = await Stream(CARTA.SpectralProfileData, 1);
                 SpectralProfileData.push(SpectralProfileDataResponse[0]);
             });
@@ -190,7 +182,7 @@ describe('REGION_DATA_STREAM: Testing data streaming after the regions', () => {
             test(
                 `REGION_HISTOGRAM_DATA should returb within ${regionTimeout} ms`,
                 async () => {
-                    await msgController.setHistogramRequirements(assertItem.setHistogramRequirements);
+                    msgController.setHistogramRequirements(assertItem.setHistogramRequirements);
                     let RegionHistDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     RegionHistData.push(RegionHistDataResponse[0]);
                 },

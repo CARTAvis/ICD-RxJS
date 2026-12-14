@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -12,16 +13,11 @@ let vectorOverlayTimeout: number = config.timeout.vectorOverlay;
 interface IVectorOverlayTileDataExt extends CARTA.IVectorOverlayTileData {
     totalAngleImageDataLength?: Number;
     totalIntensityImageDataLength?: Number;
-    selectedAngleImageDataIndex?: Number[];
-    selectedAngleImageDataValue?: Number[];
-    selectedIntensityImageDataIndex?: Number[];
-    selectedIntensityImageDataValue?: Number[];
 }
 
 interface AssertItem {
     registerViewer: CARTA.IRegisterViewer;
     filelist: CARTA.IFileListRequest;
-    openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     setVectorOverlayParameters: CARTA.ISetVectorOverlayParameters[];
     VectorOverlayTileData: IVectorOverlayTileDataExt[];
@@ -33,13 +29,6 @@ let assertItem: AssertItem = {
         clientFeatureFlags: 5,
     },
     filelist: { directory: testSubdirectory },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'M17_SWex.fits',
-        hdu: '0',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesReq: {
         fileId: 0,
         compressionQuality: 11,
@@ -93,10 +82,6 @@ let assertItem: AssertItem = {
                     y: 1,
                 },
             ],
-            selectedAngleImageDataIndex: [0, 11, 67, 1002, 5000, 20002, 30303, 35000],
-            selectedAngleImageDataValue: [70, 187, 187, 192, 0, 192, 127, 0],
-            selectedIntensityImageDataIndex: [0, 11, 67, 1002, 5000, 20002, 30303, 35000],
-            selectedIntensityImageDataValue: [70, 187, 187, 192, 0, 192, 127, 0],
         },
     ],
 };
@@ -106,7 +91,18 @@ function sleep(ms) {
 }
 
 let basepath: string;
-describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD messages with the NONE polarization fits image', () => {
+// Both components use Stokes I. Each pixel averages a 2x2 block starting at (512, 512).
+function checkTile(bytes: Uint8Array) {
+    const pixels = new Float32Array(bytes.slice().buffer);
+    expect(pixels[0]).toBeCloseTo(0.00402322717, 8);
+    expect(pixels[2]).toBeCloseTo(-0.00436376105, 8);
+    expect(pixels[16]).toBeCloseTo(-0.00750802422, 8);
+    for (const index of [250, 1250, 5000, 7575, 8750]) {
+        expect(pixels[index]).toBeNaN();
+    }
+}
+
+describe.each(imageFormats('M17_SWex'))('VECTOR_OVERLAY_NO_POLARIZATION ($file)', (openFile) => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -117,7 +113,7 @@ describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD message
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Initialization: open the image`, () => {
@@ -126,7 +122,7 @@ describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD message
                 async () => {
                     msgController.closeFile(-1);
                     msgController.closeFile(0);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     expect(OpenFileResponse.success).toEqual(true);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                 },
@@ -144,7 +140,7 @@ describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD message
             );
         });
 
-        describe(`Request Vector Overlay ICD messages with NONE polarization fits image (${assertItem.openFile.file})`, () => {
+        describe(`Request Vector Overlay ICD messages with image without polarization (${openFile.file})`, () => {
             let VectorOverlayTileDataArray = [];
             let VectorOverlayTileDataResponse: any;
             test(
@@ -194,11 +190,7 @@ describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD message
                 expect(lastVectorOverlayTileDataResponse.angleTiles[0].imageData.length).toEqual(
                     assertItem.VectorOverlayTileData[0].totalAngleImageDataLength
                 );
-                assertItem.VectorOverlayTileData[0].selectedAngleImageDataIndex.map((data, index) => {
-                    expect(lastVectorOverlayTileDataResponse.angleTiles[0].imageData[data]).toEqual(
-                        assertItem.VectorOverlayTileData[0].selectedAngleImageDataValue[index]
-                    );
-                });
+                checkTile(lastVectorOverlayTileDataResponse.angleTiles[0].imageData);
 
                 expect(lastVectorOverlayTileDataResponse.intensityTiles[0].height).toEqual(
                     assertItem.VectorOverlayTileData[0].intensityTiles[0].height
@@ -218,21 +210,15 @@ describe('VECTOR_OVERLAY_NO_POLARIZATION: Testing the vector overlay ICD message
                 expect(lastVectorOverlayTileDataResponse.intensityTiles[0].imageData.length).toEqual(
                     assertItem.VectorOverlayTileData[0].totalIntensityImageDataLength
                 );
-                assertItem.VectorOverlayTileData[0].selectedIntensityImageDataIndex.map((data, index) => {
-                    expect(lastVectorOverlayTileDataResponse.intensityTiles[0].imageData[data]).toEqual(
-                        assertItem.VectorOverlayTileData[0].selectedIntensityImageDataValue[index]
-                    );
-                });
+                checkTile(lastVectorOverlayTileDataResponse.intensityTiles[0].imageData);
             });
 
-            test(`(Step 3) Clear Vector Overlay ICD`, (done) => {
+            test(`(Step 3) Clear Vector Overlay ICD`, async () => {
                 msgController.setVectorOverlayParameters(assertItem.setVectorOverlayParameters[1]);
                 let receiveNumberCurrent = msgController.messageReceiving();
-                setTimeout(() => {
-                    let receiveNumberLatter = msgController.messageReceiving();
-                    expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 1000 ms
-                    done();
-                }, 500);
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                let receiveNumberLatter = msgController.messageReceiving();
+                expect(receiveNumberCurrent).toEqual(receiveNumberLatter); //Have received number is equal during 1000 ms
             });
         });
 

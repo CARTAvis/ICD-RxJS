@@ -5,6 +5,7 @@ import {
     assertBasePath,
     CONNECTION_TIMEOUT,
     EXPORT_REGION_TIMEOUT,
+    imageFormats,
     IMPORT_REGION_TIMEOUT,
     OPEN_FILE_TIMEOUT,
     READ_FILE_TIMEOUT,
@@ -12,16 +13,16 @@ import {
     SAVE_SUBDIRECTORY,
     SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
 } from './CommonHelpers';
 import { assertRegion, assertRegionIds, describeRegion, ExpectedRegion } from './RegionHelpers';
 
 /**
  * The round trip of FITS_REGION_EXPORT_IMPORT_MATCHING (CRTF) and FITS_DS9_REGION_EXPORT_IMPORT_MATCHING
- * (DS9): regions set on a FITS image are exported in world coordinates and imported again, and have to
- * come back where they were set.
+ * (DS9): regions set on an image are exported in world coordinates and imported again, and have to come
+ * back where they were set. It runs on M17_SWex as FITS, CASA and HDF5, each in a session of its own and
+ * with an export file of its own.
  *
- * The world coordinates are what a FITS image's WCS gives. The exporters write positions in degrees to
+ * The world coordinates are what the image's WCS gives, which is the FITS header's in all three formats. The exporters write positions in degrees to
  * 8 (CRTF) or 9 (DS9) decimals, and sizes in arcseconds to 4 decimals. At 0.4" per pixel, that is at most
  * 0.00013 pixel, and the control points travel as float32, which adds 0.00003 pixel at 600. So the
  * regions have to come back within 0.0005 pixel, and rotations within 0.0005 degree. A writer which kept
@@ -94,18 +95,28 @@ export interface FitsMatchingCase {
     withoutParameters: (line: string) => string;
 }
 
+/** The file type the backend gives each format of M17_SWex */
+const IMAGE_TYPES: Record<string, CARTA.FileType> = {
+    fits: CARTA.FileType.FITS,
+    image: CARTA.FileType.CASA,
+    hdf5: CARTA.FileType.HDF5,
+};
+
 export function describeFitsRegionMatching(matchingCase: FitsMatchingCase) {
+    describe(matchingCase.title, () => {
+        imageFormats('M17_SWex').forEach((openFile) => describeImageRoundTrip(matchingCase, openFile));
+    });
+}
+
+function describeImageRoundTrip(matchingCase: FitsMatchingCase, openFile: CARTA.IOpenFile) {
     const msgController = MessageController.Instance;
-    const openFile: CARTA.IOpenFile = {
-        directory: TEST_SUBDIRECTORY,
-        file: 'M17_SWex.fits',
-        fileId: 0,
-        hdu: '',
-        renderMode: CARTA.RenderMode.RASTER,
-    };
+    const extension = openFile.file.slice(openFile.file.lastIndexOf('.') + 1);
+    const imageType = IMAGE_TYPES[extension];
+    // e.g. M17_SWex_test_world.reg becomes M17_SWex_test_world_hdf5_<run>.reg
+    const dot = matchingCase.file.lastIndexOf('.');
     const exportRegion: CARTA.IExportRegion = {
         directory: SAVE_SUBDIRECTORY,
-        file: runFileName(matchingCase.file),
+        file: runFileName(`${matchingCase.file.slice(0, dot)}_${extension}${matchingCase.file.slice(dot)}`),
         type: matchingCase.type,
         coordType: CARTA.CoordinateType.WORLD,
         fileId: 0,
@@ -114,7 +125,7 @@ export function describeFitsRegionMatching(matchingCase: FitsMatchingCase) {
     const firstImportedId = regions.length + 1;
     const fileType = CARTA.FileType[matchingCase.type];
 
-    describe(matchingCase.title, () => {
+    describe(`on ${openFile.file}`, () => {
         beforeAll(async () => {
             await msgController.connect(TEST_SERVER_URL);
         }, CONNECTION_TIMEOUT);
@@ -135,7 +146,7 @@ export function describeFitsRegionMatching(matchingCase: FitsMatchingCase) {
 
                 expect(openFileAck.success).toBe(true);
                 expect(openFileAck.fileInfo.name).toEqual(openFile.file);
-                expect(openFileAck.fileInfo.type).toEqual(CARTA.FileType.FITS);
+                expect(CARTA.FileType[openFileAck.fileInfo.type]).toEqual(CARTA.FileType[imageType]);
             },
             OPEN_FILE_TIMEOUT
         );

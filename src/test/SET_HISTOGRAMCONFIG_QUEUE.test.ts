@@ -186,7 +186,7 @@ describe('Testing the large image with multi-polygon region and set_histogram_re
                     for (let i = 0; i < assertItem.numBinsArray.length; i++) {
                         assertItem.setHistogramRequirements.histograms[0].numBins = assertItem.numBinsArray[i];
                         msgController.setHistogramRequirements(assertItem.setHistogramRequirements);
-                        await await sleep(repeatSetHistogram);
+                        await sleep(repeatSetHistogram);
                     }
 
                     regionHistogramDataResponse = await regionHistogramDataPromise;

@@ -1,13 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
-import {
-    assertBasePath,
-    CONNECTION_TIMEOUT,
-    OPEN_FILE_TIMEOUT,
-    TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
-} from './CommonHelpers';
+import { assertBasePath, CONNECTION_TIMEOUT, OPEN_FILE_TIMEOUT, TEST_SERVER_URL, imageFormats } from './CommonHelpers';
 import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
 /**
@@ -15,13 +9,6 @@ import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCas
  * false drops the Stokes axis and leaves a 640 x 800 x 25 cube with the same pixels, whose axes are RA, DEC
  * and FREQ.
  */
-const sourceFile: CARTA.IOpenFile = {
-    directory: TEST_SUBDIRECTORY,
-    file: 'M17_SWex.fits',
-    hdu: '',
-    fileId: 0,
-    renderMode: CARTA.RenderMode.RASTER,
-};
 
 /** Planes of M17_SWex.fits, a 640 x 800 x 25 x 1 cube, computed from the file */
 const M17_CHANNEL_0: PlaneStats = {
@@ -74,7 +61,7 @@ const saveCases: SaveCase[] = [
     },
 ];
 
-describe('SAVE_IMAGE_DROP_DEG: Testing save of a whole image without its degenerate axes', () => {
+describe.each(imageFormats('M17_SWex'))('SAVE_IMAGE_DROP_DEG ($file)', (sourceFile) => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);

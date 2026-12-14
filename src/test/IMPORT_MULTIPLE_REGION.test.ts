@@ -305,5 +305,16 @@ describe('IMPORT_MULTIPLE_REGION: Testing the import of several region files int
         IMPORT_REGION_TIMEOUT
     );
 
+    test(
+        `IMPORT_REGION of a region file which does not exist should fail within ${IMPORT_REGION_TIMEOUT} ms, naming the file`,
+        async () => {
+            const { directory, groupId } = assertItem.imageAsRegion;
+            await expect(
+                msgController.importRegion(directory, 'missing-region.crtf', CARTA.FileType.CRTF, groupId)
+            ).rejects.toEqual('Import region failed: File missing-region.crtf does not exist.');
+        },
+        IMPORT_REGION_TIMEOUT
+    );
+
     afterAll(() => msgController.closeConnection());
 });

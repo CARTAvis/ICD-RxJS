@@ -3,7 +3,7 @@ import { describeFitsRegionMatching } from './FitsRegionMatchingHelpers';
 import { DS9_GLOBAL_LINE, DS9_HEADER_PATTERN, withoutDs9Parameters } from './RegionHelpers';
 
 describeFitsRegionMatching({
-    title: 'FITS_DS9_REGION_EXPORT_IMPORT_MATCHING: Testing that regions on a FITS image exported to DS9 in world coordinates import where they were set',
+    title: 'FITS_DS9_REGION_EXPORT_IMPORT_MATCHING: Testing that regions on M17_SWex as FITS, CASA and HDF5 exported to DS9 in world coordinates import where they were set',
     type: CARTA.FileType.DS9_REG,
     file: 'M17_SWex_test_world.reg',
     headerPattern: DS9_HEADER_PATTERN,

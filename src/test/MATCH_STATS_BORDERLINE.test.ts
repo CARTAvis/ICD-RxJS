@@ -19,7 +19,7 @@ interface AssertItem {
     setCursor: CARTA.ISetCursor[];
     setStatsRequirements: CARTA.ISetStatsRequirements[][];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 4,
     registerViewer: {
         sessionId: 0,
@@ -190,7 +190,10 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MATCH_STATS_BORDERLINE: Testing region stats with spatially and spectrally matched images over the image boundary', () => {
+describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_STATS_BORDERLINE (%s)', (file) => {
+    const openFile = template.openFile.map((request) => ({ ...request }));
+    openFile[openFile.length - 1].file = file;
+    const assertItem = { ...template, openFile };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

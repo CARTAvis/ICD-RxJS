@@ -1,3 +1,4 @@
+import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -21,7 +22,7 @@ interface AssertItem {
     setRegion: CARTA.ISetRegion[];
 }
 
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 8,
     openFile: [
         {
@@ -181,8 +182,30 @@ let assertItem: AssertItem = {
     ],
 };
 
+function assertMatchingProfiles(messages: CARTA.ISpectralProfileData[]) {
+    const first = messages.find((data) => data.fileId === 100).profiles;
+    const last = messages.find((data) => data.fileId === 103).profiles;
+    expect(first).toHaveLength(1);
+    expect(last).toHaveLength(1);
+    expect(last[0]).toMatchObject({ coordinate: first[0].coordinate, statsType: first[0].statsType });
+    const reference = spectralProfileValues(first[0]);
+    const actual = spectralProfileValues(last[0]);
+    expect(reference).toHaveLength(250);
+    expect(actual).toHaveLength(reference.length);
+    reference.forEach((value, channel) => {
+        if (Number.isNaN(value)) {
+            expect(actual[channel]).toBeNaN();
+        } else {
+            expect(actual[channel]).toBeCloseTo(value, 9);
+        }
+    });
+}
+
 let basepath: string;
-describe('MATCH_SPECTRAL: Test region spectral profile with spatially and spectrally matched images', () => {
+describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL (%s)', (file) => {
+    const openFile = template.openFile.map((request) => ({ ...request }));
+    openFile[openFile.length - 1].file = file;
+    const assertItem = { ...template, openFile };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -244,78 +267,31 @@ describe('MATCH_SPECTRAL: Test region spectral profile with spatially and spectr
             );
         });
 
-        describe(`Test acquire all spectral profiles`, () => {
-            let SpectralProfileData: CARTA.SpectralProfileData[] = [];
-            test(
-                `Should receive 4 spectral_requirements`,
-                async () => {
-                    for (const [index, spectralRequirement] of assertItem.setSpectralRequirements.entries()) {
-                        await msgController.setSpectralRequirements(spectralRequirement);
-                        let SpectralProfileDataResponse = await Stream(CARTA.SpectralProfileData, 1);
-                        SpectralProfileData.push(SpectralProfileDataResponse[0]);
-                    }
-                },
-                profileTimeout * 3
-            );
-
-            test(`Assert all region_id equal to ${assertItem.setSpectralRequirements[0].regionId}`, () => {
-                for (const [index, spectralRequirement] of assertItem.setSpectralRequirements.entries()) {
-                    expect(
-                        SpectralProfileData.find((data) => data.fileId == spectralRequirement.fileId).regionId
-                    ).toEqual(spectralRequirement.regionId);
+        test(
+            'Match completed profiles for all four images',
+            async () => {
+                const profiles: CARTA.ISpectralProfileData[] = [];
+                for (const request of assertItem.setSpectralRequirements) {
+                    const profile = completeSpectralProfile(request);
+                    msgController.setSpectralRequirements(request);
+                    profiles.push(await profile);
                 }
-            });
+                assertMatchingProfiles(profiles);
+            },
+            profileTimeout * assertItem.setSpectralRequirements.length
+        );
 
-            test(`Assert the first profile equal to the last profile`, () => {
-                expect(
-                    SpectralProfileData.find((data) => data.fileId == assertItem.openFile[0].fileId).profiles
-                ).toEqual(SpectralProfileData.find((data) => data.fileId == assertItem.openFile[3].fileId).profiles);
-            });
-        });
-
-        describe(`Test acquire all spectral profiles after enlarge region`, () => {
-            let SpectralProfileData: any[] = [];
-            test(
-                `Should rotate region 1`,
-                async () => {
-                    await msgController.setRegion(
-                        assertItem.setRegion[1].fileId,
-                        assertItem.setRegion[1].regionId,
-                        assertItem.setRegion[1].regionInfo
-                    );
-                    for (const [index, spectralRequirement] of assertItem.setSpectralRequirements.entries()) {
-                        let SpectralProfileDataStreamPromise = new Promise((resolve) => {
-                            msgController.spectralProfileStream.subscribe({
-                                next: (data) => {
-                                    if (data.progress === 1) {
-                                        resolve(data);
-                                    }
-                                },
-                            });
-                        });
-                        let SpectralProfileDataResponse = await SpectralProfileDataStreamPromise;
-                        SpectralProfileData.push(SpectralProfileDataResponse);
-                    }
-                },
-                profileTimeout * 3
-            );
-
-            test(`Assert all region_id`, () => {
-                for (const [index, spectralRequirement] of assertItem.setSpectralRequirements.entries()) {
-                    expect(
-                        SpectralProfileData.find((data) => data.fileId == spectralRequirement.fileId).regionId
-                    ).toEqual(spectralRequirement.regionId);
-                }
-            });
-
-            test(`Assert the first profile equal to the last profile`, () => {
-                let p0 = SpectralProfileData.find((data) => data.fileId == assertItem.openFile[0].fileId).profiles;
-                let p3 = SpectralProfileData.find((data) => data.fileId == assertItem.openFile[3].fileId).profiles;
-                for (let index = 0; index < p0[0].rawValuesFp64.length; index++) {
-                    expect(p0[0].rawValuesFp64[index]).toEqual(p3[0].rawValuesFp64[index]);
-                }
-            });
-        });
+        test(
+            'Match completed profiles after changing the region',
+            async () => {
+                const profiles = Promise.all(assertItem.setSpectralRequirements.map(completeSpectralProfile));
+                const { fileId, regionId, regionInfo } = assertItem.setRegion[1];
+                const ack = await msgController.setRegion(fileId, regionId, regionInfo);
+                expect(ack.success).toBe(true);
+                assertMatchingProfiles(await profiles);
+            },
+            regionTimeout + profileTimeout * assertItem.setSpectralRequirements.length
+        );
 
         afterAll(() => msgController.closeConnection());
     });

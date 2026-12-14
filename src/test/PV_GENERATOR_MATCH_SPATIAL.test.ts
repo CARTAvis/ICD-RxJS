@@ -26,7 +26,7 @@ interface AssertItem {
     returnPVSpatial: SpatialProfileDataExtend;
 }
 
-let assertItem: AssertItem = {
+const template: AssertItem = {
     registerViewer: {
         sessionId: 0,
         clientFeatureFlags: 5,
@@ -110,7 +110,11 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('PV_GENERATOR_MATCH_SPATIAL:Testing PV generator with two spatially matched images.', () => {
+describe.each(['image', 'hdf5'])('PV_GENERATOR_MATCH_SPATIAL (%s)', (extension) => {
+    const assertItem = {
+        ...template,
+        openFile: [{ ...template.openFile[0] }, { ...template.openFile[1], file: `HD163296_CO_2_1.${extension}` }],
+    };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -239,7 +243,7 @@ describe('PV_GENERATOR_MATCH_SPATIAL:Testing PV generator with two spatially mat
                     expect(regionHistogramDataResponse[0].regionId).toEqual(-1);
                     expect(regionHistogramDataResponse[0].progress).toEqual(1);
                     expect(PVresponse.openFileAck.fileId).toEqual(3);
-                    expect(PVresponse.openFileAck.fileInfo.name).toEqual('HD163296_CO_2_1_pv.image');
+                    expect(PVresponse.openFileAck.fileInfo.name).toEqual(`HD163296_CO_2_1_pv.${extension}`);
                     expect(PVresponse.success).toEqual(true);
                 },
                 PVTimeout

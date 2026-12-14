@@ -232,17 +232,17 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
         test(
             `RasterTileData * 1 + SpatialProfileData * 1 + RasterTileSync *2 (start & end)?`,
             async () => {
-                await msgController.addRequiredTiles(assertItem.initTilesReq);
+                msgController.addRequiredTiles(assertItem.initTilesReq);
                 let RasterTileDataResponse = await Stream(CARTA.RasterTileData, 3);
 
-                await msgController.setCursor(
+                msgController.setCursor(
                     assertItem.initSetCursor.fileId,
                     assertItem.initSetCursor.point.x,
                     assertItem.initSetCursor.point.y
                 );
                 let SpatialProfileDataResponse1 = await Stream(CARTA.SpatialProfileData, 1);
 
-                await msgController.setSpatialRequirements(assertItem.initSpatialReq);
+                msgController.setSpatialRequirements(assertItem.initSpatialReq);
                 let SpatialProfileDataResponse2 = await Stream(CARTA.SpatialProfileData, 1);
             },
             readFileTimeout
@@ -253,7 +253,7 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
             test(
                 `RASTER_TILE_DATA should arrive within ${readFileTimeout} ms`,
                 async () => {
-                    await msgController.setChannels(assertItem.setImageChannel);
+                    msgController.setChannels(assertItem.setImageChannel);
                     let RasterTileDataResponse = await Stream(
                         CARTA.RasterTileData,
                         assertItem.setImageChannel.requiredTiles.tiles.length + 2
@@ -322,7 +322,7 @@ describe('CHECK_RASTER_TILE_DATA: Testing data values at different layers in RAS
                 test(
                     `RASTER_TILE_DATA should arrive within ${readFileTimeout} ms`,
                     async () => {
-                        await msgController.addRequiredTiles(assertItem.addRequiredTilesGroup[index]);
+                        msgController.addRequiredTiles(assertItem.addRequiredTilesGroup[index]);
                         let RasterTileDataResponse = await Stream(
                             CARTA.RasterTileData,
                             assertItem.addRequiredTilesGroup[index].tiles.length + 2

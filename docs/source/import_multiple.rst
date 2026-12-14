@@ -147,3 +147,8 @@ of ``M17_SWex_regionSet1_pix.crtf`` (2 points, 6 rectangles, 6 ellipses and 2 po
 3. Frontend sends: **IMPORT_REGION** of the image ``set_QA/M17_SWex.image``, as type CASA
 
 :red-text:`Check 3:` the import fails with the message "Region importer failed."
+
+4. Frontend sends: **IMPORT_REGION** of ``set_QA/missing-region.crtf``, which does not exist, as type CRTF
+
+:red-text:`Check 4:` the import fails with the message "Import region failed: File missing-region.crtf
+does not exist."

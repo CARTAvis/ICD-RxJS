@@ -4,7 +4,7 @@ Protocol-level integration tests for the [CARTA](https://cartavis.org/) backend,
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) (with npm)
+- [Node.js](https://nodejs.org/) 24 or later (with npm). `.nvmrc` names the version CI uses.
 - A running **carta-backend** instance (local or remote)
 - [Test images](#test-images) for the test stage you want to run
 
@@ -48,13 +48,29 @@ npm test src/test/ACCESS_WEBSOCKET.test.ts
 npm test src/test/ACCESS_CARTA_DEFAULT.test.ts
 ```
 
-To verify supported file formats:
+To check FITS beam table support:
 
 ```shell
-npm test src/test/FILEINFO.test.ts
+npm test src/test/OPENFILE_FITS_BEAMTABLE.test.ts
+```
+
+To compare tile values, spatial profiles, contours and cube histograms across FITS, CASA and HDF5, put `M17_SWex.fits`, `M17_SWex.image` and `M17_SWex.hdf5` in the configured QA directory and run
+
+```shell
+npm test src/test/IMAGE_FORMATS.test.ts
 ```
 
 If a test fails, check the parameters in `config.json` — in particular, the server URL and timeout values (`timeout.readfile`, `timeout.openfile`) — to ensure they match your environment.
+
+## Linting
+
+`npm run lint` checks the code with [Rslint](https://rslint.rs), whose rules are in `rslint.config.mts`, and checks its formatting with Prettier. It needs the ICD messages built (see Build). Every pull request runs it.
+
+## GitHub Actions
+
+The All Stages, ICD tests on ICD-RxJS repo, and Single Stage workflows accept `all` or platform names from `.github/icd_platforms.json` separated by spaces or commas. Each platform runs one dispatch at a time because its jobs share a runner workspace. GitHub queues up to 100 pending runs per platform and cancels new arrivals once that queue is full.
+
+Add each new `src/test/*.test.ts` path to one file under `ICD_test_stages/`. Pull requests and dispatched test runs check for missing, duplicate and stale entries. Run `bash .github/scripts/check_icd_stages.sh` to check locally. Use `imageFormats` from `CommonHelpers.ts` for shared fixtures. Keep format-specific checks such as FITS extensions and CASA beam tables in their own cases.
 
 ## Test images
 

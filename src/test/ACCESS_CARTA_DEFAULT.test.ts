@@ -61,7 +61,7 @@ describe(`ACCESS_CARTA_DEFAULT tests: Testing connections to the backend`, () =>
         });
 
         afterAll(async () => {
-            await msgController.closeConnection();
+            msgController.closeConnection();
         });
     });
 });

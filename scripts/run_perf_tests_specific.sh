@@ -31,6 +31,6 @@ TESTS=(
 )
 
 for test in "${TESTS[@]}"; do
-  npm test "$BASE/$test"
+  ICD_TIMING_REPORT=1 npm test "$BASE/$test"
 done
 
