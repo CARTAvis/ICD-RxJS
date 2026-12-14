@@ -87,7 +87,8 @@ The first selected Linux platform uses uv to provision Python 3.13 and recalcula
 references once per run. Select **Scientific references** in the grouped ICD workflow to
 run the six relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
-values. Input metadata, counts, raw pixels, and NaN masks compare exactly.
+values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
+sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
 
 Using Python 3.13 and the existing QA image, run:
 

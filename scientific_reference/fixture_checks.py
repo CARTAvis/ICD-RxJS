@@ -47,7 +47,9 @@ def first_difference(committed, calculated, rounded_fields=(), path=()):
 
     if type(calculated) is float and type(committed) in (int, float):
         if any(field in rounded_fields for field in path):
-            if math.isclose(committed, calculated, rel_tol=1e-14, abs_tol=2e-12):
+            # Sky separation combines two WCS transforms and scales degrees to arcseconds.
+            absolute = 1e-10 if "offsetsArcsec" in path else 2e-12
+            if math.isclose(committed, calculated, rel_tol=1e-14, abs_tol=absolute):
                 return None
         elif committed == calculated:
             return None

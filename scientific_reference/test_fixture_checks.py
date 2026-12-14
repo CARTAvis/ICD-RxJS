@@ -25,3 +25,11 @@ class FixtureChecksTest(unittest.TestCase):
     def test_reports_extra_fields_and_array_lengths(self):
         self.assertEqual(first_difference({"source": {}, "extra": 4}, {"source": {}}), "fixture.extra: unexpected field")
         self.assertEqual(first_difference({"bins": [1, 2]}, {"bins": [1]}), "bins: committed length 2, calculated length 1")
+
+    def test_pv_angular_separation_rounding_across_platforms(self):
+        mac = {"offsetsArcsec": [-4.000000489315195]}
+        linux = {"offsetsArcsec": [-4.00000048932092]}
+        fields = {"offsetsArcsec"}
+        self.assertIsNone(first_difference(mac, linux, fields))
+        self.assertIsNotNone(first_difference(mac, {"offsetsArcsec": [-4.00000049]}, fields))
+        self.assertIsNotNone(first_difference({"rows": [0.0]}, {"rows": [6e-12]}, {"rows"}))
