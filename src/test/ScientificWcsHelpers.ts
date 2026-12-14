@@ -1,7 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { runFileName } from './CommonHelpers';
 import { MessageController } from './MessageController';
-import { headerEntry, openSavedImage, saveImage } from './SaveImageHelpers';
+import { computedEntry, headerEntry, openSavedImage, saveImage } from './SaveImageHelpers';
 import type moment from './fixtures/small-moment-map.json';
 import type pv from './fixtures/pv-diagram.json';
 
@@ -38,6 +38,18 @@ export async function assertSkyCoordinates(fileId: number, frame: string, sky: t
     }
 }
 
+/** CARTA reports a single velocity or the two endpoints to four decimal places. */
+export function assertRadioVelocity(ack: CARTA.IOpenFileAck, velocities: number[]) {
+    expect(computedEntry(ack, 'Velocity definition')).toEqual('RADIO');
+    const first = velocities[0].toFixed(4);
+    if (velocities.length === 1) {
+        expect(computedEntry(ack, 'Velocity')).toEqual(`${first} (km/s)`);
+    } else {
+        const last = velocities[velocities.length - 1].toFixed(4);
+        expect(computedEntry(ack, 'Velocity range')).toEqual(`[${first}, ${last}] (km/s)`);
+    }
+}
+
 // These QA cubes have independent axes. FITS defaults omitted PC entries to identity.
 function assertSpectrum(
     ack: CARTA.IOpenFileAck,
@@ -66,8 +78,8 @@ function assertSpectrum(
         // ICD header values are rounded to 0.1 Hz at 230 GHz.
         const actual = frequency + (channel + 1 - referencePixel) * increment;
         expect(Math.abs(actual - hz)).toBeLessThan(0.1);
-        expect(Math.abs(299792.458 * (1 - actual / rest) - expected.velocitiesKmS[channel])).toBeLessThan(1e-6);
     }
+    assertRadioVelocity(ack, expected.velocitiesKmS);
 }
 
 export function assertPvCoordinates(ack: CARTA.IOpenFileAck, expected: typeof pv.coordinates, reverse: boolean) {

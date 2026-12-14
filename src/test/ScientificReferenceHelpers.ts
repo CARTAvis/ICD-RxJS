@@ -7,7 +7,7 @@ import { Stream } from './MyClient';
 export async function readReferenceTile(controller: MessageController, fileId: number, channel?: number) {
     const stream = Stream(CARTA.RasterTileData, 3);
     const requiredTiles = { fileId, tiles: [0], compressionType: CARTA.CompressionType.NONE };
-    if (channel === undefined || channel === 0) {
+    if (channel === undefined) {
         controller.addRequiredTiles(requiredTiles);
     } else {
         controller.setChannels({ fileId, channel, stokes: 0, requiredTiles });

@@ -10,7 +10,7 @@ from astropy import units as u
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from fixture_checks import first_difference
+from fixture_checks import first_difference, fixture_json
 
 
 def json_values(values):
@@ -27,6 +27,42 @@ def cursor_profiles(hdu):
     }
 
 
+def spectrum_moments(spectrum, velocity, minimum, maximum):
+    channel_width = abs(velocity[1] - velocity[0])
+    mask = np.isfinite(spectrum) & (spectrum >= minimum) & (spectrum <= maximum)
+    values = spectrum[mask].astype(np.float64)
+    coords = velocity[mask]
+    moments = [np.nan] * 13
+    if values.size:
+        mean = values.mean()
+        weighted = np.average(coords, weights=values)
+        moments[0] = mean
+        moments[1] = values.sum() * channel_width
+        moments[2] = weighted
+        variance = np.average((coords - weighted) ** 2, weights=values)
+        if values.size > 1 and variance > 0:
+            moments[3] = np.sqrt(variance)
+        moments[4] = np.median(values)
+        # Median coordinate is the first channel to reach half the included intensity.
+        cumulative = np.cumsum(values)
+        moments[5] = coords[np.searchsorted(cumulative, cumulative[-1] / 2)]
+        if values.size > 1:
+            moments[6] = values.std(ddof=1)
+        moments[7] = np.sqrt(np.mean(values ** 2))
+        moments[8] = np.mean(np.abs(values - mean))
+        maximum_index = values.argmax()
+        minimum_index = values.argmin()
+        moments[9:13] = [values[maximum_index], coords[maximum_index], values[minimum_index], coords[minimum_index]]
+    return json_values(moments)
+
+
+def region_sums(region):
+    finite = np.isfinite(region)
+    totals = np.sum(np.where(finite, region, 0), axis=(1, 2), dtype=np.float64)
+    totals[~finite.any(axis=(1, 2))] = np.nan
+    return json_values(totals)
+
+
 def moment_maps(hdu):
     start, end = 73, 114
     center_x, center_y = 218, 218
@@ -36,45 +72,20 @@ def moment_maps(hdu):
     channels = np.arange(start, end + 1)
     frequency = WCS(hdu.header, fix=False).spectral.pixel_to_world_values(channels) * u.Hz
     velocity = frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(rest_frequency * u.Hz))
-    channel_width = abs(velocity[1] - velocity[0])
-
     samples = []
-    for x, y in [(210, 218), (218, 218), (224, 210), (232, 228), (238, 220), (118, 118)]:
+    for x, y in [(210, 218), (218, 218), (224, 210), (232, 228), (238, 220), (118, 118), (195, 126)]:
         spectrum = hdu.section[0, start:end + 1, y, x]
-        mask = np.isfinite(spectrum) & (spectrum >= minimum) & (spectrum <= maximum)
-        values = spectrum[mask].astype(np.float64)
-        coords = velocity[mask]
-        moments = [None] * 13
-        if values.size:
-            mean = values.mean()
-            weighted = np.average(coords, weights=values)
-            moments[0] = mean
-            moments[1] = values.sum() * channel_width
-            moments[2] = weighted
-            moments[3] = np.sqrt(np.average((coords - weighted) ** 2, weights=values))
-            moments[4] = np.median(values)
-            # Median coordinate is the first channel to reach half the included intensity.
-            cumulative = np.cumsum(values)
-            moments[5] = coords[np.searchsorted(cumulative, cumulative[-1] / 2)]
-            if values.size > 1:
-                moments[6] = values.std(ddof=1)
-            moments[7] = np.sqrt(np.mean(values ** 2))
-            moments[8] = np.mean(np.abs(values - mean))
-            maximum_index = values.argmax()
-            minimum_index = values.argmin()
-            moments[9:13] = [values[maximum_index], coords[maximum_index], values[minimum_index], coords[minimum_index]]
         samples.append({
             "x": x - (center_x - half_size),
             "y": y - (center_y - half_size),
-            "values": json_values([value if value is not None else np.nan for value in moments]),
+            "values": spectrum_moments(spectrum, velocity, minimum, maximum),
         })
 
     region = hdu.section[
         0, :, center_y - half_size:center_y + half_size + 1, center_x - half_size:center_x + half_size + 1
     ]
-    region_sum = np.sum(np.where(np.isfinite(region), region, 0), axis=(1, 2), dtype=np.float64)
     return {
-        "regionSum": json_values(region_sum),
+        "regionSum": region_sums(region),
         "center": {"x": center_x, "y": center_y},
         "size": {"x": half_size * 2, "y": half_size * 2},
         "spectralRange": {"min": start, "max": end},
@@ -110,15 +121,30 @@ def pv_coordinates(hdu, start, end, points, positions):
     }
 
 
+def finite_mean(pixels):
+    finite = np.isfinite(pixels)
+    counts = finite.sum(axis=-1)
+    averages = np.full(counts.shape, np.nan)
+    totals = np.where(finite, pixels, 0).sum(axis=-1, dtype=np.float64)
+    np.divide(totals, counts, out=averages, where=counts > 0)
+    return averages
+
+
+def vertical_rows(cut):
+    # Average across x, then follow the offset axis from top to bottom.
+    return [json_values(row[::-1]) for row in finite_mean(cut)]
+
+
 def vertical_pv(hdu):
     # The M17 mask boundary cuts through y=145 and varies between channels.
     x, bottom, top = 210, 135, 155
-    cut = hdu.section[0, :, bottom:top + 1, x]
+    cut = hdu.section[0, :, bottom:top + 1, x - 1:x + 2]
     points = [{"x": x, "y": bottom}, {"x": x, "y": top}]
     return {
         "coordinates": pv_coordinates(hdu, 0, len(cut) - 1, points, top - bottom + 1),
         "points": points,
-        "rows": [json_values(row[::-1]) for row in cut],
+        "rows": vertical_rows(cut[:, :, 1:2]),
+        "wideRows": vertical_rows(cut),
     }
 
 
@@ -138,6 +164,31 @@ def pv_diagram(hdu):
     }
 
 
+def ellipse_mask(shape, center, radii):
+    y, x = np.ogrid[:shape[0], :shape[1]]
+    # The ICD ellipse angle is measured from +y.
+    return ((y - center["y"]) / radii["x"]) ** 2 + ((x - center["x"]) / radii["y"]) ** 2 <= 1
+
+
+def masked_statistics(plane, mask, pixel_area, beam_area):
+    pixels = plane[mask & np.isfinite(plane)].astype(np.float64)
+    total = pixels.sum()
+    # casacore squares float32 pixels before accumulating in double precision.
+    sum_sq = np.sum(np.square(pixels, dtype=np.float32), dtype=np.float64)
+    return {
+        "NumPixels": pixels.size,
+        "Sum": total,
+        "Mean": pixels.mean(),
+        "RMS": np.sqrt(sum_sq / pixels.size),
+        "Sigma": np.std(pixels, ddof=1),
+        "SumSq": sum_sq,
+        "Min": pixels.min(),
+        "Max": pixels.max(),
+        "Extrema": pixels[np.argmax(abs(pixels))],
+        "FluxDensity": total * pixel_area / beam_area,
+    }
+
+
 def region_statistics(hdu):
     header = hdu.header
     pixel_area = abs(np.linalg.det(WCS(header, fix=False).celestial.pixel_scale_matrix))
@@ -148,34 +199,21 @@ def region_statistics(hdu):
     rectangle = {"x": 10, "y": 10}
     ellipse = {"x": 4.3, "y": 2.7}
     vertices = [{"x": 207, "y": 460}, {"x": 219, "y": 461}, {"x": 213, "y": 471}]
-    dx, dy = x - center["x"], y - center["y"]
-    box = (abs(dx) <= rectangle["x"] / 2) & (abs(dy) <= rectangle["y"] / 2)
-    # The ICD ellipse sizes are major and minor radii. Its angle is measured from +y.
-    oval = (dy / ellipse["x"]) ** 2 + (dx / ellipse["y"]) ** 2 <= 1
+    # This box crosses the NaN boundary and its largest absolute value is negative.
+    edge = {"x": 210, "y": 145}
+    box = (abs(x - edge["x"]) <= rectangle["x"] / 2) & (abs(y - edge["y"]) <= rectangle["y"] / 2)
+    oval = ellipse_mask(plane.shape, center, ellipse)
     triangle = np.ones(plane.shape, dtype=bool)
     for a, b in zip(vertices, vertices[1:] + vertices[:1], strict=True):
         triangle &= (b["x"] - a["x"]) * (y - a["y"]) >= (b["y"] - a["y"]) * (x - a["x"])
 
     cases = []
     for kind, points, mask in (
-        ("RECTANGLE", [center, rectangle], box),
+        ("RECTANGLE", [edge, rectangle], box),
         ("ELLIPSE", [center, ellipse], oval),
         ("POLYGON", vertices, triangle),
     ):
-        pixels = plane[mask & np.isfinite(plane)].astype(np.float64)
-        total = pixels.sum()
-        stats = {
-            "NumPixels": pixels.size,
-            "Sum": total,
-            "Mean": pixels.mean(),
-            "RMS": np.sqrt(np.mean(pixels ** 2)),
-            "Sigma": np.std(pixels, ddof=1),
-            "SumSq": np.sum(pixels ** 2),
-            "Min": pixels.min(),
-            "Max": pixels.max(),
-            "Extrema": pixels[np.argmax(abs(pixels))],
-            "FluxDensity": total * pixel_area / beam_area,
-        }
+        stats = masked_statistics(plane, mask, pixel_area, beam_area)
         cases.append({"kind": kind, "points": points, "stats": {key: float(value) for key, value in stats.items()}})
     return {"cases": cases}
 
@@ -218,7 +256,7 @@ def small_moment_map(hdu):
     x, y, radius = 190, 280, 6
     start, end = 73, 114
     rest_frequency = 230_538_000_000
-    minimum, maximum = 0.1, 1.0
+    minimum, maximum = 0.1, 0.13
     data = hdu.section[0, start:end + 1, y - radius:y + radius + 1, x - radius:x + radius + 1]
     mask = np.isfinite(data) & (data >= minimum) & (data <= maximum)
     wcs = WCS(hdu.header, fix=False)
@@ -275,10 +313,7 @@ def wide_pv_diagram(hdu):
         across = (y - x) / np.sqrt(2)
         aperture = (abs(along) <= width / 2) & (abs(across) <= width / 2)
         pixels = cube[:, aperture]
-        finite = np.isfinite(pixels)
-        counts = finite.sum(axis=1)
-        averages = np.full(counts.shape, np.nan)
-        np.divide(np.where(finite, pixels, 0).sum(axis=1), counts, out=averages, where=counts > 0)
+        averages = finite_mean(pixels)
         # The ICD request reverses the output axes, so channel is the fastest-varying axis.
         rows.append(json_values(averages))
     points = [{"x": lo, "y": lo}, {"x": hi, "y": hi}]
@@ -307,7 +342,7 @@ PRODUCTS = {
 # the last few digits across NumPy builds and platform math libraries.
 PV_ROUNDING = {"frequenciesHz", "velocitiesKmS", "offsetsArcsec"}
 ROUNDED_FIELDS = {
-    "vertical-pv": PV_ROUNDING,
+    "vertical-pv": PV_ROUNDING | {"wideRows"},
     "moment-maps": {"regionSum", "values"},
     "small-moment-map": {"rows", "excludedRows", "unmaskedRows", "raDeg", "decDeg", "frequenciesHz", "velocitiesKmS"},
     "pv-diagram": {"rows"} | PV_ROUNDING,
@@ -388,7 +423,7 @@ def main():
     fixture = args.fixture_directory / f"{args.product}.json"
     expected = reference(args.qa_directory, args.product)
     if args.write:
-        fixture.write_text(json.dumps(expected, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        fixture.write_text(fixture_json(expected), encoding="utf-8")
         return
 
     committed = json.loads(fixture.read_text(encoding="utf-8"))

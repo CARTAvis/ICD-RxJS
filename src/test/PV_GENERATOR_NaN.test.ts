@@ -219,26 +219,29 @@ describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) =
             });
         });
 
-        test(
-            'Vertical PV cut preserves the channel-dependent NaN boundary',
-            async () => {
+        test.each([
+            { aperture: 1, rows: reference.rows },
+            { aperture: 3, rows: reference.wideRows },
+        ])(
+            'Vertical PV cut of width $aperture preserves the channel-dependent NaN boundary',
+            async ({ aperture, rows }) => {
                 const fileId = openFile.fileId;
                 const region = await msgController.setRegion(fileId, -1, {
                     regionType: CARTA.RegionType.LINE,
                     controlPoints: reference.points,
                 });
                 expect(region.success).toBe(true);
-                const response = await msgController.requestPV({ fileId, regionId: region.regionId, width: 1 });
+                const response = await msgController.requestPV({ fileId, regionId: region.regionId, width: aperture });
                 expect(response.success).toBe(true);
                 const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
                 assertPvCoordinates(response.openFileAck, reference.coordinates, false);
-                if (openFile.file === reference.source.file) {
+                if (aperture === 1 && openFile.file === reference.source.file) {
                     const saved = await reopenFits(response.openFileAck, 'vertical-pv', 89);
                     assertPvCoordinates(saved, reference.coordinates, false);
                 }
-                expect(height).toEqual(reference.rows.length);
-                expect(width).toEqual(reference.rows[0].length);
-                for (const [channel, row] of reference.rows.entries()) {
+                expect(height).toEqual(rows.length);
+                expect(width).toEqual(rows[0].length);
+                for (const [channel, row] of rows.entries()) {
                     for (const [offset, expected] of row.entries()) {
                         assertReferencePixel(
                             values[channel * width + offset],

@@ -1,4 +1,4 @@
-import { assertSkyCoordinates } from './ScientificWcsHelpers';
+import { assertRadioVelocity, assertSkyCoordinates } from './ScientificWcsHelpers';
 import { CARTA } from 'carta-protobuf';
 import {
     assertBasePath,
@@ -63,7 +63,8 @@ describe('Saved FITS crop agrees with the source pixels and WCS', () => {
         async () => {
             expect(imageShape(saved)).toEqual(reference.shape);
             expect(reference.axes.map((_, axis) => headerEntry(saved, `CTYPE${axis + 1}`))).toEqual(reference.axes);
-            for (const [channel, plane] of reference.planes.entries()) {
+            // Read back to channel zero after a different channel.
+            for (const [channel, plane] of Array.from(reference.planes.entries()).reverse()) {
                 const { width, height, values } = await readReferenceTile(controller, savedId, channel);
                 expect([width, height]).toEqual(reference.shape.slice(0, 2));
                 expect(Array.from(values)).toEqual(plane.map((value) => value ?? NaN));
@@ -92,9 +93,8 @@ describe('Saved FITS crop agrees with the source pixels and WCS', () => {
         reference.frequenciesHz.forEach((expected, channel) => {
             const frequency = referenceFrequency + (channel + 1 - referencePixel) * channelWidth;
             expect(Math.abs(frequency - expected)).toBeLessThan(0.2);
-            const radioVelocity = 299792.458 * (1 - frequency / rest);
-            expect(Math.abs(radioVelocity - reference.velocitiesKmS[channel])).toBeLessThan(1e-6);
         });
+        assertRadioVelocity(saved, reference.velocitiesKmS);
     });
 
     test(

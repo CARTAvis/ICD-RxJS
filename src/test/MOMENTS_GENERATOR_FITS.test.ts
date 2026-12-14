@@ -320,28 +320,28 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
             });
         });
 
-        test(
-            'Moment map pixels agree with the FITS reference',
-            async () => {
-                for (const [index, moment] of assertItem.momentRequest.moments.entries()) {
-                    const { width, height, values } = await readReferenceTile(
-                        msgController,
-                        momentResponse.openFileAcks[index].fileId
+        test.each(
+            assertItem.momentRequest.moments.map((moment, index) => ({ moment, index, name: momentName[index] }))
+        )(
+            'Moment map pixels agree with the FITS reference ($name)',
+            async ({ index, moment, name }) => {
+                const { width, height, values } = await readReferenceTile(
+                    msgController,
+                    momentResponse.openFileAcks[index].fileId
+                );
+                expect(width).toEqual(reference.size.x + 1);
+                expect(height).toEqual(reference.size.y + 1);
+                for (const sample of reference.samples) {
+                    assertReferencePixel(
+                        values[sample.y * width + sample.x],
+                        sample.values[moment],
+                        `Moment ${name} at (${sample.x}, ${sample.y})`,
+                        // The backend subtracts two float32 spectral second-moment terms.
+                        moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD ? 1e-5 : undefined
                     );
-                    expect(width).toEqual(reference.size.x + 1);
-                    expect(height).toEqual(reference.size.y + 1);
-                    for (const sample of reference.samples) {
-                        assertReferencePixel(
-                            values[sample.y * width + sample.x],
-                            sample.values[moment],
-                            `Moment ${momentName[index]} at (${sample.x}, ${sample.y})`,
-                            // The backend subtracts two float32 spectral second-moment terms.
-                            moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD ? 1e-5 : undefined
-                        );
-                    }
                 }
             },
-            readFileTimeout * assertItem.momentRequest.moments.length
+            readFileTimeout
         );
 
         test.each([

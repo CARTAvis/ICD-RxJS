@@ -1,6 +1,22 @@
 """Compare fixture values while allowing platform rounding in selected calculations."""
 
+import json
 import math
+import re
+
+
+def fixture_json(data):
+    """Keep numeric rows together and wrap long profiles and histogram counts."""
+    def compact(match):
+        values = match.group(2).split(",")
+        rows = [", ".join(v.strip() for v in values[i:i + 32]) for i in range(0, len(values), 32)]
+        indent = match.group(1)
+        if len(rows) == 1:
+            return "[" + rows[0] + "]"
+        return "[\n" + indent + (",\n" + indent).join(rows) + "\n" + indent[:-2] + "]"
+
+    pretty = json.dumps(data, indent=2, allow_nan=False)
+    return re.sub(r"\[\n( +)([-+0-9.eEnul,\s]+)\]", compact, pretty) + "\n"
 
 
 def first_difference(committed, calculated, rounded_fields=(), path=()):

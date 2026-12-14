@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
-from fixture_checks import first_difference
+from fixture_checks import first_difference, fixture_json
 
 
 def valid_planes(hdu):
@@ -47,7 +47,7 @@ def calculate(hdu):
     # CARTA represents automatic bounds and bin geometry as float32.
     height, width = hdu.shape[-2:]
     num_bins = max(math.isqrt(height * width), 2)
-    bin_width = (upper - lower) / np.float32(num_bins)
+    bin_width = np.float32((float(upper) - float(lower)) / num_bins)
     bins = np.zeros(num_bins, dtype=np.int64)
     squared_deviations = []
     for plane in valid_planes(hdu):
@@ -91,7 +91,7 @@ def main():
 
     expected = reference(args.image)
     if args.write:
-        args.fixture.write_text(json.dumps(expected, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        args.fixture.write_text(fixture_json(expected), encoding="utf-8")
         return
 
     actual = json.loads(args.fixture.read_text(encoding="utf-8"))

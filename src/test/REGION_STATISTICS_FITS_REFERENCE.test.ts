@@ -9,7 +9,6 @@ import {
 } from './CommonHelpers';
 import { MessageController } from './MessageController';
 import { openImage } from './SaveImageHelpers';
-import { assertReferencePixel } from './ScientificReferenceHelpers';
 import reference from './fixtures/region-statistics.json';
 
 describe('Region statistics agree with independent FITS masks', () => {
@@ -65,10 +64,12 @@ describe('Region statistics agree with independent FITS masks', () => {
                 for (const [name, expected] of Object.entries(stats)) {
                     const type = CARTA.StatsType[name as keyof typeof CARTA.StatsType];
                     const value = actual.statistics.find((entry) => entry.statsType === type)?.value;
-                    if (type === CARTA.StatsType.NumPixels) {
+                    if (['NumPixels', 'Min', 'Max', 'Extrema'].includes(name)) {
                         expect(value).toEqual(expected);
                     } else {
-                        assertReferencePixel(value, expected, `${kind} ${name}`, 1e-9);
+                        expect(Math.abs(value - expected)).toBeLessThanOrEqual(
+                            Math.max(1e-14, Math.abs(expected) * 1e-10)
+                        );
                     }
                 }
             },
