@@ -70,37 +70,43 @@ OPEN_IMAGE_APPEND
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/OPEN_IMAGE_APPEND.test.ts>`__.
 
-This test verifies opening multiple image files sequentially without closing previous ones, confirming that multiple files can be open simultaneously.
+This test verifies opening images one after another without closing the ones before, as the
+frontend's "Append" does, and that the ones before stay open. The images are M17_SWex in four formats,
+which hold the same data.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``) for 4 files
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``), then for each file in ``set_QA`` in turn,
+   **OPEN_FILE**, then **SET_IMAGE_CHANNELS** of channel 0 with tile 0 (ZFP, quality 11):
 
-   .. code-block:: protobuf
+   .. code-block:: text
 
-     file = "M17_SWex.fits", file_id = 0
-     file = "M17_SWex.image", file_id = 1
-     file = "M17_SWex.miriad", file_id = 2
-     file = "M17_SWex.hdf5", file_id = 3
+     M17_SWex.fits    file_id = 0
+     M17_SWex.image   file_id = 1
+     M17_SWex.miriad  file_id = 2
+     M17_SWex.hdf5    file_id = 3
 
-2. For each file, Backend returns: **OPEN_FILE_ACK** and **REGION_HISTOGRAM_DATA**
+:red-text:`Check 1:` for each file:
 
-:red-text:`Check 1:` for each file, the OPEN_FILE_ACK should satisfy:
+   - OPEN_FILE_ACK has success = True, no message, its file id, its name, its type (FITS, CASA, MIRIAD,
+     HDF5), and width 640, height 800, depth 25 and 1 Stokes
 
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.fileId matches expected file_id
+   - REGION_HISTOGRAM_DATA has its file id, region_id = -1, channel 0, stokes 0, progress = 1 and 715
+     bins
 
-3. For each file, Frontend sends: **SET_IMAGE_CHANNELS** with **ADD_REQUIRED_TILES** (tile [0], ZFP quality 11)
+   - RASTER_TILE_DATA is a sync message, the tile and another sync message, all of its file id,
+     channel 0 and stokes 0. The tile is x = 0, y = 0, layer 0, 160 x 200 (the whole image downsampled
+     by 4), ZFP, quality 11, with image data and NaN encodings
 
-4. Backend returns: **RASTER_TILE_DATA**
+:red-text:`Check 2:` the histogram and tile of each of files 1 to 3 are those of file 0: the bin width,
+first bin centre, mean and standard deviation to 7 significant digits, the bins within 1 count with
+the same total, and the tile's image data and NaN encodings the same bytes. FITS, CASA and MIRIAD agree
+exactly; HDF5's statistics differ in their last digits, which moves a few pixels to the next bin
 
-:red-text:`Check 2:` the RASTER_TILE_DATA for each file should satisfy:
+2. With all four open, Frontend sends: **SET_IMAGE_CHANNELS** of channel 12 with tile 0, for each file
 
-   - Tile dimensions: width = 160, height = 200 for all files
-   - imageData.length > 0
-   - nanEncodings.length > 0
-
-:red-text:`Check 3:` REGION_HISTOGRAM_DATA for each file should satisfy:
-
-   - regionId = -1, stokes = 0, progress = 1
+:red-text:`Check 3:` each file sends its RASTER_TILE_DATA (as in Check 1, for channel 12) and its
+REGION_HISTOGRAM_DATA of channel 12. The four histograms are the same, as in Check 2, and differ from
+those of channel 0. The four tiles have the same image data and NaN encodings, and their image data
+differs from that of channel 0, so a tile of channel 0 sent again as channel 12 fails
 
 OPEN_IMAGE_CASA_VARIENTS
 ~~~~~~~~~~~~~~~~~~~~~~~~~
