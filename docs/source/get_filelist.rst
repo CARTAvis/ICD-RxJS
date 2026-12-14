@@ -51,9 +51,13 @@ among its subdirectories. Its directory is ``<base path>``
    - FILE_LIST_RESPONSE has success = True and no message; its directory is ``<base path>/set_QA``,
      and its parent ``<base path>``, or ``.`` when the base folder is the top-level folder
 
-   - its files include ``M17_SWex.fits`` (type FITS, 51393600 bytes), ``M17_SWex.image`` (CASA),
-     ``M17_SWex.miriad`` (MIRIAD) and ``M17_SWex.hdf5`` (HDF5, 185333128 bytes). The CASA and MIRIAD
-     images are folders, but are listed as files of their type
+   - its files include ``M17_SWex.fits`` (type FITS), ``M17_SWex.image`` (CASA), ``M17_SWex.miriad``
+     (MIRIAD) and ``M17_SWex.hdf5`` (HDF5, 185333128 bytes). The CASA and MIRIAD images are folders, but
+     are listed as files of their type
+
+   - the size of ``M17_SWex.fits`` is a whole number of 2880-byte FITS blocks, more than its 51200640
+     bytes of data. Its header differs between copies of the image (one with 2315 HISTORY cards is 64
+     blocks longer than one without), so its exact size is not checked
 
    - its subdirectories include ``regionTest`` and ``carta_artificial_catalog``, and none of the four
      images

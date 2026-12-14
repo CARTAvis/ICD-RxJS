@@ -28,7 +28,16 @@ interface ExpectedFile {
     type: CARTA.FileType;
     /** Omitted for an image which is a folder, whose size the backend sums from its files */
     size?: number;
+    /**
+     * For a FITS file, the bytes of its data, padded to whole blocks, in place of an exact size. The
+     * header in front of the data varies between copies of the same image: M17_SWex.fits is 67 blocks
+     * longer where its 2315 HISTORY cards were kept than where they were stripped.
+     */
+    fitsDataBytes?: number;
 }
+
+/** A FITS file is made of blocks of this many bytes */
+const FITS_BLOCK = 2880;
 
 interface FailingList {
     title: string;
@@ -41,7 +50,8 @@ interface FailingList {
 
 /** The four formats of M17_SWex, which most of the tests open */
 const M17_FILES: ExpectedFile[] = [
-    { name: 'M17_SWex.fits', type: CARTA.FileType.FITS, size: 51393600 },
+    // 640 x 800 pixels x 25 channels of float32, padded to 17778 blocks
+    { name: 'M17_SWex.fits', type: CARTA.FileType.FITS, fitsDataBytes: 17778 * FITS_BLOCK },
     { name: 'M17_SWex.image', type: CARTA.FileType.CASA },
     { name: 'M17_SWex.miriad', type: CARTA.FileType.MIRIAD },
     { name: 'M17_SWex.hdf5', type: CARTA.FileType.HDF5, size: 185333128 },
@@ -127,6 +137,11 @@ describe('GET_FILELIST: Testing the file list of the base folder, of folders bel
             expect(CARTA.FileType[file.type]).toEqual(CARTA.FileType[expected.type]);
             if (expected.size !== undefined) {
                 expect(Number(file.size)).toEqual(expected.size);
+            }
+            if (expected.fitsDataBytes !== undefined) {
+                // Whole blocks: the data, and a header of at least one block
+                expect(Number(file.size) % FITS_BLOCK).toEqual(0);
+                expect(Number(file.size)).toBeGreaterThan(expected.fitsDataBytes);
             }
         });
     });
