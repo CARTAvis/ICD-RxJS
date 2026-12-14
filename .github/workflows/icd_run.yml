@@ -31,6 +31,7 @@ jobs:
     outputs:
       stages: ${{ steps.plan.outputs.stages }}
       platforms: ${{ steps.plan.outputs.platforms }}
+      reference_platform: ${{ steps.plan.outputs.reference_platform }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -62,6 +63,7 @@ jobs:
     uses: ./.github/workflows/icd_platform.yml
     with:
       platform: ${{ toJSON(matrix.platform) }}
+      verify_references: ${{ matrix.platform.os_version == needs.plan.outputs.reference_platform }}
       stages: ${{ needs.plan.outputs.stages }}
       carta_backend_branch: ${{ inputs.carta_backend_branch }}
 

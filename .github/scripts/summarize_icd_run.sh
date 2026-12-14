@@ -35,7 +35,7 @@ summary=$(jq -r \
     | (["Build", "Prepare ICD-RxJS"] + (if $verify and ($linux | length) > 0
         then [$reference_job] else [] end) + $stages) as $rows
     | def applicable($row; $column):
-          $row != $reference_job or ($linux | index($column)) != null;
+          $row != $reference_job or $column == $linux[0];
       def minutes: if .started_at and .completed_at
           then ((.completed_at | fromdate) - (.started_at | fromdate)) as $s | if $s < 60 then "<1 min" else "\($s / 60 | round) min" end
           else "" end;

@@ -46,7 +46,7 @@ for (const name of ['all_stages_icd_tests', 'icd_tests', 'single_stage_icd_tests
 }
 
 const platforms = JSON.parse(readFileSync('.github/icd_platforms.json', 'utf8'));
-const subset = [platforms[0], platforms.at(-1)];
+const subset = [platforms[0], platforms.at(-1), platforms.at(-2)];
 const subsetNames = subset.map((platform) => platform.os_version);
 const selections = [
     ['all', platforms],
@@ -60,7 +60,9 @@ try {
     const output = join(directory, 'output');
     for (const [selection, expected] of selections) {
         plan(selection, output);
-        const [plannedStages, plannedPlatforms] = readFileSync(output, 'utf8').trimEnd().split('\n');
+        const [plannedStages, plannedPlatforms, referencePlatform] = readFileSync(output, 'utf8').trimEnd().split('\n');
+        const firstLinux = expected.find((platform) => platform.os === 'linux');
+        assert.equal(referencePlatform, `reference_platform=${firstLinux?.os_version ?? ''}`);
         assert.deepEqual(JSON.parse(plannedStages.slice('stages='.length)), stages, `Stages for ${selection}`);
         assert.deepEqual(
             JSON.parse(plannedPlatforms.slice('platforms='.length)),
@@ -81,7 +83,7 @@ try {
                 name: `ICD / ${platform.os_version} / ${name}`,
                 conclusion: 'success',
             }));
-            if (platform.os === 'linux' && scientificResult) {
+            if (platform === subset.find((item) => item.os === 'linux') && scientificResult) {
                 jobs.push({
                     name: `ICD / ${platform.os_version} / ${referenceJob}`,
                     conclusion: scientificResult,
@@ -92,10 +94,10 @@ try {
         });
 
     for (const [selected, scientificResult, status, result, row] of [
-        [['cursor'], 'success', 0, 'All 7 jobs passed.', true],
-        [['cursor'], 'failure', 1, '6 of 7 jobs passed.', true],
-        [['cursor'], null, 1, '6 of 7 jobs passed.', true],
-        [['catalog'], null, 0, 'All 6 jobs passed.', false],
+        [['cursor'], 'success', 0, 'All 10 jobs passed.', true],
+        [['cursor'], 'failure', 1, '9 of 10 jobs passed.', true],
+        [['cursor'], null, 1, '9 of 10 jobs passed.', true],
+        [['catalog'], null, 0, 'All 9 jobs passed.', false],
     ]) {
         writeFileSync(jobsFile, JSON.stringify(workflowJobs(selected, scientificResult)));
         const report = spawnSync('bash', ['.github/scripts/summarize_icd_run.sh'], {
