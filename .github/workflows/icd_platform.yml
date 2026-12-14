@@ -203,6 +203,11 @@ jobs:
             perl -p -i -e 's/3002/${{ env.PORT }}/' config.json"
           bash $BUILD_DIR/ICD-RxJS/scripts/prepare_save_folder.sh $BUILD_DIR/ICD-RxJS/src/test/config.json ${{ env.PORT }}
 
+      - name: Stage the synthetic polarization cube
+        if: contains(fromJSON(inputs.stages), 'vector_overlay')
+        shell: bash
+        run: cp ICD-RxJS/src/test/fixtures/polarization.fits "/images/set_QA/tmp/$PORT/"
+
       - name: Record prepared workspace
         shell: bash
         run: printf '%s\n' "$GITHUB_RUN_ID" > "$GITHUB_WORKSPACE/$BUILD_DIRECTORY/.icd-prepare-run"
@@ -213,7 +218,8 @@ jobs:
       inputs.verify_references &&
       (contains(fromJSON(inputs.stages), 'cube_histogram') || contains(fromJSON(inputs.stages), 'cursor') ||
       contains(fromJSON(inputs.stages), 'moment') || contains(fromJSON(inputs.stages), 'pv_generator') ||
-      contains(fromJSON(inputs.stages), 'region_statistics') || contains(fromJSON(inputs.stages), 'save_image'))
+      contains(fromJSON(inputs.stages), 'region_statistics') || contains(fromJSON(inputs.stages), 'save_image') ||
+      contains(fromJSON(inputs.stages), 'vector_overlay'))
     runs-on: ${{ fromJSON(inputs.platform).runner }}
     timeout-minutes: 10
     steps:
@@ -233,6 +239,7 @@ jobs:
           VERIFY_MOMENT: ${{ contains(fromJSON(inputs.stages), 'moment') }}
           VERIFY_PV: ${{ contains(fromJSON(inputs.stages), 'pv_generator') }}
           VERIFY_REGION_STATS: ${{ contains(fromJSON(inputs.stages), 'region_statistics') }}
+          VERIFY_VECTOR: ${{ contains(fromJSON(inputs.stages), 'vector_overlay') }}
           VERIFY_SAVED_CROP: ${{ contains(fromJSON(inputs.stages), 'save_image') }}
         working-directory: ICD-RxJS-scientific-references
         shell: bash
@@ -259,6 +266,9 @@ jobs:
           fi
           if [[ "$VERIFY_REGION_STATS" == true ]]; then
             python scientific_reference/image_products.py --check region-statistics /images/set_QA src/test/fixtures
+          fi
+          if [[ "$VERIFY_VECTOR" == true || "$VERIFY_REGION_STATS" == true ]]; then
+            python scientific_reference/polarization.py --check /images/set_QA src/test/fixtures
           fi
           if [[ "$VERIFY_SAVED_CROP" == true ]]; then
             python scientific_reference/image_products.py --check saved-crop /images/set_QA src/test/fixtures

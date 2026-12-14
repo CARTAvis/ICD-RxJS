@@ -94,6 +94,7 @@ try {
         });
 
     for (const [selected, scientificResult, status, result, row] of [
+        [['vector_overlay'], 'success', 0, 'All 10 jobs passed.', true],
         [['cursor'], 'success', 0, 'All 10 jobs passed.', true],
         [['cursor'], 'failure', 1, '9 of 10 jobs passed.', true],
         [['cursor'], null, 1, '9 of 10 jobs passed.', true],

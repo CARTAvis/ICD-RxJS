@@ -85,7 +85,7 @@ The scientific ICD assertions use committed references calculated from the QA im
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
 The first selected Linux platform uses uv to provision Python 3.13 and recalculates the
 references once per run. Select **Scientific references** in the grouped ICD workflow to
-run the six relevant stages. Fixture verification
+run the seven relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
 values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
 sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
@@ -116,8 +116,21 @@ For the other references, run:
 for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
+python scientific_reference/polarization.py --check /path/to/set_QA src/test/fixtures
 ```
 
+Before running the vector overlay stage locally, copy `src/test/fixtures/polarization.fits`
+into the backend's configured `path.save` directory (default `set_QA/tmp`). CI stages it
+in each runner's own save folder. Use `polarization.py --write` with the same arguments
+to regenerate both the synthetic cube and JSON, then refresh the backend copy.
+
+- The polarization reference uses a 4 × 4 IQUV cube with four channels and the HH211 IQU
+  FITS image. Region spectra combine mean Stokes components from inclusive rectangles
+  (0–2 and 470–570 on both axes). Vectors use channel zero, averaging finite Stokes
+  samples in each block before computing intensity and angle. Debiasing subtracts the
+  mean squared Q and U errors from squared linear intensity. Fractional values are
+  percentages. The tests compare NaN masks exactly, angles modulo 180° within 0.00002°,
+  and other values within 1e-10 absolute plus 2e-6 relative error.
 - The cursor reference uses both full spectra from `M17_SWex.fits`, with null representing NaN
   in JSON. The ICD test compares the original float32 samples exactly.
 - The moment reference uses the FITS spectral WCS and radio Doppler velocities in km/s.
