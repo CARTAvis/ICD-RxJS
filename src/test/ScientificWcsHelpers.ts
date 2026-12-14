@@ -64,7 +64,8 @@ function assertSpectrum(
             expect(Number(entry.value)).toEqual(diagonal ? 1 : 0);
         }
     }
-    expect(headerEntry(ack, 'BUNIT')).toEqual(expected.brightnessUnit);
+    // casacore writes units in its own case, such as Jy/beam for JY/BEAM.
+    expect(headerEntry(ack, 'BUNIT').toLowerCase()).toEqual(expected.brightnessUnit.toLowerCase());
     expect(headerEntry(ack, 'SPECSYS')).toEqual(expected.spectralFrame);
     const rest = Number(headerEntry(ack, 'RESTFRQ'));
     expect(rest).toEqual(expected.restFrequency);
@@ -82,16 +83,22 @@ function assertSpectrum(
     assertRadioVelocity(ack, expected.velocitiesKmS);
 }
 
-export function assertPvCoordinates(ack: CARTA.IOpenFileAck, expected: typeof pv.coordinates, reverse: boolean) {
+/** A line cut's offsets are centered on its midpoint. A polyline's distances start at its first point. */
+export function assertPvCoordinates(
+    ack: CARTA.IOpenFileAck,
+    expected: typeof pv.coordinates,
+    reverse: boolean,
+    polyline = false
+) {
     assertSpectrum(ack, reverse ? 1 : 2, expected);
     const axis = reverse ? 2 : 1;
-    expect(headerEntry(ack, `CTYPE${axis}`)).toEqual('OFFSET');
+    expect(headerEntry(ack, `CTYPE${axis}`)).toEqual(polyline ? 'DISTANCE' : 'OFFSET');
     expect(headerEntry(ack, `CUNIT${axis}`)).toEqual('arcsec');
     expect(Number(headerEntry(ack, `NAXIS${axis}`))).toEqual(expected.offsetsArcsec.length);
     const center = Number(headerEntry(ack, `CRPIX${axis}`));
     const origin = Number(headerEntry(ack, `CRVAL${axis}`));
     const step = Number(headerEntry(ack, `CDELT${axis}`));
-    expect(center).toEqual((expected.offsetsArcsec.length + 1) / 2);
+    expect(center).toEqual(polyline ? 1 : (expected.offsetsArcsec.length + 1) / 2);
     expect(origin).toEqual(0);
     expected.offsetsArcsec.forEach((value, index) => {
         expect(origin + (index + 1 - center) * step).toBeCloseTo(value, 7);

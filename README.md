@@ -159,6 +159,47 @@ done
   1e-5 km/s for weighted velocity dispersion because the backend subtracts float32
   second-moment terms before taking the square root.
 
+### Complete moment maps, PV cuts and previews
+
+`scientific_reference/moment_pv_products.py` calculates every pixel of small products from
+`HD163296_CO_2_1.fits` and `HD163296_13CO_2-1.fits`. Check or regenerate its fixtures with
+
+```shell
+for product in moment-products pv-cuts pv-previews; do
+  python scientific_reference/moment_pv_products.py --check "$product" /path/to/set_QA src/test/fixtures
+done
+```
+
+A failing ICD check reports how many pixels differ and the coordinates of the first ten.
+
+- `MOMENTS_GENERATOR_REFERENCE` compares all 13 moment maps of a 17 × 13 region, channels
+  73–114, with the intensity range 0.1–0.15 Jy/beam included and excluded. The region has
+  empty, single-channel and two-channel spectra, and both bounds clip pixels. Both masks keep
+  pixels equal to a bound, as casacore compares float32 values. The median coordinate follows
+  casacore: the first channel whose running sum, each value added to the absolute sum before it,
+  reaches half its maximum. The weighted dispersion takes the absolute weighted variance and is
+  masked when it is zero.
+- `PV_GENERATOR_REFERENCE` compares a 52.85° cut with widths 1 to 4, a horizontal cut with
+  width 2, a polyline, the 52.85° cut applied to the 13CO cube through the region on the CO
+  cube, and previews rebinned by 1 × 1, 2 × 3 and 3 × 2 in xy and channels. It also checks
+  every offset or polyline distance, every frequency and the radio velocities of each header.
+  Each PV value is the mean of the finite pixels whose centers lie in a box. The width spans
+  the direction across the cut. Along the cut, a box is one pixel long on an axis-aligned cut
+  and three pixels long otherwise. An axis-aligned box includes pixel centers on its edges.
+  For a rotated box, the generator refuses a pixel center within 0.001 pixels of an edge, whose
+  selection would depend on float32 rounding. It also refuses a box where casacore's polygon fill
+  would select a pixel outside the box, which happens when crossings left of the box's first
+  column are truncated toward zero.
+- A polyline places one box per pixel from its first point and skips a box that repeats a
+  vertex. A preview averages the finite pixels of each xy block, including partial blocks at
+  the edges, then averages whole groups of channels, so one NaN plane makes a group NaN. The
+  cut moves into the preview grid by subtracting the preview region's corner and dividing by
+  the xy factor. The preview WCS gives each rebinned pixel the center of its block.
+- Two backend bugs make some of these checks fail. Until CARTAvis/carta-backend#1740 is fixed,
+  the include-mask dispersion is finite at single-channel pixels. Until
+  CARTAvis/carta-backend#1750 is fixed, the width runs along the cut, so widths other than 3 on
+  the angled cut and width 2 on the horizontal cut differ.
+
 ## Documentation
 
 The test documentation is built with [Sphinx](https://www.sphinx-doc.org/) using the Read the Docs theme. A hosted copy is available at <https://carta.asiaa.sinica.edu.tw/icd-test-docs/index.html>.

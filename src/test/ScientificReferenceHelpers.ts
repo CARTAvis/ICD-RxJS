@@ -41,3 +41,30 @@ export function assertReferencePixel(
     }
     throw new Error(`${location}: expected ${expected === null ? 'NaN' : expected}, received ${actual}`);
 }
+
+/**
+ * Compare every pixel of an image with reference rows, where null stands for NaN. Report the
+ * number of mismatches and the coordinates of the first few, so one run shows the whole pattern.
+ */
+export function assertReferenceRows(
+    values: ArrayLike<number>,
+    rows: (number | null)[][],
+    label: (x: number, y: number) => string,
+    absoluteTolerance?: number
+) {
+    expect(values.length).toEqual(rows.length * rows[0].length);
+    const failures: string[] = [];
+    rows.forEach((row, y) =>
+        row.forEach((expected, x) => {
+            try {
+                assertReferencePixel(values[y * row.length + x], expected, label(x, y), absoluteTolerance);
+            } catch (error) {
+                failures.push((error as Error).message);
+            }
+        })
+    );
+    if (failures.length) {
+        const shown = failures.slice(0, 10).join('\n');
+        throw new Error(`${failures.length} of ${values.length} pixels differ:\n${shown}`);
+    }
+}

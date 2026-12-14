@@ -251,11 +251,14 @@ jobs:
           if [[ "$VERIFY_MOMENT" == true ]]; then
             python scientific_reference/image_products.py --check moment-maps /images/set_QA src/test/fixtures
             python scientific_reference/image_products.py --check small-moment-map /images/set_QA src/test/fixtures
+            python scientific_reference/moment_pv_products.py --check moment-products /images/set_QA src/test/fixtures
           fi
           if [[ "$VERIFY_PV" == true ]]; then
             python scientific_reference/image_products.py --check pv-diagram /images/set_QA src/test/fixtures
             python scientific_reference/image_products.py --check wide-pv-diagram /images/set_QA src/test/fixtures
             python scientific_reference/image_products.py --check vertical-pv /images/set_QA src/test/fixtures
+            python scientific_reference/moment_pv_products.py --check pv-cuts /images/set_QA src/test/fixtures
+            python scientific_reference/moment_pv_products.py --check pv-previews /images/set_QA src/test/fixtures
           fi
           if [[ "$VERIFY_REGION_STATS" == true ]]; then
             python scientific_reference/image_products.py --check region-statistics /images/set_QA src/test/fixtures
