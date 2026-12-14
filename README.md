@@ -113,7 +113,7 @@ uses the test's existing four-decimal-place absolute comparison for the floating
 For the other references, run:
 
 ```shell
-for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
+for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics region-profiles saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
 ```
@@ -146,6 +146,18 @@ done
   and has a negative extremum. Counts and extrema match exactly. Other statistics allow
   1e-10 relative or 1e-14 absolute error. Sum of squares and RMS use float32 products
   accumulated in float64.
+- The region profile reference uses Stokes I of `M17_SWex.fits` for FITS, CASA and HDF5.
+  It checks all ten requested statistics in every channel of eight regions, including
+  rotated shapes, partial masks, a single pixel and empty regions. Pixel centers on a
+  boundary are included. A single pixel has zero sample deviation in the ICD response.
+  For empty regions, the reference records zero finite pixels and null statistics.
+  FITS and CASA report the empty count as NaN, while HDF5 reports zero. HDF5 squares
+  pixels in double precision, so its RMS and sum of squares allow 6e-8 relative error
+  against the float32 products. Other tolerances match the region statistics above.
+- Region histograms check all channel-zero bins, bin widths and first centers exactly,
+  plus the mean and sample deviation of all finite region pixels. The three rectangles
+  use automatic bounds. The ellipse and polygon use fixed bounds that exclude outliers
+  from the bins while retaining them in the statistics.
 - The saved FITS crop checks every selected pixel and its NaN mask, spatial and spectral axis
   order, descending channel frequencies, radio velocities at the requested rest frequency,
   and ICRS coordinates exported from the saved image. The moment and PV tests also save

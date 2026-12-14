@@ -259,6 +259,7 @@ jobs:
           fi
           if [[ "$VERIFY_REGION_STATS" == true ]]; then
             python scientific_reference/image_products.py --check region-statistics /images/set_QA src/test/fixtures
+            python scientific_reference/image_products.py --check region-profiles /images/set_QA src/test/fixtures
           fi
           if [[ "$VERIFY_SAVED_CROP" == true ]]; then
             python scientific_reference/image_products.py --check saved-crop /images/set_QA src/test/fixtures
