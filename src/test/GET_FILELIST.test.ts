@@ -21,7 +21,12 @@ import { relativeDirectory } from './FileListHelpers';
  * folder (CASA, MIRIAD) as a file of its type, not as a folder to open.
  *
  * A request for a path which cannot be listed has to fail with a message which says why, and which
- * names the path as it was requested.
+ * names the path as it was requested. Those paths are below the base folder, so they are echoed the
+ * same whatever the top-level folder is.
+ *
+ * ".." must not leave the top-level folder. Under a top-level folder such as /images it is a forbidden
+ * path; under the default top-level folder "/", ".." of "/" is "/" itself, which is allowed. Either way
+ * it may not list anything but the top-level folder.
  */
 interface ExpectedFile {
     name: string;
@@ -41,9 +46,8 @@ const FITS_BLOCK = 2880;
 
 interface FailingList {
     title: string;
+    /** Below the base folder, so requested with the base folder's path in front */
     directory: string;
-    /** Whether the directory is below the base folder, and so is requested with its path in front */
-    belowBase: boolean;
     /** The message, given the directory as requested */
     message: (directory: string) => string;
 }
@@ -63,23 +67,21 @@ const TEST_SUBFOLDERS = ['regionTest', 'carta_artificial_catalog'];
 const FAILING_LISTS: FailingList[] = [
     {
         title: 'a folder which does not exist',
-        directory: '/unknown/path',
-        belowBase: false,
+        directory: `${TEST_SUBDIRECTORY}/unknown/path`,
         message: (directory) => `File list failed: Directory ${directory} does not exist.`,
     },
     {
         title: 'a FITS file',
         directory: `${TEST_SUBDIRECTORY}/M17_SWex.fits`,
-        belowBase: true,
         message: (directory) => `File list failed: requested path ${directory} is not a directory.`,
     },
-    {
-        title: 'the folder above the top-level folder',
-        directory: '..',
-        belowBase: false,
-        message: () => 'File list failed: Forbidden path.',
-    },
 ];
+
+/** The names of the folders and files a listing gives, sorted */
+function entryNames(response: CARTA.IFileListResponse) {
+    const names = (entries: { name?: string }[]) => entries.map((entry) => entry.name).sort();
+    return { folders: names(response.subdirectories), files: names(response.files) };
+}
 
 /** The folder a directory is in, e.g. "set_QA" for "set_QA/tmp" */
 function parentOf(directory: string): string {
@@ -173,7 +175,7 @@ describe('GET_FILELIST: Testing the file list of the base folder, of folders bel
             `FILE_LIST_REQUEST of ${failing.title}, "${failing.directory}", should fail within ${LIST_FILE_TIMEOUT} ms with "${failing.message(failing.directory)}"`,
             async () => {
                 expect(basePath).toBeDefined();
-                const directory = failing.belowBase ? belowBase(failing.directory) : failing.directory;
+                const directory = belowBase(failing.directory);
                 await expect(msgController.getFileList(directory, CARTA.FileListFilterMode.Content)).rejects.toEqual(
                     failing.message(directory)
                 );
@@ -181,6 +183,24 @@ describe('GET_FILELIST: Testing the file list of the base folder, of folders bel
             LIST_FILE_TIMEOUT
         );
     });
+
+    test(
+        `FILE_LIST_REQUEST of "..", above the top-level folder, should fail within ${LIST_FILE_TIMEOUT} ms with "File list failed: Forbidden path.", or, if the top-level folder is "/", list it`,
+        async () => {
+            const topFolder = await msgController.getFileList('.', CARTA.FileListFilterMode.Content);
+            expect(topFolder.success).toBe(true);
+            let above: CARTA.IFileListResponse;
+            try {
+                above = await msgController.getFileList('..', CARTA.FileListFilterMode.Content);
+            } catch (message) {
+                expect(message).toEqual('File list failed: Forbidden path.');
+                return;
+            }
+            // Only ".." of "/" is allowed, and it is "/" again: a listing of anything else left the top-level folder
+            expect(entryNames(above)).toEqual(entryNames(topFolder));
+        },
+        LIST_FILE_TIMEOUT * 2
+    );
 
     afterAll(() => msgController.closeConnection());
 });

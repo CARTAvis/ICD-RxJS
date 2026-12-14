@@ -21,7 +21,8 @@ import {
  *
  * Once all four are open, each has to still answer for itself: SET_IMAGE_CHANNELS of channel 12 of each
  * file has to send that file's tile and histogram of channel 12. Opening the next file must not have
- * closed it.
+ * closed it. The four tiles of channel 12 have to be the same, and their pixels differ from those of
+ * channel 0, so a tile of channel 0 sent again under channel 12 would fail.
  *
  * The HDF5 histograms differ from the others in the last digits of their bin width and statistics,
  * so a few pixels on the edge of two bins fall in the next one: statistics are compared to 7
@@ -183,6 +184,7 @@ describe('OPEN_IMAGE_APPEND: Testing that images opened one after another withou
 
     describe(`With all ${assertItem.images.length} open, change each to channel ${LATER_CHANNEL}`, () => {
         const laterHistograms: CARTA.IHistogram[] = [];
+        const laterTiles: CARTA.IRasterTileData[] = [];
 
         assertItem.images.forEach(({ openFile }) => {
             const fileId = openFile.fileId;
@@ -190,7 +192,7 @@ describe('OPEN_IMAGE_APPEND: Testing that images opened one after another withou
                 `RASTER_TILE_DATA and REGION_HISTOGRAM_DATA of channel ${LATER_CHANNEL} should arrive within ${CHANGE_CHANNEL_TIMEOUT} ms, for file ${fileId}`,
                 async () => {
                     const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
-                    await requestTile(fileId, LATER_CHANNEL);
+                    laterTiles[fileId] = await requestTile(fileId, LATER_CHANNEL);
                     const [regionHistogramData] = await regionHistogramDataStream;
                     assertHistogram(regionHistogramData, fileId, LATER_CHANNEL);
                     laterHistograms[fileId] = regionHistogramData.histograms;
@@ -203,6 +205,15 @@ describe('OPEN_IMAGE_APPEND: Testing that images opened one after another withou
             expect(laterHistograms.length).toEqual(assertItem.images.length);
             laterHistograms.forEach((histogram) => sameHistogram(histogram, laterHistograms[0]));
             expect(laterHistograms[0].bins).not.toEqual(histograms[0].bins);
+        });
+
+        test(`the tiles of channel ${LATER_CHANNEL} should be the same in all four, and their pixels differ from channel 0`, () => {
+            expect(laterTiles.length).toEqual(assertItem.images.length);
+            laterTiles.forEach((tile) => {
+                expect(tile.tiles[0].imageData).toEqual(laterTiles[0].tiles[0].imageData);
+                expect(tile.tiles[0].nanEncodings).toEqual(laterTiles[0].tiles[0].nanEncodings);
+            });
+            expect(laterTiles[0].tiles[0].imageData).not.toEqual(tiles[0].tiles[0].imageData);
         });
     });
 

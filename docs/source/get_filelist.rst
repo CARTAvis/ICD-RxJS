@@ -68,14 +68,21 @@ among its subdirectories. Its directory is ``<base path>``
 :red-text:`Check 3:` FILE_LIST_RESPONSE has success = True, its directory is the save folder, and its
 parent the folder above it
 
-4. Frontend sends: **FILE_LIST_REQUEST** of three paths which cannot be listed
+4. Frontend sends: **FILE_LIST_REQUEST** of two paths below the base folder which cannot be listed
 
 :red-text:`Check 4:` each request fails with the message:
 
-   - ``/unknown/path``: "File list failed: Directory /unknown/path does not exist."
+   - ``<base path>/set_QA/unknown/path``: "File list failed: Directory <base path>/set_QA/unknown/path
+     does not exist."
    - ``<base path>/set_QA/M17_SWex.fits``: "File list failed: requested path
      <base path>/set_QA/M17_SWex.fits is not a directory."
-   - ``..``: "File list failed: Forbidden path."
+
+5. Frontend sends: **FILE_LIST_REQUEST** of ``.``, the top-level folder, then of ``..``, the folder
+   above it
+
+:red-text:`Check 5:` the listing of ``.`` succeeds. The listing of ``..`` must not leave the top-level
+folder: it fails with "File list failed: Forbidden path.", or, when the top-level folder is ``/`` (the
+backend's default), whose ``..`` is ``/`` itself, it lists the same folders and files as ``.``
 
 GET_FILELIST_ROOTPATH_CONCURRENT
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

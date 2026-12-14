@@ -105,7 +105,8 @@ exactly; HDF5's statistics differ in their last digits, which moves a few pixels
 
 :red-text:`Check 3:` each file sends its RASTER_TILE_DATA (as in Check 1, for channel 12) and its
 REGION_HISTOGRAM_DATA of channel 12. The four histograms are the same, as in Check 2, and differ from
-those of channel 0
+those of channel 0. The four tiles have the same image data and NaN encodings, and their image data
+differs from that of channel 0, so a tile of channel 0 sent again as channel 12 fails
 
 OPEN_IMAGE_CASA_VARIENTS
 ~~~~~~~~~~~~~~~~~~~~~~~~~
