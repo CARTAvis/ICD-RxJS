@@ -1,3 +1,4 @@
+import { assertSkyCoordinates } from './ScientificWcsHelpers';
 import { CARTA } from 'carta-protobuf';
 import {
     assertBasePath,
@@ -72,6 +73,16 @@ describe('Saved FITS crop agrees with the source pixels and WCS', () => {
     );
 
     test('Preserves descending frequencies and applies the requested radio velocity zero point', () => {
+        // The linear frequency formula below requires an uncoupled PC/CDELT axis in Hz.
+        expect(headerEntry(saved, 'CUNIT3')).toEqual('Hz');
+        const spectralRow = reference.axes.map((_, index) => {
+            const coefficient = headerEntry(saved, `PC3_${index + 1}`);
+            // FITS defaults omitted PC entries to the identity matrix.
+            return coefficient === undefined ? Number(index === 2) : Number(coefficient);
+        });
+        expect(spectralRow).toEqual([0, 0, 1, 0]);
+        expect(saved.fileInfoExtended.headerEntries.some((entry) => /^CD\d+_\d+$/.test(entry.name))).toBe(false);
+
         const rest = Number(headerEntry(saved, 'RESTFRQ'));
         const referencePixel = Number(headerEntry(saved, 'CRPIX3'));
         const referenceFrequency = Number(headerEntry(saved, 'CRVAL3'));
@@ -88,30 +99,7 @@ describe('Saved FITS crop agrees with the source pixels and WCS', () => {
 
     test(
         'Exports the saved sky positions in ICRS',
-        async () => {
-            for (const sample of reference.sky) {
-                const region = await controller.setRegion(savedId, -1, {
-                    regionType: CARTA.RegionType.POINT,
-                    controlPoints: [sample.point],
-                });
-                expect(region.success).toBe(true);
-                const exported = await controller.exportRegion(
-                    '',
-                    '',
-                    CARTA.FileType.DS9_REG,
-                    CARTA.CoordinateType.WORLD,
-                    savedId,
-                    new Map([[region.regionId, { color: 'green', lineWidth: 1 }]])
-                );
-                expect(exported.success).toBe(true);
-                const contents = exported.contents.join('\n');
-                expect(contents).toMatch(/^icrs$/m);
-                const point = contents.match(/point\(([-\d.]+),\s*([-\d.]+)\)/);
-                expect(point).not.toBeNull();
-                expect(Number(point![1])).toBeCloseTo(sample.raDeg, 7);
-                expect(Number(point![2])).toBeCloseTo(sample.decDeg, 7);
-            }
-        },
+        () => assertSkyCoordinates(savedId, 'ICRS', reference.sky),
         READ_FILE_TIMEOUT
     );
 

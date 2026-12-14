@@ -110,7 +110,7 @@ uses the test's existing four-decimal-place absolute comparison for the floating
 For the other references, run:
 
 ```shell
-for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram region-statistics saved-crop; do
+for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
 ```
@@ -120,18 +120,29 @@ done
 - The moment reference uses the FITS spectral WCS and radio Doppler velocities in km/s.
   It checks six pixels in each of the 13 moment maps (including an empty masked spectrum),
   plus all channels of the input rectangle's sum profile. The moments use the request's
-  inclusive channel range and intensity mask. A second, 13 × 13 integrated map checks
-  every output pixel and includes both finite and masked pixels. The region sum uses all
+  inclusive channel range and intensity mask. The 13 × 13 integrated maps check every pixel
+  with the intensity range included, excluded, and ignored. The region sum uses all
   channels and finite pixels.
+  For each mask, the test compares CARTA's exported FK5 coordinates at all four corners
+  and the center with Astropy positions in the source cube. It also checks the shifted
+  reference pixel, projection, scale, units, and retained single-channel spectral WCS.
 - The PV reference checks every pixel of a one-pixel-wide horizontal cut. Rows increase in
   source channel order, and columns run from the second control point to the first.
   A three-pixel-wide diagonal cut also checks the aperture averages with the output axes reversed.
+  A vertical cut through the M17 mask checks every pixel across all 25 channels for FITS,
+  CASA, and HDF5 inputs. All cuts compare each offset, frequency, and radio velocity from
+  CARTA's ICD headers with the FITS reference. The angular step uses the sky separation of
+  the endpoints divided by their pixel distance, including off-axis projection effects.
 - Region statistics cover a rectangle, an ellipse, and a polygon. Flux density uses the
   FITS beam area and the projected area per pixel.
 - The saved FITS crop checks every selected pixel and its NaN mask, spatial and spectral axis
   order, descending channel frequencies, radio velocities at the requested rest frequency,
-  and ICRS coordinates exported from the saved image. Use `--saved-file /path/to/output.fits`
-  with `--check saved-crop` to also read and verify the saved file directly with Astropy.
+  and ICRS coordinates exported from the saved image. The moment and PV tests also save
+  and reopen the include-mask map and all three FITS cuts in CARTA.
+  To independently verify a file with Astropy, add `--saved-file /path/to/output.fits`
+  to the corresponding `--check` command above for `saved-crop`, `small-moment-map`,
+  `pv-diagram`, `wide-pv-diagram`, or `vertical-pv`. Use the matching run's file in
+  the configured save directory.
 - The generated-image checks read uncompressed float32 tiles. They compare NaN locations
   exactly and allow a relative tolerance of 2e-6 with an absolute floor of 1e-7. The floor is
   1e-5 km/s for weighted velocity dispersion because the backend subtracts float32

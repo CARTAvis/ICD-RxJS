@@ -84,15 +84,55 @@ def moment_maps(hdu):
     }
 
 
+def spectral_coordinates(wcs, channels):
+    frequency = wcs.spectral.pixel_to_world_values(channels) * u.Hz
+    rest = wcs.wcs.restfrq * u.Hz
+    velocity = frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(rest))
+    return {
+        "spectralFrame": wcs.wcs.specsys,
+        "restFrequency": float(rest.value),
+        "frequenciesHz": frequency.value.tolist(),
+        "velocitiesKmS": velocity.tolist(),
+    }
+
+
+def pv_coordinates(hdu, start, end, points, positions):
+    wcs = WCS(hdu.header, fix=False)
+    # Off-axis cuts can have a different angular scale from the projection plane.
+    x, y = np.array([(point["x"], point["y"]) for point in points]).T
+    first, last = wcs.celestial.pixel_to_world(x, y)
+    scale = first.separation(last).arcsec / np.hypot(x[1] - x[0], y[1] - y[0])
+    offsets = (np.arange(positions) - (positions - 1) / 2) * scale
+    return {
+        **spectral_coordinates(wcs, np.arange(start, end + 1)),
+        "offsetsArcsec": offsets.tolist(),
+        "brightnessUnit": hdu.header["BUNIT"],
+    }
+
+
+def vertical_pv(hdu):
+    # The M17 mask boundary cuts through y=145 and varies between channels.
+    x, bottom, top = 210, 135, 155
+    cut = hdu.section[0, :, bottom:top + 1, x]
+    points = [{"x": x, "y": bottom}, {"x": x, "y": top}]
+    return {
+        "coordinates": pv_coordinates(hdu, 0, len(cut) - 1, points, top - bottom + 1),
+        "points": points,
+        "rows": [json_values(row[::-1]) for row in cut],
+    }
+
+
 def pv_diagram(hdu):
     start, end = 73, 114
     left, right, y = 206, 230, 218
     width = 1
     cut = hdu.section[0, start:end + 1, y, left:right + 1]
     # The offset axis increases toward the first control point.
+    points = [{"x": left, "y": y}, {"x": right, "y": y}]
     return {
-        "points": [{"x": left, "y": y}, {"x": right, "y": y}],
+        "points": points,
         "width": width,
+        "coordinates": pv_coordinates(hdu, start, end, points, right - left + 1),
         "spectralRange": {"min": start, "max": end},
         "rows": [json_values(row[::-1]) for row in cut],
     }
@@ -140,6 +180,15 @@ def region_statistics(hdu):
     return {"cases": cases}
 
 
+def sky_samples(wcs, x, y, radius):
+    edge = 2 * radius
+    sky = []
+    for px, py in [(0, 0), (radius, radius), (edge, edge), (0, edge), (edge, 0)]:
+        ra, dec = wcs.celestial.pixel_to_world_values(x - radius + px, y - radius + py)
+        sky.append({"point": {"x": px, "y": py}, "raDeg": float(ra), "decDeg": float(dec)})
+    return sky
+
+
 def saved_crop(hdu):
     x, y, radius = 210, 145, 5
     channels = [2, 6, 1]
@@ -149,10 +198,6 @@ def saved_crop(hdu):
     wcs = WCS(hdu.header, fix=False)
     frequency = wcs.spectral.pixel_to_world_values(np.arange(first, last + 1, stride)) * u.Hz
     velocity = frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(rest_frequency * u.Hz))
-    sky = []
-    for px, py in [(0, 0), (5, 5), (10, 10)]:
-        ra, dec = wcs.celestial.pixel_to_world_values(x - radius + px, y - radius + py)
-        sky.append({"point": {"x": px, "y": py}, "raDeg": float(ra), "decDeg": float(dec)})
     return {
         "center": {"x": x, "y": y},
         "size": {"x": radius * 2, "y": radius * 2},
@@ -162,7 +207,7 @@ def saved_crop(hdu):
         "shape": list(reversed((1, *data.shape))),
         "frequenciesHz": frequency.value.tolist(),
         "velocitiesKmS": velocity.tolist(),
-        "sky": sky,
+        "sky": sky_samples(wcs, x, y, radius),
         "planes": [
             [float(pixel) if np.isfinite(pixel) else None for pixel in plane.flat] for plane in data
         ],
@@ -176,18 +221,39 @@ def small_moment_map(hdu):
     minimum, maximum = 0.1, 1.0
     data = hdu.section[0, start:end + 1, y - radius:y + radius + 1, x - radius:x + radius + 1]
     mask = np.isfinite(data) & (data >= minimum) & (data <= maximum)
-    spectral = WCS(hdu.header, fix=False).spectral
-    frequency = spectral.pixel_to_world_values([start, start + 1]) * u.Hz
+    wcs = WCS(hdu.header, fix=False)
+    frequency = wcs.spectral.pixel_to_world_values([start, start + 1]) * u.Hz
     velocity = frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(rest_frequency * u.Hz))
-    values = np.where(mask, data, 0).sum(axis=0, dtype=np.float64) * abs(np.diff(velocity)[0])
-    values[~mask.any(axis=0)] = np.nan
+    channel_width = abs(np.diff(velocity)[0])
+
+    def integrated_map(selected):
+        values = np.where(selected, data, 0).sum(axis=0, dtype=np.float64) * channel_width
+        values[~selected.any(axis=0)] = np.nan
+        return [json_values(row) for row in values]
+
+    finite = np.isfinite(data)
+    spatial = wcs.celestial.wcs
     return {
+        "coordinates": {
+            # CARTA retains a singleton frequency axis at the first selected channel.
+            **spectral_coordinates(wcs, [start]),
+            "frame": spatial.radesys,
+            "equinox": spatial.equinox,
+            "axes": list(spatial.ctype),
+            "referencePixel": (spatial.crpix - [x - radius, y - radius]).tolist(),
+            "referenceDeg": spatial.crval.tolist(),
+            "stepDeg": spatial.cdelt.tolist(),
+            "brightnessUnit": hdu.header["BUNIT"] + ".km/s",
+            "sky": sky_samples(wcs, x, y, radius),
+        },
         "center": {"x": x, "y": y},
         "size": {"x": radius * 2, "y": radius * 2},
         "spectralRange": {"min": start, "max": end},
         "pixelRange": {"min": minimum, "max": maximum},
         "restFrequency": rest_frequency,
-        "rows": [json_values(row) for row in values],
+        "rows": integrated_map(mask),
+        "excludedRows": integrated_map(finite & ~mask),
+        "unmaskedRows": integrated_map(finite),
     }
 
 
@@ -215,15 +281,18 @@ def wide_pv_diagram(hdu):
         np.divide(np.where(finite, pixels, 0).sum(axis=1), counts, out=averages, where=counts > 0)
         # The ICD request reverses the output axes, so channel is the fastest-varying axis.
         rows.append(json_values(averages))
+    points = [{"x": lo, "y": lo}, {"x": hi, "y": hi}]
     return {
-        "points": [{"x": lo, "y": lo}, {"x": hi, "y": hi}],
+        "points": points,
         "width": width,
+        "coordinates": pv_coordinates(hdu, start, end, points, len(offsets)),
         "spectralRange": {"min": start, "max": end},
         "rows": rows,
     }
 
 
 PRODUCTS = {
+    "vertical-pv": ("M17_SWex.fits", vertical_pv),
     "region-statistics": ("M17_SWex.fits", region_statistics),
     "saved-crop": ("M17_SWex.fits", saved_crop),
     "small-moment-map": ("HD163296_CO_2_1.fits", small_moment_map),
@@ -236,11 +305,13 @@ PRODUCTS = {
 
 # Preserve exact source pixels, geometry, and masks. Only calculations can vary by
 # the last few digits across NumPy builds and platform math libraries.
+PV_ROUNDING = {"frequenciesHz", "velocitiesKmS", "offsetsArcsec"}
 ROUNDED_FIELDS = {
+    "vertical-pv": PV_ROUNDING,
     "moment-maps": {"regionSum", "values"},
-    "small-moment-map": {"rows"},
-    "pv-diagram": {"rows"},
-    "wide-pv-diagram": {"rows"},
+    "small-moment-map": {"rows", "excludedRows", "unmaskedRows", "raDeg", "decDeg", "frequenciesHz", "velocitiesKmS"},
+    "pv-diagram": {"rows"} | PV_ROUNDING,
+    "wide-pv-diagram": {"rows"} | PV_ROUNDING,
     "region-statistics": {"Mean", "RMS", "Sigma", "Sum", "SumSq", "FluxDensity"},
     "saved-crop": {"frequenciesHz", "velocitiesKmS", "raDeg", "decDeg"},
 }
@@ -256,26 +327,48 @@ def reference(qa_directory, product):
     return {"source": {"file": filename, "sha256": checksum, "hdu": 0, "stokes": 0}, **data}
 
 
-def verify_saved_file(image, expected):
-    """Open an actual saved FITS file and compare its pixels and WCS with the source crop."""
+def verify_saved_file(image, product, expected):
+    """Compare the WCS in a CARTA export with coordinates derived from the input FITS."""
+    coordinates = expected.get("coordinates", expected)
     with fits.open(image) as hdus:
         hdu = hdus[0]
         wcs = WCS(hdu.header, fix=False)
-        assert list(hdu.shape[::-1]) == expected["shape"], "Saved FITS axis lengths differ"
-        assert list(wcs.wcs.ctype) == expected["axes"], "Saved FITS axis types differ"
-        assert wcs.wcs.restfrq == expected["restFrequency"], "Saved FITS rest frequency differs"
+        if product == "saved-crop":
+            shape = expected["shape"]
+            axes = expected["axes"]
+            pixels = np.asarray(expected["planes"], dtype=np.float64).reshape(hdu.shape)
+            np.testing.assert_array_equal(hdu.data, pixels, err_msg="Saved FITS pixels or NaN mask differ")
+        else:
+            shape = [len(expected["rows"][0]), len(expected["rows"]), 1]
+            if product == "small-moment-map":
+                shape.append(1)
+                axes = [*coordinates["axes"], "FREQ", "STOKES"]
+                np.testing.assert_equal(wcs.wcs.radesys, coordinates["frame"])
+                np.testing.assert_equal(wcs.wcs.equinox, coordinates["equinox"])
+            else:
+                axes = ["FREQ", "OFFSET"] if product == "wide-pv-diagram" else ["OFFSET", "FREQ"]
+                axes.append("STOKES")
+            np.testing.assert_equal(hdu.header["BUNIT"], coordinates["brightnessUnit"])
+            np.testing.assert_equal(wcs.wcs.specsys, coordinates["spectralFrame"])
 
-        expected_data = np.asarray(expected["planes"], dtype=np.float64).reshape(hdu.shape)
-        np.testing.assert_array_equal(hdu.data, expected_data, err_msg="Saved FITS pixels or NaN mask differ")
+        np.testing.assert_equal(list(hdu.shape[::-1]), shape)
+        np.testing.assert_equal(list(wcs.wcs.ctype), axes)
+        np.testing.assert_equal(wcs.wcs.restfrq, coordinates["restFrequency"])
+        channels = np.arange(shape[axes.index("FREQ")])
+        spectrum = spectral_coordinates(wcs, channels)
+        np.testing.assert_allclose(spectrum["frequenciesHz"], coordinates["frequenciesHz"], rtol=0, atol=0.2)
+        np.testing.assert_allclose(spectrum["velocitiesKmS"], coordinates["velocitiesKmS"], rtol=0, atol=1e-6)
 
-        channels = np.arange(hdu.shape[-3])
-        frequency = wcs.spectral.pixel_to_world_values(channels) * u.Hz
-        velocity = frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(wcs.wcs.restfrq * u.Hz))
-        np.testing.assert_allclose(frequency.value, expected["frequenciesHz"], rtol=0, atol=0.2)
-        np.testing.assert_allclose(velocity, expected["velocitiesKmS"], rtol=0, atol=1e-6)
-        for sample in expected["sky"]:
-            ra, dec = wcs.celestial.pixel_to_world_values(sample["point"]["x"], sample["point"]["y"])
-            np.testing.assert_allclose([ra, dec], [sample["raDeg"], sample["decDeg"]], rtol=0, atol=5e-8)
+        if "OFFSET" in axes:
+            axis = axes.index("OFFSET")
+            offset = wcs.sub([axis + 1])
+            np.testing.assert_equal(str(offset.wcs.cunit[0]), "arcsec")
+            actual = offset.pixel_to_world_values(np.arange(shape[axis]))
+            np.testing.assert_allclose(actual, coordinates["offsetsArcsec"], rtol=0, atol=5e-8)
+        else:
+            for sample in coordinates["sky"]:
+                ra, dec = wcs.celestial.pixel_to_world_values(sample["point"]["x"], sample["point"]["y"])
+                np.testing.assert_allclose([ra, dec], [sample["raDeg"], sample["decDeg"]], rtol=0, atol=5e-8)
 
 
 def main():
@@ -288,8 +381,10 @@ def main():
     parser.add_argument("fixture_directory", type=Path)
     parser.add_argument("--saved-file", type=Path, help="also verify an actual FITS file produced by the saved-crop test")
     args = parser.parse_args()
-    if args.saved_file and (not args.check or args.product != "saved-crop"):
-        parser.error("--saved-file requires --check saved-crop")
+    if args.saved_file and (not args.check or args.product not in {
+        "saved-crop", "small-moment-map", "pv-diagram", "wide-pv-diagram", "vertical-pv"
+    }):
+        parser.error("--saved-file requires --check with a saved crop, small moment map or PV diagram")
     fixture = args.fixture_directory / f"{args.product}.json"
     expected = reference(args.qa_directory, args.product)
     if args.write:
@@ -301,7 +396,7 @@ def main():
     if difference:
         parser.exit(1, f"{fixture}: {difference}\n")
     if args.saved_file:
-        verify_saved_file(args.saved_file, expected)
+        verify_saved_file(args.saved_file, args.product, expected)
 
 
 if __name__ == "__main__":

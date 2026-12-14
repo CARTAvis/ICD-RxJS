@@ -1,3 +1,6 @@
+import { assertPvCoordinates, reopenFits } from './ScientificWcsHelpers';
+import reference from './fixtures/vertical-pv.json';
+import { assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, requestTilePair, Stream } from './MyClient';
@@ -215,6 +218,38 @@ describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) =
                 expect(SpatialProfileDataResponse2[0].value).toEqual(-0.0035615740343928337);
             });
         });
+
+        test(
+            'Vertical PV cut preserves the channel-dependent NaN boundary',
+            async () => {
+                const fileId = openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: reference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({ fileId, regionId: region.regionId, width: 1 });
+                expect(response.success).toBe(true);
+                const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                assertPvCoordinates(response.openFileAck, reference.coordinates, false);
+                if (openFile.file === reference.source.file) {
+                    const saved = await reopenFits(response.openFileAck, 'vertical-pv', 89);
+                    assertPvCoordinates(saved, reference.coordinates, false);
+                }
+                expect(height).toEqual(reference.rows.length);
+                expect(width).toEqual(reference.rows[0].length);
+                for (const [channel, row] of reference.rows.entries()) {
+                    for (const [offset, expected] of row.entries()) {
+                        assertReferencePixel(
+                            values[channel * width + offset],
+                            expected,
+                            `Vertical PV at (${offset}, ${channel})`
+                        );
+                    }
+                }
+            },
+            PVTimeout
+        );
 
         afterAll(() => msgController.closeConnection());
     });

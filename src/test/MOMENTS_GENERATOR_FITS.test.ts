@@ -1,3 +1,4 @@
+import { assertMomentCoordinates, reopenFits } from './ScientificWcsHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -343,9 +344,13 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
             readFileTimeout * assertItem.momentRequest.moments.length
         );
 
-        test(
-            'The complete small integrated moment map agrees with the FITS reference',
-            async () => {
+        test.each([
+            { name: 'include', mask: CARTA.MomentMask.Include, rows: smallMap.rows },
+            { name: 'exclude', mask: CARTA.MomentMask.Exclude, rows: smallMap.excludedRows },
+            { name: 'no mask', mask: CARTA.MomentMask.None, rows: smallMap.unmaskedRows },
+        ])(
+            'The complete integrated moment map agrees with FITS ($name)',
+            async ({ mask, rows }) => {
                 const region = await msgController.setRegion(setFileId, -1, {
                     regionType: CARTA.RegionType.RECTANGLE,
                     controlPoints: [smallMap.center, smallMap.size],
@@ -353,6 +358,7 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
                 expect(region.success).toBe(true);
                 const result = await msgController.requestMoment({
                     ...assertItem.momentRequest,
+                    mask,
                     regionId: region.regionId,
                     moments: [CARTA.Moment.INTEGRATED_OF_THE_SPECTRUM],
                     spectralRange: smallMap.spectralRange,
@@ -361,10 +367,16 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
                 });
                 expect(result.success).toBe(true);
                 expect(result.openFileAcks).toHaveLength(1);
+                const ack = result.openFileAcks[0];
+                await assertMomentCoordinates(ack, smallMap.coordinates);
+                if (mask === CARTA.MomentMask.Include) {
+                    const saved = await reopenFits(ack, 'small-moment-map', 89);
+                    await assertMomentCoordinates(saved, smallMap.coordinates);
+                }
                 const { width, height, values } = await readReferenceTile(msgController, result.openFileAcks[0].fileId);
-                expect(height).toEqual(smallMap.rows.length);
-                expect(width).toEqual(smallMap.rows[0].length);
-                smallMap.rows.forEach((row, y) =>
+                expect(height).toEqual(rows.length);
+                expect(width).toEqual(rows[0].length);
+                rows.forEach((row, y) =>
                     row.forEach((expected, x) =>
                         assertReferencePixel(values[y * width + x], expected, `Integrated moment at (${x}, ${y})`)
                     )
