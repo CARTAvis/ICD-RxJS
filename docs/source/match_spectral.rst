@@ -45,90 +45,57 @@ MATCH_SPECTRAL
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/MATCH_SPECTRAL.test.ts>`__.
 
-This test verifies that region spectral profiles are consistent across spatially and spectrally matched images in different formats (FITS and CASA).
+This test verifies the spectral profiles of a region on images matched in space and in spectral axis.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``) for four files
+The frontend keeps the regions of matched images on the reference image: SET_REGION names the
+reference file, and a widget of a matched image asks for that region's profiles or statistics with the
+matched image's file id. The backend applies the region to the matched image through the world
+coordinates of both. The cursor is not matched by the backend: the frontend converts it and sends
+SET_CURSOR in the pixels of the image under it.
 
-   File 1 (FITS CO 2-1):
+The four images share their spatial coordinates, and have their own spectral axes. The test runs twice,
+with the copy of the CO cube as CASA and as HDF5.
 
-   .. code-block:: protobuf
+1. Frontend sends: **OPEN_FILE** of four images
 
-     directory = "set_QA"
-     file = "HD163296_CO_2_1.fits"
-     file_id = 100
-     render_mode = RASTER
+   .. code-block:: text
 
-   File 2 (FITS 13CO):
+     file_id = 100: HD163296_CO_2_1.fits    (250 channels)
+     file_id = 101: HD163296_13CO_2-1.fits  (110 channels)
+     file_id = 102: HD163296_C18O_2-1.fits  (150 channels)
+     file_id = 103: HD163296_CO_2_1.image or HD163296_CO_2_1.hdf5 (250 channels)
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` each OPEN_FILE_ACK succeeds with its file id and name, and the image has its shape
 
-     directory = "set_QA"
-     file = "HD163296_13CO_2-1.fits"
-     file_id = 101
-     render_mode = RASTER
+2. Frontend sends: **SET_REGION** of a new region (region_id = -1) on files 100, 101 and 102: the same
+   rectangle on each
 
-   File 3 (FITS C18O):
+   .. code-block:: text
 
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "HD163296_C18O_2-1.fits"
-     file_id = 102
-     render_mode = RASTER
-
-   File 4 (CASA CO 2-1):
-
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "HD163296_CO_2_1.image"
-     file_id = 103
-     render_mode = RASTER
-
-2. Backend returns: **OPEN_FILE_ACK** for each file
-
-3. Frontend sends: **SET_REGION** (``SetRegion``) on file 100
-
-   .. code-block:: protobuf
-
-     file_id = 100
-     region_id = 1
      region_type = RECTANGLE
      control_points = [{x: 200, y: 200}, {x: 200, y: 200}]
      rotation = 0
 
-4. Frontend sends: **SET_SPECTRAL_REQUIREMENTS** (``SetSpectralRequirements``) for each file
+:red-text:`Check 2:` the SET_REGION_ACKs succeed with region ids 1, 2 and 3. Region 1, on the CO cube,
+is the one the frontend matches; regions 2 and 3 are the same rectangle drawn on the 13CO and C18O
+cubes themselves, to compare with
 
-   .. code-block:: protobuf
+3. Frontend sends: **SET_SPECTRAL_REQUIREMENTS** of region 1 on files 100 to 103, region 2 on file 101
+   and region 3 on file 102
 
-     file_id = <100-103>
-     region_id = 1
-     spectral_profiles = [{coordinate: "z", stats_types: [Mean]}]
+   .. code-block:: text
 
-5. Backend returns: **SPECTRAL_PROFILE_DATA** (``SpectralProfileData``) for each file
+     spectral_profiles = [{coordinate: "z", stats_types: [Mean, NumPixels]}]
 
-:red-text:`Check 1:` the SPECTRAL_PROFILE_DATA should satisfy:
+:red-text:`Check 3:` each SPECTRAL_PROFILE_DATA is of its file and region, complete (progress = 1), of
+Stokes 0, with a mean and a pixel count for each channel of its image:
 
-   - All region_id values equal 1
+   - the pixel count is 40401 (201 x 201, the edges being on pixel centres) in every channel
+   - the means are finite
+   - region 1 on file 103 has the means of region 1 on file 100, to 1 part in 10\ :sup:`12`
+   - region 1 on files 101 and 102 has the means of regions 2 and 3 on them, to 1 part in 10\ :sup:`12`
 
-   - The spectral profile for file 100 (FITS) is identical to the profile for file 103 (CASA) — same data in different formats should produce the same results
+4. Frontend sends: **SET_REGION** of regions 1, 2 and 3, rotated by 30°, with the requirements kept
 
-**After rotating the region to 30 degrees:**
-
-6. Frontend sends: **SET_REGION** (``SetRegion``) with updated rotation
-
-   .. code-block:: protobuf
-
-     file_id = 100
-     region_id = 1
-     region_type = RECTANGLE
-     control_points = [{x: 200, y: 200}, {x: 200, y: 200}]
-     rotation = 30
-
-7. Backend returns: **SPECTRAL_PROFILE_DATA** for each file (progress = 1)
-
-:red-text:`Check 2:` the SPECTRAL_PROFILE_DATA should satisfy:
-
-   - All region_id values match the requirements
-
-   - The rawValuesFp64 arrays for file 100 (FITS) and file 103 (CASA) are element-by-element identical
+:red-text:`Check 4:` the six SPECTRAL_PROFILE_DATA arrive again, as in Check 3, over 40001 pixels in every
+channel
