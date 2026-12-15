@@ -5,7 +5,7 @@ import { MessageController } from './MessageController';
 import config from './config.json';
 import reference from './fixtures/moment-maps.json';
 import smallMap from './fixtures/small-moment-map.json';
-import { assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
+import { assertDispersionVariance, assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 import { execSync } from 'child_process';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 import { spectralProfileValues } from './CursorHelpers';
@@ -332,15 +332,20 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
                 expect(width).toEqual(reference.size.x + 1);
                 expect(height).toEqual(reference.size.y + 1);
                 for (const sample of reference.samples) {
-                    if (moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD && sample.singleChannel) {
+                    if (moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
+                        if (sample.singleChannel) continue;
+                        assertDispersionVariance(
+                            values[sample.y * width + sample.x],
+                            sample.values[moment],
+                            sample.values[CARTA.Moment.INTENSITY_WEIGHTED_COORD],
+                            `Moment ${name} at (${sample.x}, ${sample.y})`
+                        );
                         continue;
                     }
                     assertReferencePixel(
                         values[sample.y * width + sample.x],
                         sample.values[moment],
-                        `Moment ${name} at (${sample.x}, ${sample.y})`,
-                        // Float32 one-pass cancellation across 2-3 channels reaches 1.72e-5 km/s.
-                        moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD ? 2e-5 : undefined
+                        `Moment ${name} at (${sample.x}, ${sample.y})`
                     );
                 }
             },
