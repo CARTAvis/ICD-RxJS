@@ -85,7 +85,7 @@ The scientific ICD assertions use committed references calculated from the QA im
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
 The first selected Linux platform uses uv to provision Python 3.13 and recalculates the
 references once per run. Select **Scientific references** in the grouped ICD workflow to
-run the six relevant stages. Fixture verification
+run the seven relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
 values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
 sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
@@ -116,7 +116,33 @@ For the other references, run:
 for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
+python scientific_reference/spatial_raster.py --check src/test/fixtures
 ```
+
+#### Spatial profiles and raster tiles
+
+Copy `src/test/fixtures/spatial-raster.fits` to the backend's configured `path.save`
+directory (default `set_QA/tmp`) before running the cursor or raster tile stage locally.
+CI copies it into each runner's save folder. Use `--write` in place of `--check` to
+regenerate the FITS and JSON fixtures, then refresh the backend copy.
+
+- The 517 × 19 FITS gradient reverses direction and has missing pixels at image and tile
+  boundaries and an all-NaN block. Full rows and columns use the original float32 pixels.
+  For decimation, align the range endpoints up to blocks of twice the requested mip.
+  Emit each block's finite minimum and maximum in pixel order, or two NaNs for an empty block.
+- Line samples progress from the second endpoint toward the first. Polyline samples start
+  at the first vertex and include each joint once. Average finite pixels across the cut,
+  clipping at the image edge. Oblique samples span three pixels along the line. Wider
+  axis-aligned profiles expose the averaging direction reported in CARTAvis/carta-backend#1750.
+- Raster tiles at mip 1, 2 and 4 average finite pixels in each block, including partial
+  edge blocks. Check NaN positions exactly, and compare uncompressed samples exactly after
+  float32 rounding. The ZFP test requests 20 bits of precision and allows 0.01 K absolute
+  error on this gradient. It restores NaNs from the alternating finite and missing runs.
+- The ZFP test builds `scientific_reference/decode_zfp.c` in a temporary directory.
+  The test host needs `cc` and the ZFP headers and library used to build CARTA. Set
+  `ZFP_PREFIX` if they are under a custom prefix with `include` and `lib` directories.
+
+#### Other image products
 
 - The cursor reference uses both full spectra from `M17_SWex.fits`, with null representing NaN
   in JSON. The ICD test compares the original float32 samples exactly.

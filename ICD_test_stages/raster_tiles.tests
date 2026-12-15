@@ -2,3 +2,4 @@ src/test/CHECK_RASTER_TILE_DATA.test.ts
 src/test/TILE_DATA_REQUEST.test.ts
 src/test/TILE_DATA_INACTIVE_FILE.test.ts
 src/test/IMAGE_FORMATS.test.ts
+src/test/RASTER_TILE_REFERENCE.test.ts
