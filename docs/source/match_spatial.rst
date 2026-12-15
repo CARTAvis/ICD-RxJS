@@ -5,7 +5,7 @@ Match Spatial
 
     skinparam style strictuml
     hide footbox
-    title Spatial/Spectral Matching workflow
+    title Match Spatial workflow
 
     actor User
 
@@ -17,63 +17,97 @@ Match Spatial
         participant Backend
     end box
 
-    User -> Frontend: Open reference image
+    User -> Frontend: Open four images
     activate Frontend
-    Frontend -> Backend : 1. OPEN_FILE
+    Frontend -> Backend : 1. OPEN_FILE (x4)
     activate Backend
-    Frontend <-- Backend : 2. OPEN_FILE_ACK
+    Frontend <--[#red] Backend : <font color="red">2. OPEN_FILE_ACK (x4) [Check 1]</font>
     deactivate Backend
     deactivate Frontend
 
-    User -> Frontend: Open matched image
+    loop each image
+    User -> Frontend: Move the cursor
     activate Frontend
-    Frontend -> Backend : 3. OPEN_FILE
+    Frontend -> Backend : 3. SET_CURSOR
     activate Backend
-    Frontend <-- Backend : 4. OPEN_FILE_ACK
+    Frontend <--[#red] Backend : <font color="red">4. SPATIAL_PROFILE_DATA, no profiles [Check 2]</font>
+    Frontend -> Backend : 5. SET_SPATIAL_REQUIREMENTS
+    Frontend <--[#red] Backend : <font color="red">6. SPATIAL_PROFILE_DATA [Check 3, 4]</font>
+    deactivate Backend
+    deactivate Frontend
+    end
+
+    User -> Frontend: Set a point region
+    activate Frontend
+    Frontend -> Backend : 7. SET_REGION
+    activate Backend
+    Frontend <--[#red] Backend : <font color="red">8. SET_REGION_ACK [Check 5]</font>
     deactivate Backend
     deactivate Frontend
 
-    User -> Frontend: Set cursor / region
-    activate Frontend
-    Frontend -> Backend : 5. SET_CURSOR / SET_REGION
+    loop each image
+    Frontend -> Backend : 9. SET_SPATIAL_REQUIREMENTS
     activate Backend
-    Frontend -> Backend : 6. SET_SPATIAL_REQUIREMENTS / SET_STATS_REQUIREMENTS
-    Frontend <--[#red] Backend : <font color="red">7. SPATIAL_PROFILE_DATA / REGION_STATS_DATA [Check 1]</font>
+    Frontend <--[#red] Backend : <font color="red">10. SPATIAL_PROFILE_DATA [Check 6]</font>
     deactivate Backend
-    User <-- Frontend: Displays matched results
-    deactivate Frontend
+    end
+    User <-- Frontend: Displays matched profiles
 
 MATCH_SPATIAL
 ~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/MATCH_SPATIAL.test.ts>`__.
 
-This test verifies cursor value and spatial profile consistency with spatially matched images across 4 related image files.
+This test verifies the spatial profiles of the cursor and of a point region on images matched in space.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``) for 4 images
+The frontend keeps the regions of matched images on the reference image: SET_REGION names the
+reference file, and a widget of a matched image asks for that region's profiles or statistics with the
+matched image's file id. The backend applies the region to the matched image through the world
+coordinates of both. The cursor is not matched by the backend: the frontend converts it and sends
+SET_CURSOR in the pixels of the image under it.
 
-   .. code-block:: protobuf
+The four images share their spatial coordinates (432 x 432 pixels), so a position on the sky is the
+same pixel in all of them. The test runs twice, with the copy of the CO cube as CASA and as HDF5.
 
-     file = "HD163296_CO_2_1.fits", file_id = 100
-     file = "HD163296_13CO_2-1.fits", file_id = 101
-     file = "HD163296_C18O_2-1.fits", file_id = 102
-     file = "HD163296_CO_2_1.image", file_id = 103
+1. Frontend sends: **OPEN_FILE** of four images
 
-2. Frontend sends: **SET_CURSOR** (``SetCursor``) at (200.0, 200.0)
+   .. code-block:: text
 
-3. Frontend sends: **SET_SPATIAL_REQUIREMENTS** (``SetSpatialRequirements``) for x and y coordinates
+     file_id = 100: HD163296_CO_2_1.fits    (250 channels)
+     file_id = 101: HD163296_13CO_2-1.fits  (110 channels)
+     file_id = 102: HD163296_C18O_2-1.fits  (150 channels)
+     file_id = 103: HD163296_CO_2_1.image or HD163296_CO_2_1.hdf5 (250 channels)
 
-4. Backend returns: **SPATIAL_PROFILE_DATA** (``SpatialProfileData``) for all images
+:red-text:`Check 1:` each OPEN_FILE_ACK succeeds with its file id and name, and the image has its shape
 
-:red-text:`Check 1:` the spatial profile data should satisfy:
+2. For each file, Frontend sends: **SET_CURSOR** at (200, 200)
 
-   - Cursor value for fileId 100 = -0.0023265306372195482
+:red-text:`Check 2:` each file sends SPATIAL_PROFILE_DATA of its file and region 0 (the cursor), at
+(200, 200), with the value there (listed in Check 3) and no profiles, as the cursor has no requirements
+yet. The test waits for it before step 3: the backend handles SET_CURSOR and SET_SPATIAL_REQUIREMENTS on
+separate threads, and both use the frame's cursor requirements, which nothing guards.
 
-   - Spatial profile data matches across all 4 images with 4 decimal precision
+3. For each file, Frontend sends: **SET_SPATIAL_REQUIREMENTS** of region 0
 
-   - x coordinate raw profile values at indices [0, 500, 1000, 1500] = [36, 242, 86, 48]
+   .. code-block:: text
 
-   - y coordinate raw profile values at indices [0, 500, 1000, 1500] = [84, 163, 231, 66]
+     spatial_profiles = [{coordinate: "x", mip: 1}, {coordinate: "y", mip: 1}]
 
-   - Profiles array has end = 432 for both x and y
+:red-text:`Check 3:` each file sends SPATIAL_PROFILE_DATA of its file and region 0, at (200, 200) of
+channel 0 and Stokes 0, with x and y profiles from 0 to 432, 432 values each, which hold the cursor
+value at index 200. The cursor values are:
 
+   - file 100 and 103: -0.0023265306372195482
+   - file 101: -0.003293930785730481
+   - file 102: 0.00045203242916613817
+
+:red-text:`Check 4:` the value and profiles of file 103 are those of file 100
+
+4. Frontend sends: **SET_REGION** of a point at (200, 200) on file 100
+
+:red-text:`Check 5:` SET_REGION_ACK succeeds with region id 1
+
+5. For each file, Frontend sends: **SET_SPATIAL_REQUIREMENTS** of region 1, with the profiles of step 3
+
+:red-text:`Check 6:` each file sends SPATIAL_PROFILE_DATA of its file and region 1, at (200, 200), with
+the value and x and y profiles of the cursor on that file
