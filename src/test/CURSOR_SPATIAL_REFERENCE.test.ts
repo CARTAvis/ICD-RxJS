@@ -20,11 +20,18 @@ function nextProfile(regionId: number, waitMs: number) {
 }
 
 describe('Spatial profiles from the FITS gradient', () => {
-    beforeEach(openGradient, CONNECTION_TIMEOUT + OPEN_FILE_TIMEOUT);
+    beforeEach(() => openGradient(), CONNECTION_TIMEOUT + OPEN_FILE_TIMEOUT);
     afterEach(() => controller.closeConnection());
 
-    test.each(reference.cursors.map((c) => ({ ...c, mip: c.profiles[0].mip, start: c.profiles[0].start })))(
-        'Cursor ($x, $y) mip $mip start $start',
+    test.each(
+        reference.cursors.map((c) => ({
+            ...c,
+            mip: c.profiles[0].mip,
+            start: c.profiles[0].start,
+            end: c.profiles[0].end,
+        }))
+    )(
+        'Cursor ($x, $y) mip $mip start $start end $end',
         async ({ x, y, value, profiles }) => {
             const moved = nextProfile(0, CURSOR_TIMEOUT);
             controller.setCursor(0, x, y);
@@ -78,6 +85,7 @@ describe('Spatial profiles from the FITS gradient', () => {
     const widthAlongCut = new Set([
         '0,8 to 516,8 width 3',
         '0,8 to 516,8 width 5',
+        '30,4 to 38,12 width 1',
         '30,4 to 38,12 width 5',
         '516,0 to 516,18 width 3',
         '10,8 to 20,8 to 20,16 to 6,16 width 3',

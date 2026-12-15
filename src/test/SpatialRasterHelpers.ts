@@ -4,14 +4,16 @@ import { MessageController } from './MessageController';
 import { openFixtureImage } from './ScientificReferenceHelpers';
 import reference from './fixtures/spatial-raster.json';
 
-export async function openGradient() {
+export async function openGradient(file = reference.file, fileId = 0, expectedWidth = 517, expectedHeight = 19) {
     const controller = MessageController.Instance;
-    await controller.connect(TEST_SERVER_URL);
-    controller.closeFile(-1);
-    const ack = await openFixtureImage(reference.file, 0, '0');
+    if (fileId === 0) {
+        await controller.connect(TEST_SERVER_URL);
+        controller.closeFile(-1);
+    }
+    const ack = await openFixtureImage(file, fileId, '0');
     const info = ack.fileInfoExtended;
-    if (info.width !== 517 || info.height !== 19) {
-        throw new Error(`Unexpected dimensions for ${reference.file}: ${info.width} x ${info.height}`);
+    if (info.width !== expectedWidth || info.height !== expectedHeight) {
+        throw new Error(`Unexpected dimensions for ${file}: ${info.width} x ${info.height}`);
     }
 }
 

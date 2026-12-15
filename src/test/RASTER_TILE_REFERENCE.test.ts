@@ -56,49 +56,93 @@ function decompress(binary: string, tile: CARTA.ITileData, quality: number) {
     return values;
 }
 
+function zfpCompileFlags(): string[] {
+    if (process.env.ZFP_PREFIX) {
+        const prefix = process.env.ZFP_PREFIX;
+        return [`-I${prefix}/include`, `-L${prefix}/lib`, `-Wl,-rpath,${prefix}/lib`, '-lzfp'];
+    }
+    try {
+        const pkgFlags = execFileSync('pkg-config', ['--cflags', '--libs', 'zfp'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        })
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean);
+        if (pkgFlags.length > 0) {
+            return pkgFlags;
+        }
+    } catch {
+        // Fall through to standard prefix probing when pkg-config or zfp.pc is absent.
+    }
+    const prefixes = process.platform === 'darwin' ? ['/usr/local', '/opt/homebrew'] : [];
+    return [
+        ...prefixes.flatMap((prefix) => [`-I${prefix}/include`, `-L${prefix}/lib`, `-Wl,-rpath,${prefix}/lib`]),
+        '-lzfp',
+    ];
+}
+
+function compileZfpDecoder(outputBinary: string): void {
+    const args = [DECODE_ZFP_SOURCE, ...zfpCompileFlags(), '-o', outputBinary];
+    try {
+        execFileSync('cc', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`ZFP decoder unavailable (${detail}). Install libzfp/pkg-config or set ZFP_PREFIX.`);
+    }
+}
+
+const tileCases = [
+    ...reference.tiles.map((tile) => ({ ...tile, fileId: 0, fixture: reference.file })),
+    ...reference.tallTiles.map((tile) => ({ ...tile, fileId: 1, fixture: reference.tallFile })),
+];
+
 describe.each([CARTA.CompressionType.NONE, CARTA.CompressionType.ZFP])('Raster compression %i', (compressionType) => {
     const compressed = compressionType === CARTA.CompressionType.ZFP;
+    const zfpQualities = new Set<number>();
     let dir: string;
-    beforeAll(async () => {
-        if (compressed) {
-            dir = mkdtempSync(join(tmpdir(), 'icd-zfp-'));
-            const prefixes = process.env.ZFP_PREFIX
-                ? [process.env.ZFP_PREFIX]
-                : process.platform === 'darwin'
-                  ? ['/usr/local', '/opt/homebrew']
-                  : [];
-            const paths = prefixes.flatMap((prefix) => [
-                `-I${prefix}/include`,
-                `-L${prefix}/lib`,
-                `-Wl,-rpath,${prefix}/lib`,
-            ]);
-            execFileSync('cc', [DECODE_ZFP_SOURCE, ...paths, '-lzfp', '-o', join(dir, 'decode')]);
-        }
-        await openGradient();
-    }, CONNECTION_TIMEOUT + OPEN_FILE_TIMEOUT);
+    beforeAll(
+        async () => {
+            if (compressed) {
+                dir = mkdtempSync(join(tmpdir(), 'icd-zfp-'));
+                compileZfpDecoder(join(dir, 'decode'));
+            }
+            await openGradient(reference.file, 0, 517, 19);
+            await openGradient(reference.tallFile, 1, 19, 260);
+        },
+        CONNECTION_TIMEOUT + 2 * OPEN_FILE_TIMEOUT
+    );
     afterAll(() => {
+        if (compressed && zfpQualities.size > 0) {
+            console.info(
+                `ZFP returned compressionQuality values: ${[...zfpQualities].sort((a, b) => a - b).join(', ')}`
+            );
+        }
         controller.closeConnection();
         if (dir) rmSync(dir, { recursive: true, force: true });
     });
 
-    test.each(reference.tiles)(
-        'Layer $layer tile ($x, $y)',
-        async ({ layer, x, y, width, height, values }) => {
+    test.each(tileCases)(
+        '$fixture layer $layer tile ($x, $y)',
+        async ({ fileId, layer, x, y, width, height, values }) => {
             const response = nextTileStream();
             controller.addRequiredTiles({
-                fileId: 0,
+                fileId,
                 tiles: [(layer << 24) | (y << 12) | x],
                 compressionType,
                 compressionQuality: precision,
             });
             const [start, data, end] = await response;
-            expect(start).toMatchObject({ fileId: 0, endSync: false, tileCount: 1 });
-            expect(end).toMatchObject({ fileId: 0, endSync: true, syncId: start.syncId });
-            expect(data).toMatchObject({ fileId: 0, syncId: start.syncId, channel: 0, stokes: 0, compressionType });
+            expect(start).toMatchObject({ fileId, endSync: false, tileCount: 1 });
+            expect(end).toMatchObject({ fileId, endSync: true, syncId: start.syncId });
+            expect(data).toMatchObject({ fileId, syncId: start.syncId, channel: 0, stokes: 0, compressionType });
             expect(data.tiles).toHaveLength(1);
             const tile = data.tiles[0];
             expect(tile).toMatchObject({ layer, x, y, width, height });
-            if (compressed) expect(data.compressionQuality).toBeGreaterThanOrEqual(precision);
+            if (compressed) {
+                expect(data.compressionQuality).toBeGreaterThanOrEqual(precision);
+                zfpQualities.add(data.compressionQuality);
+            }
             const pixels = compressed
                 ? decompress(join(dir, 'decode'), tile, data.compressionQuality)
                 : decodeFp32(tile.imageData);
