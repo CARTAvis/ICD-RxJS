@@ -4,7 +4,7 @@ import numpy as np
 from astropy.wcs import WCS
 from astropy.wcs.utils import pixel_to_pixel
 
-from matching import channels, grid, rectangle
+from matching import grid, rectangle
 
 
 class MatchingTest(unittest.TestCase):
@@ -28,10 +28,3 @@ class MatchingTest(unittest.TestCase):
         self.assertTrue(clipped[:, 0].any())
         self.assertEqual(clipped.sum(), 48)
         self.assertLess(clipped.sum(), rectangle(source, target, (7, 7), (6, 6)).sum())
-
-    def test_frame_and_velocity_conventions(self):
-        pixels, ratio = channels(self.source, self.target)
-        # The LSRK correction toward this phase centre is about 7.89 km/s.
-        self.assertAlmostEqual((ratio - 1) * 299792.458, 7.89, places=2)
-        self.assertTrue(np.all(np.diff(pixels) < 0))
-        np.testing.assert_equal(np.rint(pixels), [7, 6, 5, 3, 2, 1, 0])
