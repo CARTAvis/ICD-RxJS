@@ -24,3 +24,9 @@ class SpatialRasterTest(unittest.TestCase):
         data = np.array([[np.nan, np.nan, 3.], [np.nan, np.nan, 7.], [5., np.nan, 9.]])
         np.testing.assert_equal(downsample(data, 2), [[np.nan, 5], [5, 9]])
         self.assertEqual(samples(downsample(data, 4)), [6])
+
+    def test_oblique_width_differs_from_width_3(self):
+        data = np.arange(17 * 17, dtype=np.float32).reshape(17, 17)
+        w3 = line_profile(data, [(2, 2), (10, 10)], 3)
+        w5 = line_profile(data, [(2, 2), (10, 10)], 5)
+        self.assertNotEqual(w3, w5)

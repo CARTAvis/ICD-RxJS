@@ -99,20 +99,23 @@ def reference(path):
     lines = []
     for points, widths in [
         ([(0, 8), (516, 8)], [1, 3, 5]),
-        ([(30, 4), (38, 12)], [3]),
+        ([(30, 4), (38, 12)], [3, 5]),
         ([(516, 0), (516, 18)], [1, 3]),
         ([(10, 8), (20, 8), (20, 16), (6, 16)], [1, 3]),
     ]:
         for averaging in widths:
             lines.append(dict(points=[dict(x=x, y=y) for x, y in points], width=averaging,
                               values=samples(line_profile(data, points, averaging))))
+    layers = int(np.ceil(np.log2(np.ceil(max(data.shape) / 256))))
+    mips = [1 << shift for shift in range(layers, -1, -1)]
     tiles = []
-    for layer, mip in enumerate([4, 2, 1]):
+    for layer, mip in enumerate(mips):
         plane = downsample(data, mip)
-        for left in range(0, plane.shape[1], 256):
-            tile = plane[:, left:left+256]
-            tiles.append(dict(layer=layer, x=left//256, y=0, width=tile.shape[1], height=tile.shape[0],
-                              values=samples(tile)))
+        for top in range(0, plane.shape[0], 256):
+            for left in range(0, plane.shape[1], 256):
+                tile = plane[top:top+256, left:left+256]
+                tiles.append(dict(layer=layer, x=left//256, y=top//256, width=tile.shape[1], height=tile.shape[0],
+                                  values=samples(tile)))
     return dict(file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                 cursors=cursors, lines=lines, tiles=tiles)
 

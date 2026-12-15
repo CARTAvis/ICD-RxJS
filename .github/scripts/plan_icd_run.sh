@@ -65,8 +65,12 @@ echo "Platforms: $(jq -c '[.[].os_version]' <<< "$platforms_json")"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "stages=$stages_json" >> "$GITHUB_OUTPUT"
     echo "platforms=$platforms_json" >> "$GITHUB_OUTPUT"
-    # Each Linux host can read the same QA images. Select one in dispatch order.
-    reference_platform=$(jq -r 'first(.[] | select(.os == "linux") | .os_version) // ""' <<< "$platforms_json")
+    # Each Linux host can read the same QA images. Select one in dispatch order only when
+    # at least one selected stage has scientific reference checks.
+    reference_platform=""
+    if bash scientific_reference/verify_stage_references.sh --has-stage "$stages_json"; then
+        reference_platform=$(jq -r 'first(.[] | select(.os == "linux") | .os_version) // ""' <<< "$platforms_json")
+    fi
     echo "reference_platform=$reference_platform" >> "$GITHUB_OUTPUT"
 fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
