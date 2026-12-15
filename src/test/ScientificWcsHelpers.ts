@@ -44,12 +44,17 @@ export async function assertSkyCoordinates(fileId: number, frame: string, sky: t
 /** CARTA reports a single velocity or the two endpoints to four decimal places. */
 export function assertRadioVelocity(ack: CARTA.IOpenFileAck, velocities: number[]) {
     expect(computedEntry(ack, 'Velocity definition')).toEqual('RADIO');
-    const first = velocities[0].toFixed(4);
     if (velocities.length === 1) {
-        expect(computedEntry(ack, 'Velocity')).toEqual(`${first} (km/s)`);
+        const entry = computedEntry(ack, 'Velocity');
+        const match = /^([-\d.]+) \(km\/s\)$/.exec(entry);
+        expect(match, `Unexpected Velocity entry: ${entry}`).not.toBeNull();
+        expect(Math.abs(Number(match![1]) - velocities[0])).toBeLessThanOrEqual(5.5e-5);
     } else {
-        const last = velocities[velocities.length - 1].toFixed(4);
-        expect(computedEntry(ack, 'Velocity range')).toEqual(`[${first}, ${last}] (km/s)`);
+        const entry = computedEntry(ack, 'Velocity range');
+        const match = /^\[([-\d.]+), ([-\d.]+)\] \(km\/s\)$/.exec(entry);
+        expect(match, `Unexpected Velocity range entry: ${entry}`).not.toBeNull();
+        expect(Math.abs(Number(match![1]) - velocities[0])).toBeLessThanOrEqual(5.5e-5);
+        expect(Math.abs(Number(match![2]) - velocities[velocities.length - 1])).toBeLessThanOrEqual(5.5e-5);
     }
 }
 

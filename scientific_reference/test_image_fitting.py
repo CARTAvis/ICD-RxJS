@@ -14,6 +14,11 @@ class ImageFittingTest(unittest.TestCase):
         self.assertAlmostEqual(model(p)[10, 12], 4)
         p[5] = 90
         self.assertAlmostEqual(model(p)[10, 14], 4)
+        # PA 45 rotates +y toward -x: major axis lies along dx = -dy (x=8, y=12).
+        p[5] = 45
+        m45 = model(p)
+        self.assertAlmostEqual(m45[12, 8], 1 + 6 / np.sqrt(2))
+        self.assertAlmostEqual(m45[12, 12], 2.5)
         self.assertEqual(component([10, 10, 6, 3, 2, 0])["flux"], 6)
 
     def test_sources_and_background_uncertainty(self):

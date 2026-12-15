@@ -65,7 +65,7 @@ def beam_errors(params, noise):
     theta = np.deg2rad(pa)
     rotation = np.array([[-np.sin(theta), np.cos(theta)], [np.cos(theta), np.sin(theta)]])
     center = np.sqrt(rotation**2 @ width_error**2 / (8 * np.log(2)))
-    angle = np.sqrt(2) * relative_width[1] * major * minor / (major**2 - minor**2)
+    angle = np.sqrt(2) * relative_width[1] * major * minor / abs(major**2 - minor**2)
     flux_error = component(params)["flux"] * np.sqrt(
         relative_amp**2 + beam_area / (major * minor) * np.sum(relative_width**2))
     return dict(x=center[0], y=center[1], amp=peak*relative_amp, major=width_error[0],

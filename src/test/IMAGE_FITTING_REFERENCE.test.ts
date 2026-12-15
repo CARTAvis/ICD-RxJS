@@ -5,9 +5,9 @@ import { assertReferencePixel, openFixtureImage, readReferenceTile } from './Sci
 import cases from './fixtures/image-fitting.json';
 
 const controller = MessageController.Instance;
-type Parameters = (typeof cases)[number]['truth'][number];
+type ComponentParameters = (typeof cases)[number]['truth'][number];
 
-function parameters(component: CARTA.IGaussianComponent, flux: number): Parameters {
+function parameters(component: CARTA.IGaussianComponent, flux: number): ComponentParameters {
     return {
         x: component.center.x,
         y: component.center.y,
@@ -46,7 +46,7 @@ function checkSources(response: CARTA.IFittingResponse, reference: (typeof cases
         const i = remaining.shift();
         const actual = parameters(resultValues[i], integratedFluxValues[i]);
         const errors = parameters(resultErrors[i], integratedFluxErrors[i]);
-        for (const key of Object.keys(truth) as (keyof Parameters)[]) {
+        for (const key of Object.keys(truth) as (keyof ComponentParameters)[]) {
             const condonSigma = reference.errors[index][key];
             const truthSigma = reference.truthErrors[index][key];
             const fitExpected = reference.fit[index][key];
@@ -106,6 +106,8 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
     afterAll(() => controller.closeConnection());
 
     test('Recovers the injected sources and agrees with the independent fit', () => {
+        expect(response.message).toEqual('');
+        expect(response.log).not.toContain('exceeded max number of iterations');
         checkSources(response, reference);
         for (const expected of [reference.background, reference.offset]) {
             expect(Math.abs(response.offsetValue - expected)).toBeLessThanOrEqual(3 * reference.offsetError);
@@ -115,6 +117,9 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
     test('Background uncertainty is finite and positive', () => {
         expect(Number.isFinite(response.offsetError)).toBe(true);
         expect(response.offsetError).toBeGreaterThan(0);
+        // Pin an order-of-magnitude regression band while #1751 keeps 5% covariance skipped.
+        expect(response.offsetError).toBeGreaterThanOrEqual(0.1 * reference.offsetError);
+        expect(response.offsetError).toBeLessThanOrEqual(5 * reference.offsetError);
     });
 
     // CARTAvis/carta-backend#1751: ImageFitter uses GSL's forward-difference Jacobian (_fdf.df = nullptr)
@@ -183,5 +188,54 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
             });
         },
         3 * READ_FILE_TIMEOUT
+    );
+});
+
+describe('Fixed-parameter Gaussian fit', () => {
+    const single = cases[0];
+    afterAll(() => controller.closeConnection());
+
+    test(
+        'Holds fixed offset and component center exact while fitting free parameters',
+        async () => {
+            await controller.connect(TEST_SERVER_URL);
+            await openFixtureImage(single.file, 0, '0');
+            const [truth] = single.truth;
+            const fixedCenter = { x: truth.x, y: truth.y };
+            const response = await controller.requestFitting({
+                fileId: 0,
+                regionId: -1,
+                initialValues: [
+                    {
+                        center: fixedCenter,
+                        amp: truth.amp + 0.25,
+                        fwhm: { x: truth.major - 0.5, y: truth.minor + 0.25 },
+                        pa: truth.pa - 5,
+                    },
+                ],
+                // Fix x, y, and background offset; fit amp, major, minor, pa.
+                fixedParams: [true, true, false, false, false, false, true],
+                offset: single.background,
+                createModelImage: false,
+                createResidualImage: false,
+            });
+            expect(response.success).toBe(true);
+            expect(response.message).toEqual('');
+            expect(response.log).not.toContain('exceeded max number of iterations');
+            expect(response.offsetValue).toEqual(single.background);
+            expect(response.offsetError).toEqual(0);
+            expect(response.resultValues[0].center.x).toEqual(fixedCenter.x);
+            expect(response.resultValues[0].center.y).toEqual(fixedCenter.y);
+            expect(response.resultErrors[0].center.x).toEqual(0);
+            expect(response.resultErrors[0].center.y).toEqual(0);
+            expect(Math.abs(response.resultValues[0].amp - truth.amp)).toBeLessThanOrEqual(3 * single.errors[0].amp);
+            expect(Math.abs(response.resultValues[0].fwhm.x - truth.major)).toBeLessThanOrEqual(
+                3 * single.errors[0].major
+            );
+            expect(Math.abs(response.resultValues[0].fwhm.y - truth.minor)).toBeLessThanOrEqual(
+                3 * single.errors[0].minor
+            );
+        },
+        CONNECTION_TIMEOUT + IMAGE_FITTING_TIMEOUT
     );
 });
