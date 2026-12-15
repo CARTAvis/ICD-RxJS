@@ -195,10 +195,11 @@ A failing ICD check reports how many pixels differ and the coordinates of the fi
   the edges, then averages whole groups of channels, so one NaN plane makes a group NaN. The
   cut moves into the preview grid by subtracting the preview region's corner and dividing by
   the xy factor. The preview WCS gives each rebinned pixel the center of its block.
-- Two backend bugs make some of these checks fail. Until CARTAvis/carta-backend#1740 is fixed,
-  the include-mask dispersion is finite at single-channel pixels. Until
-  CARTAvis/carta-backend#1750 is fixed, the width runs along the cut, so widths other than 3 on
-  the angled cut and width 2 on the horizontal cut differ.
+- Two backend bugs make some of these checks fail, so they are expected failures. Until
+  CARTAvis/carta-backend#1740 is fixed, the include-mask dispersion is finite at single-channel
+  pixels. Until CARTAvis/carta-backend#1750 is fixed, the width runs along the cut, so widths
+  other than 3 on the angled cut and width 2 on the horizontal cut differ. Remove a check's
+  `.fails` marker when it starts failing.
 
 ## Documentation
 

@@ -51,26 +51,28 @@ describe('PV_GENERATOR_REFERENCE: every pixel of PV images and previews agrees w
         OPEN_FILE_TIMEOUT * openFiles.length
     );
 
-    // Widths other than 3 at an angle, and even widths on the horizontal cut, fail until
-    // CARTAvis/carta-backend#1750 turns the averaging width across the cut.
-    test.each(cuts.cases.map((cut) => ({ ...cut, title: cut.name })))(
-        'PV cut agrees with the FITS reference ($title)',
-        async (cut) => {
-            const regionId = await setCut(cut.points, cut.polyline);
-            const response = await msgController.requestPV({
-                fileId: 'matched' in cut ? MATCHED_FILE_ID : SOURCE_FILE_ID,
-                regionId,
-                width: cut.width,
-                spectralRange: cut.spectralRange,
-            });
-            expect(response.success).toBe(true);
-            assertPvCoordinates(response.openFileAck, cut.coordinates, false, cut.polyline);
-            const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
-            expect([width, height]).toEqual([cut.rows[0].length, cut.rows.length]);
-            assertReferenceRows(values, cut.rows, (x, y) => `${cut.name}: offset ${x}, channel ${y}`);
-        },
-        PV_TIMEOUT
-    );
+    const cutTitle = 'PV cut agrees with the FITS reference ($title)';
+    const checkCut = async (cut: (typeof cuts.cases)[number]) => {
+        const regionId = await setCut(cut.points, cut.polyline);
+        const response = await msgController.requestPV({
+            fileId: 'matched' in cut ? MATCHED_FILE_ID : SOURCE_FILE_ID,
+            regionId,
+            width: cut.width,
+            spectralRange: cut.spectralRange,
+        });
+        expect(response.success).toBe(true);
+        assertPvCoordinates(response.openFileAck, cut.coordinates, false, cut.polyline);
+        const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+        expect([width, height]).toEqual([cut.rows[0].length, cut.rows.length]);
+        assertReferenceRows(values, cut.rows, (x, y) => `${cut.name}: offset ${x}, channel ${y}`);
+    };
+    // CARTAvis/carta-backend#1750: the averaging width runs along the cut, so widths 1, 2 and 4 on
+    // the angled cut and width 2 on the horizontal cut differ. Remove `.fails` when these tests
+    // start failing because the backend has been fixed.
+    const widthAlongCut = new Set(['angled, width 1', 'angled, width 2', 'angled, width 4', 'horizontal, width 2']);
+    const cutCases = cuts.cases.map((cut) => ({ ...cut, title: cut.name }));
+    test.each(cutCases.filter((cut) => !widthAlongCut.has(cut.name)))(cutTitle, checkCut, PV_TIMEOUT);
+    test.fails.each(cutCases.filter((cut) => widthAlongCut.has(cut.name)))(cutTitle, checkCut, PV_TIMEOUT);
 
     test.each(previews.cases.map((preview) => ({ ...preview, title: `${preview.rebinXy} x ${preview.rebinZ}` })))(
         'PV preview rebinned by $title agrees with the FITS reference',
