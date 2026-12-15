@@ -36,4 +36,11 @@ fi
 
 rm -rf "${images_dir:?}/$folder"
 mkdir -p "$images_dir/$folder"
+
+fixtures_dir="$(cd "$(dirname "$0")/../src/test/fixtures" && pwd)"
+for fits_file in "$fixtures_dir"/*.fits; do
+    [ -e "$fits_file" ] || continue
+    cp "$fits_file" "$images_dir/$folder/"
+done
+
 echo "Save folder: $images_dir/$folder (empty)"

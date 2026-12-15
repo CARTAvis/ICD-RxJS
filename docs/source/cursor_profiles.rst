@@ -231,7 +231,7 @@ See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CUR
 This test verifies cursor spectral profiles of the same 640 x 800 x 25 cube in two formats,
 ``M17_SWex.image`` and ``M17_SWex.hdf5``. The backend reads a CASA image channel by channel, but an
 HDF5 file from the dataset the converter stores with the spectral axis first, so the two are separate
-paths which have to give the same profile. The expected values were read from ``M17_SWex.fits``.
+paths which have to give the same profile. The expected values are read from ``src/test/fixtures/cursor-profiles.json``, generated from ``M17_SWex.fits``.
 
 Each file is opened in turn, as file 0 after **CLOSE_FILE**, and goes through these steps:
 
