@@ -30,7 +30,7 @@ summary=$(jq -r \
     | [$platforms[].os_version] as $columns
     | [$platforms[] | select(.os == "linux") | .os_version] as $linux
     | "Verify scientific FITS references" as $reference_job
-    | any($stages[]; . == "cube_histogram" or . == "cursor" or . == "moment"
+    | any($stages[]; . == "contour" or . == "cube_histogram" or . == "cursor" or . == "moment"
           or . == "pv_generator" or . == "region_statistics" or . == "save_image") as $verify
     | (["Build", "Prepare ICD-RxJS"] + (if $verify and ($linux | length) > 0
         then [$reference_job] else [] end) + $stages) as $rows

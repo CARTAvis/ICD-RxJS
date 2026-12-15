@@ -85,7 +85,7 @@ The scientific ICD assertions use committed references calculated from the QA im
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
 The first selected Linux platform uses uv to provision Python 3.13 and recalculates the
 references once per run. Select **Scientific references** in the grouped ICD workflow to
-run the six relevant stages. Fixture verification
+run the seven relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
 values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
 sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
@@ -97,6 +97,7 @@ python3.13 -m venv /tmp/icd-reference-venv
 source /tmp/icd-reference-venv/bin/activate
 python -m pip install -r scientific_reference/requirements.txt
 python -m unittest discover -s scientific_reference
+python scientific_reference/contours.py --check src/test/fixtures
 python scientific_reference/cube_histogram.py --check \
   /path/to/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
 ```
@@ -192,3 +193,26 @@ xdg-open docs/build/html/index.html  # Linux
 ## Design documents
 
 The original design documents for all tests are available on [Google Drive](https://drive.google.com/drive/folders/1SxE1qw_6UlleKBkoXZRmpv4-LYWwU97Y?usp=sharing) (access permission may be required).
+
+### Synthetic contour references
+
+The contour stage uses three committed 20 × 16 FITS images. CI stages them in the
+backend's per-port save directory. For local runs, copy them to the configured
+save directory under the backend root before running the test.
+
+```sh
+cp src/test/fixtures/contour-*.fits /path/to/set_QA/tmp/
+npm test -- src/test/CONTOUR_REFERENCE.test.ts
+```
+
+Run `python scientific_reference/contours.py --write src/test/fixtures` to regenerate
+the images and JSON. The checker reads the FITS pixels with Astropy, verifies them
+against the analytic images and recomputes crossings with NumPy. Pixel centres
+start at (0.5, 0.5). A NaN band divides the ramp into two open paths that follow
+the finite edges of the mask. The peak produces closed loops before and after a
+5 × 5 Gaussian convolution (sigma 1 pixel) or 2 × 2 block averaging.
+
+Paths may arrive in any order or direction, and loops may start at any vertex.
+Adjacent vertices must stay connected. Allow 1e-5 pixel for float32 arithmetic
+and at most half a grid step more for compressed coordinates at 1/4 or 1/8 pixel
+spacing. Builds with contour compression disabled use the float32 bound.
