@@ -139,7 +139,9 @@ index for errors and flux.
   Component uncertainties use beam-correlated Gaussian errors evaluated at the SciPy fit.
   Background uncertainty uses the diagonal of the inverse Jacobian normal matrix scaled
   by the larger of that noise estimate and the residual standard error. A central-difference
-  projection checks the covariance independently.
+  projection checks the covariance independently. The ICD background uncertainty test is
+  an expected failure until CARTAvis/carta-backend#1751 is fixed. Remove its `.fails`
+  marker when the test starts failing.
 - Fitted values must be within three reference standard errors of both the inputs and
   the independent fit. Uncertainties must agree within 5%. Selected model and residual
   pixels allow three noise standard deviations between solvers. Every pixel also checks

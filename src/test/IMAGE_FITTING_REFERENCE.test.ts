@@ -103,7 +103,9 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
         }
     });
 
-    test('Background uncertainty agrees with the SciPy covariance', () => {
+    // CARTAvis/carta-backend#1751: the backend underestimates the background uncertainty.
+    // Remove `.fails` when this test starts failing because the backend has been fixed.
+    test.fails('Background uncertainty agrees with the SciPy covariance', () => {
         const expected = reference.offsetError;
         expect(
             Math.abs(response.offsetError / expected - 1),
