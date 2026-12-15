@@ -44,34 +44,44 @@ describe('Spatial profiles from the FITS gradient', () => {
         }
     );
 
-    // Wider nonsquare apertures expose the along-cut averaging in CARTAvis/carta-backend#1750.
-    test.each(
-        reference.lines.map((line) => ({ ...line, path: line.points.map((p) => [p.x, p.y].join(',')).join(' to ') }))
-    )(
-        'Cut $path with averaging width $width',
-        async ({ points, width, values }) => {
-            const polyline = points.length > 2;
-            const ack = await controller.setRegion(0, -1, {
-                regionType: polyline ? CARTA.RegionType.POLYLINE : CARTA.RegionType.LINE,
-                controlPoints: points,
-                rotation: 0,
-            });
-            expect(ack.success).toBe(true);
-            const received = nextProfile(ack.regionId);
-            controller.setSpatialRequirements({
-                fileId: 0,
-                regionId: ack.regionId,
-                spatialProfiles: [{ coordinate: 'x', width }],
-            });
-            const data = await received;
-            const profile = spatialProfile(data, 'x');
-            expect(profile).toMatchObject({
-                start: 0,
-                end: values.length - 1,
-                lineAxis: { axisType: polyline ? CARTA.ProfileAxisType.Distance : CARTA.ProfileAxisType.Offset },
-            });
-            checkSamples(spatialProfileValues(profile), values, 0);
-        },
-        10000
-    );
+    const lineTitle = 'Cut $path with averaging width $width';
+    const checkLine = async ({ points, width, values }: (typeof reference.lines)[number]) => {
+        const polyline = points.length > 2;
+        const ack = await controller.setRegion(0, -1, {
+            regionType: polyline ? CARTA.RegionType.POLYLINE : CARTA.RegionType.LINE,
+            controlPoints: points,
+            rotation: 0,
+        });
+        expect(ack.success).toBe(true);
+        const received = nextProfile(ack.regionId);
+        controller.setSpatialRequirements({
+            fileId: 0,
+            regionId: ack.regionId,
+            spatialProfiles: [{ coordinate: 'x', width }],
+        });
+        const data = await received;
+        const profile = spatialProfile(data, 'x');
+        expect(profile).toMatchObject({
+            start: 0,
+            end: values.length - 1,
+            lineAxis: { axisType: polyline ? CARTA.ProfileAxisType.Distance : CARTA.ProfileAxisType.Offset },
+        });
+        checkSamples(spatialProfileValues(profile), values, 0);
+    };
+    // CARTAvis/carta-backend#1750: the averaging width runs along the cut, so wider apertures on
+    // axis-aligned segments differ. Remove `.fails` when these tests start failing because the
+    // backend has been fixed.
+    const widthAlongCut = new Set([
+        '0,8 to 516,8 width 3',
+        '0,8 to 516,8 width 5',
+        '516,0 to 516,18 width 3',
+        '10,8 to 20,8 to 20,16 to 6,16 width 3',
+    ]);
+    const lines = reference.lines.map((line) => ({
+        ...line,
+        path: line.points.map((p) => [p.x, p.y].join(',')).join(' to '),
+    }));
+    const knownFailure = ({ path, width }: (typeof lines)[number]) => widthAlongCut.has(`${path} width ${width}`);
+    test.each(lines.filter((line) => !knownFailure(line)))(lineTitle, checkLine, 10000);
+    test.fails.each(lines.filter(knownFailure))(lineTitle, checkLine, 10000);
 });

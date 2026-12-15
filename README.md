@@ -134,6 +134,8 @@ regenerate the FITS and JSON fixtures, then refresh the backend copy.
   at the first vertex and include each joint once. Average finite pixels across the cut,
   clipping at the image edge. Oblique samples span three pixels along the line. Wider
   axis-aligned profiles expose the averaging direction reported in CARTAvis/carta-backend#1750.
+  Those four checks are expected failures until it is fixed. Remove a check's `.fails` marker
+  when it starts failing.
 - Raster tiles at mip 1, 2 and 4 average finite pixels in each block, including partial
   edge blocks. Check NaN positions exactly, and compare uncompressed samples exactly after
   float32 rounding. The ZFP test requests 20 bits of precision and allows 0.01 K absolute
