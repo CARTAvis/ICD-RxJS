@@ -1130,7 +1130,7 @@
       ]
     },
     {
-      "name": "spatially matched 13CO cube, width 3",
+      "name": "same-grid 13CO cube through CO region, width 3",
       "points": [
         {
           "x": 203,

@@ -32,9 +32,12 @@ def velocities(wcs, channels, rest_frequency):
 
 
 def median_coordinate(values, coords):
-    """casacore's median coordinate: the first channel whose running sum reaches half its maximum.
+    """casacore's median coordinate (see CARTAvis/carta-backend#1740): first channel whose
+    running sum reaches half its maximum.
 
-    casacore adds each value to the absolute running sum before it, in single precision.
+    casacore adds each value to the absolute running sum before it in single precision (so negative
+    values make the sum non-monotonic) and uses S[iVal] instead of halfMax when interpolating,
+    yielding a whole channel index.
     """
     running = np.empty(values.size, dtype=np.float32)
     running[0] = abs(values[0])
@@ -96,6 +99,15 @@ def moment_products(hdu):
             for x in range(data.shape[2]):
                 planes[:, y, x] = spectrum_moments(data[:, y, x], mask[:, y, x], coords, channel_width)
         maps[name] = [[json_values(row) for row in plane] for plane in planes]
+    shifted_rest = REST_FREQUENCY + 1_000_000
+    shifted_coords = velocities(wcs, np.arange(start, end + 1), shifted_rest)
+    shifted_width = abs(shifted_coords[1] - shifted_coords[0])
+    shifted_planes = np.full((3, *data.shape[1:]), np.nan)
+    inc = masks["include"]
+    for y in range(data.shape[1]):
+        for x in range(data.shape[2]):
+            shifted_planes[:, y, x] = spectrum_moments(data[:, y, x], inc[:, y, x], shifted_coords, shifted_width)[:3]
+    shifted_maps = [[json_values(row) for row in plane] for plane in shifted_planes]
     counts = masks["include"].sum(axis=0)
     return {
         "center": center,
@@ -103,6 +115,7 @@ def moment_products(hdu):
         "spectralRange": {"min": start, "max": end},
         "pixelRange": {"min": minimum, "max": maximum},
         "restFrequency": REST_FREQUENCY,
+        "shiftedRestFrequency": shifted_rest,
         # Spectra with zero, one and two included channels, and pixels clipped by each bound.
         "coverage": {
             "empty": int((counts == 0).sum()),
@@ -113,6 +126,7 @@ def moment_products(hdu):
         },
         "singleChannelMask": (counts == 1).tolist(),
         "maps": maps,
+        "shiftedMaps": {"average": shifted_maps[0], "integrated": shifted_maps[1], "weightedCoord": shifted_maps[2]},
     }
 
 
@@ -267,7 +281,7 @@ def pv_cuts(hdus):
             pv_case(co, "angled, width 4", ANGLED_CUT, 4, CHANNELS),
             pv_case(co, "horizontal, width 2", horizontal, 2, CHANNELS),
             pv_case(co, "polyline, width 1", polyline, 1, CHANNELS, polyline=True),
-            {**pv_case(matched, "spatially matched 13CO cube, width 3", ANGLED_CUT, 3), "matched": True},
+            {**pv_case(matched, "same-grid 13CO cube through CO region, width 3", ANGLED_CUT, 3), "matched": True},
         ]
     }
 
@@ -309,8 +323,9 @@ def pv_previews(hdu):
     cases = []
     for factor_xy, factor_z in [(1, 1), (2, 3), (3, 2), (2, 4)]:
         rebinned = rebin_cube(cube, factor_xy, factor_z)
-        # The backend maps the cut into the preview grid by subtracting the preview corner and
-        # dividing by the factor, so source pixel blc maps to preview pixel 0.
+        # PvPreviewCube::GetPvCutRegion maps source p to (p - blc) / factor, whereas RebinImage
+        # centers rebinned pixel i on blc + factor * i + (factor - 1) / 2, and RegionHandler
+        # passes cut width in rebinned pixels (RegionHandler.cc:1012-1019).
         points = [{"x": float(p["x"] - blc[0]) / factor_xy, "y": float(p["y"] - blc[1]) / factor_xy} for p in ANGLED_CUT]
         centers = line_centers(points)
         # Rebinned pixel i covers source pixels blc + factor * i to blc + factor * (i + 1) - 1.
@@ -347,7 +362,7 @@ PRODUCTS = {
 }
 
 ROUNDED_FIELDS = {
-    "moment-products": {"maps"},
+    "moment-products": {"maps", "shiftedMaps"},
     "pv-cuts": {"rows", "frequenciesHz", "velocitiesKmS", "offsetsArcsec"},
     "pv-previews": {"rows", "frequenciesHz", "velocitiesKmS", "offsetsArcsec"},
 }

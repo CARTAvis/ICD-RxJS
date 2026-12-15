@@ -24,7 +24,8 @@ class MomentTest(unittest.TestCase):
         self.assertTrue(np.isnan(constant[6]))
 
     def test_median_coordinate_follows_casacore_running_sum(self):
-        # Running sums 1, |1| - 4 = -3, |-3| + 2 = 5: half the maximum is first reached at channel 2.
+        # Documents casacore MomentClip::getMomentCoord quirks tracked in CARTAvis/carta-backend#1740:
+        # running sums 1, |1| - 4 = -3, |-3| + 2 = 5 (half max first reached at channel 2).
         coords = np.array([10.0, 20.0, 30.0])
         self.assertEqual(products.median_coordinate(np.array([1, -4, 2], dtype=np.float32), coords), 30)
         self.assertEqual(products.median_coordinate(np.array([4, 1, 1], dtype=np.float32), coords), 10)

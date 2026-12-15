@@ -10,23 +10,29 @@ import {
 import { MessageController } from './MessageController';
 import { checkConnection, Stream } from './MyClient';
 import reference from './fixtures/moment-products.json';
-import { assertReferencePixel, assertReferenceRows, readReferenceTile } from './ScientificReferenceHelpers';
+import { headerEntry } from './SaveImageHelpers';
+import {
+    assertDispersionVariance,
+    assertReferencePixel,
+    assertReferenceRows,
+    readReferenceTile,
+} from './ScientificReferenceHelpers';
 
 const FILE_ID = 0;
-const MOMENTS = [
-    'average',
-    'integrated',
-    'weighted_coord',
-    'weighted_dispersion_coord',
-    'median',
-    'median_coord',
-    'standard_deviation',
-    'rms',
-    'abs_mean_dev',
-    'maximum',
-    'maximum_coord',
-    'minimum',
-    'minimum_coord',
+const MOMENTS: { name: string; unit: string }[] = [
+    { name: 'average', unit: 'Jy/beam' },
+    { name: 'integrated', unit: 'Jy/beam.km/s' },
+    { name: 'weighted_coord', unit: 'km/s' },
+    { name: 'weighted_dispersion_coord', unit: 'km/s' },
+    { name: 'median', unit: 'Jy/beam' },
+    { name: 'median_coord', unit: 'km/s' },
+    { name: 'standard_deviation', unit: 'Jy/beam' },
+    { name: 'rms', unit: 'Jy/beam' },
+    { name: 'abs_mean_dev', unit: 'Jy/beam' },
+    { name: 'maximum', unit: 'Jy/beam' },
+    { name: 'maximum_coord', unit: 'km/s' },
+    { name: 'minimum', unit: 'Jy/beam' },
+    { name: 'minimum_coord', unit: 'km/s' },
 ];
 
 const openFile: CARTA.IOpenFile = {
@@ -94,8 +100,11 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
                 expect(response.success).toBe(true);
                 acks = response.openFileAcks;
                 expect(acks.map((ack) => ack.fileInfo.name)).toEqual(
-                    MOMENTS.map((moment) => `${openFile.file}.moment.${moment}`)
+                    MOMENTS.map(({ name: moment }) => `${openFile.file}.moment.${moment}`)
                 );
+                acks.forEach((ack, index) => {
+                    expect(headerEntry(ack, 'BUNIT')).toEqual(MOMENTS[index].unit);
+                });
             },
             MOMENT_TIMEOUT
         );
@@ -104,19 +113,17 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
         const checkMap = async ({ moment, index }: { moment: string; index: number }) => {
             const { width, height, values } = await readReferenceTile(msgController, acks[index].fileId);
             expect([width, height]).toEqual([reference.size.x + 1, reference.size.y + 1]);
-            // The backend subtracts two float32 spectral second-moment terms, which can cancel up to ~1.7e-5 km/s.
-            const tolerance = index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD ? 2e-5 : undefined;
-            if (name === 'include' && index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
+            if (index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
                 const failures: string[] = [];
                 maps[index].forEach((row, y) =>
                     row.forEach((expected, x) => {
-                        if (reference.singleChannelMask[y][x]) return;
+                        if (name === 'include' && reference.singleChannelMask[y][x]) return;
                         try {
-                            assertReferencePixel(
+                            assertDispersionVariance(
                                 values[y * width + x],
                                 expected,
-                                `Moment ${moment} (${name}) at (${x}, ${y})`,
-                                tolerance
+                                maps[CARTA.Moment.INTENSITY_WEIGHTED_COORD][y][x],
+                                `Moment ${moment} (${name}) at (${x}, ${y})`
                             );
                         } catch (error) {
                             failures.push((error as Error).message);
@@ -125,14 +132,14 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
                 );
                 if (failures.length) {
                     throw new Error(
-                        `${failures.length} non-single-channel pixels differ:\n${failures.slice(0, 10).join('\n')}`
+                        `${failures.length} pixels exceed variance tolerance:\n${failures.slice(0, 10).join('\n')}`
                     );
                 }
                 return;
             }
-            assertReferenceRows(values, maps[index], (x, y) => `Moment ${moment} (${name}) at (${x}, ${y})`, tolerance);
+            assertReferenceRows(values, maps[index], (x, y) => `Moment ${moment} (${name}) at (${x}, ${y})`);
         };
-        const cases = MOMENTS.map((moment, index) => ({ moment, index }));
+        const cases = MOMENTS.map(({ name: moment }, index) => ({ moment, index }));
         test.each(cases)(title, checkMap, MOMENT_TIMEOUT);
         if (name === 'include') {
             // CARTAvis/carta-backend#1740: the include-mask weighted dispersion is finite at single-channel pixels.
@@ -149,8 +156,7 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
                                 assertReferencePixel(
                                     values[y * width + x],
                                     expected,
-                                    `Moment weighted_dispersion_coord (include) at (${x}, ${y})`,
-                                    2e-5
+                                    `Moment weighted_dispersion_coord (include) at (${x}, ${y})`
                                 );
                             } catch (error) {
                                 failures.push((error as Error).message);
@@ -161,6 +167,41 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
                         throw new Error(
                             `${failures.length} single-channel pixels differ:\n${failures.slice(0, 10).join('\n')}`
                         );
+                    }
+                },
+                MOMENT_TIMEOUT
+            );
+
+            test(
+                'Shifted restFreq updates velocity moments consistently with Astropy',
+                async () => {
+                    const response = await msgController.requestMoment({
+                        fileId: FILE_ID,
+                        regionId,
+                        axis: CARTA.MomentAxis.SPECTRAL,
+                        mask: CARTA.MomentMask.Include,
+                        moments: [
+                            CARTA.Moment.MEAN_OF_THE_SPECTRUM,
+                            CARTA.Moment.INTEGRATED_OF_THE_SPECTRUM,
+                            CARTA.Moment.INTENSITY_WEIGHTED_COORD,
+                        ],
+                        pixelRange: reference.pixelRange,
+                        spectralRange: reference.spectralRange,
+                        restFreq: reference.shiftedRestFrequency,
+                    });
+                    expect(response.success).toBe(true);
+                    expect(response.openFileAcks).toHaveLength(3);
+                    expect(headerEntry(response.openFileAcks[0], 'BUNIT')).toEqual('Jy/beam');
+                    expect(headerEntry(response.openFileAcks[1], 'BUNIT')).toEqual('Jy/beam.km/s');
+                    expect(headerEntry(response.openFileAcks[2], 'BUNIT')).toEqual('km/s');
+                    const expectedMaps = [
+                        reference.shiftedMaps.average,
+                        reference.shiftedMaps.integrated,
+                        reference.shiftedMaps.weightedCoord,
+                    ];
+                    for (const [idx, expected] of expectedMaps.entries()) {
+                        const { values } = await readReferenceTile(msgController, response.openFileAcks[idx].fileId);
+                        assertReferenceRows(values, expected, (x, y) => `Shifted moment ${idx} at (${x}, ${y})`);
                     }
                 },
                 MOMENT_TIMEOUT
