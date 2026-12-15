@@ -1,7 +1,55 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { CARTA } from 'carta-protobuf';
+import { SAVE_SUBDIRECTORY } from './CommonHelpers';
 import { decodeFp32 } from './CursorHelpers';
 import { MessageController } from './MessageController';
 import { Stream } from './MyClient';
+import { openImage } from './SaveImageHelpers';
+
+/** Stage a synthetic FITS fixture into the backend's save folder when a local image root is reachable. */
+export function ensureFixtureStaged(fileName: string, basePath?: string) {
+    const sourcePath = join(import.meta.dirname, 'fixtures', fileName);
+    const sourceBytes = readFileSync(sourcePath);
+    const rootDir = [
+        process.env.CARTA_IMAGES_DIR,
+        basePath && isAbsolute(basePath) ? basePath : undefined,
+        '/images',
+    ].find((dir): dir is string => Boolean(dir && existsSync(dir)));
+    if (!rootDir) return;
+    const targetDir = join(rootDir, SAVE_SUBDIRECTORY);
+    mkdirSync(targetDir, { recursive: true });
+    const targetPath = join(targetDir, fileName);
+    if (existsSync(targetPath) && readFileSync(targetPath).equals(sourceBytes)) return;
+    const tempPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
+    writeFileSync(tempPath, sourceBytes);
+    renameSync(tempPath, targetPath);
+}
+
+/** Open a committed fixture FITS image from SAVE_SUBDIRECTORY, staging it locally when possible. */
+export async function openFixtureImage(fileName: string, fileId = 0, hdu = '0'): Promise<CARTA.IOpenFileAck> {
+    const controller = MessageController.Instance;
+    const fileList = await controller.getFileList('$BASE', 0);
+    const basePath = fileList.directory;
+    ensureFixtureStaged(fileName, basePath);
+    const directory = `${basePath}/${SAVE_SUBDIRECTORY}`;
+    try {
+        const ack = await openImage({
+            directory,
+            file: fileName,
+            fileId,
+            hdu,
+            renderMode: CARTA.RenderMode.RASTER,
+        });
+        if (!ack.success) throw new Error(ack.message);
+        return ack;
+    } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(
+            `Failed to open fixture ${fileName} from ${directory} (${detail}). Copy src/test/fixtures/${fileName} into ${SAVE_SUBDIRECTORY} or set CARTA_IMAGES_DIR as described in README.md.`
+        );
+    }
+}
 
 /** Read a single full-resolution tile from a generated image without lossy compression. */
 export async function readReferenceTile(controller: MessageController, fileId: number, channel?: number) {

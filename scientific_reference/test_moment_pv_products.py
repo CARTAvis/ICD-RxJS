@@ -20,6 +20,8 @@ class MomentTest(unittest.TestCase):
         self.assertEqual(single[:3], [2, 20, 20])
         self.assertTrue(np.isnan(single[3]) and np.isnan(single[6]))
         self.assertTrue(np.isnan(products.spectrum_moments(spectrum, np.zeros(3, bool), coords, 10)).all())
+        constant = products.spectrum_moments(np.array([2, 2, 2], dtype=np.float32), np.ones(3, bool), coords, 10)
+        self.assertTrue(np.isnan(constant[6]))
 
     def test_median_coordinate_follows_casacore_running_sum(self):
         # Running sums 1, |1| - 4 = -3, |-3| + 2 = 5: half the maximum is first reached at channel 2.
@@ -37,6 +39,9 @@ class CutTest(unittest.TestCase):
     def test_polyline_skips_the_repeated_vertex(self):
         centers = products.polyline_centers([{"x": 0, "y": 0}, {"x": 2, "y": 0}, {"x": 2, "y": 2}])
         np.testing.assert_allclose([center for center, _ in centers], [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], atol=1e-6)
+        segments = products.polyline_segments([{"x": 0, "y": 0}, {"x": 2, "y": 0}, {"x": 2, "y": 2}])
+        self.assertEqual(len(segments), 2)
+        np.testing.assert_allclose([center for center, _ in segments[-1]], [[2, 1], [2, 2]], atol=1e-6)
 
     def test_axis_aligned_box_includes_its_edges(self):
         # A horizontal cut of width 2 averages three rows: the edges at one pixel are inside.
@@ -61,9 +66,9 @@ class PreviewTest(unittest.TestCase):
         plane = np.array([[1, 3, 5], [np.nan, 5, 7], [np.nan, np.nan, 9]], dtype=np.float32)
         np.testing.assert_array_equal(products.block_mean(plane, 2), [[3, 6], [np.nan, 9]])
 
-    def test_rebin_cube_drops_partial_channel_groups_and_propagates_nan(self):
+    def test_rebin_cube_keeps_partial_channel_group_as_nan_and_propagates_nan(self):
         cube = np.array([[[1.0]], [[3.0]], [[np.nan]], [[4.0]], [[9.0]]], dtype=np.float32)
-        np.testing.assert_array_equal(products.rebin_cube(cube, 1, 2), [[[2]], [[np.nan]]])
+        np.testing.assert_array_equal(products.rebin_cube(cube, 1, 2), [[[2.0]], [[np.nan]], [[np.nan]]])
 
 
 if __name__ == "__main__":

@@ -5,6 +5,9 @@ import { computedEntry, headerEntry, openSavedImage, saveImage } from './SaveIma
 import type moment from './fixtures/small-moment-map.json';
 import type pv from './fixtures/pv-diagram.json';
 
+export const SAVED_IMAGE_FILE_ID = 89;
+export const SECOND_SAVED_IMAGE_FILE_ID = 90;
+
 export async function reopenFits(ack: CARTA.IOpenFileAck, name: string, savedId: number) {
     const outputFileName = runFileName(name + '.fits');
     const result = await saveImage({ fileId: ack.fileId, outputFileName, outputFileType: CARTA.FileType.FITS }, false);

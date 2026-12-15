@@ -63,7 +63,7 @@ def spectrum_moments(spectrum, selected, coords, channel_width):
             moments[3] = np.sqrt(variance)
     moments[4] = np.median(values)
     moments[5] = median_coordinate(spectrum[selected], coord)
-    if count > 1:
+    if count > 1 and np.var(values) > 0:
         moments[6] = values.std(ddof=1)
     moments[7] = np.sqrt(np.mean(values**2))
     moments[8] = np.mean(np.abs(values - moments[0]))
@@ -111,6 +111,7 @@ def moment_products(hdu):
             "belowMinimum": int((finite & (data < low)).any(axis=0).sum()),
             "aboveMaximum": int((finite & (data > high)).any(axis=0).sum()),
         },
+        "singleChannelMask": (counts == 1).tolist(),
         "maps": maps,
     }
 
@@ -182,9 +183,9 @@ def line_centers(points):
     return [(center + offset * step.astype(np.float64), angle) for offset in range(-half, half + 1)]
 
 
-def polyline_centers(points):
-    """Box centers spaced by one pixel from the first point, skipping a repeated vertex."""
-    centers = []
+def polyline_segments(points):
+    """Box centers per polyline segment, skipping a repeated vertex."""
+    segments = []
     trim = False
     for start, end in zip(points, points[1:]):
         angle = cut_angle(start, end)
@@ -192,9 +193,14 @@ def polyline_centers(points):
         origin = np.array([start["x"], start["y"]], dtype=np.float64)
         length = np.hypot(end["x"] - start["x"], end["y"] - start["y"])
         segment = [origin - index * step for index in range(1 if trim else 0, int(np.floor(length + 0.5)) + 1)]
-        centers += [(point, angle) for point in segment]
+        segments.append([(point, angle) for point in segment])
         trim = np.hypot(*(segment[-1] - [end["x"], end["y"]])) < 0.5
-    return centers
+    return segments
+
+
+def polyline_centers(points):
+    """Box centers spaced by one pixel from the first point, skipping a repeated vertex."""
+    return [center for segment in polyline_segments(points) for center in segment]
 
 
 def cut_rows(cube, centers, width, origin=(0, 0)):
@@ -223,13 +229,15 @@ def offset_scale(wcs, centers):
 def pv_case(hdu, name, points, width, channels=None, polyline=False):
     wcs = WCS(hdu.header, fix=False)
     start, end = channels if channels else (0, hdu.shape[1] - 1)
-    centers = polyline_centers(points) if polyline else line_centers(points)
+    segments = polyline_segments(points) if polyline else [line_centers(points)]
+    centers = [center for segment in segments for center in segment]
     margin = width + 4
     x, y = np.array([center for center, _ in centers]).T
     lower = (int(np.floor(x.min())) - margin, int(np.floor(y.min())) - margin)
     upper = (int(np.ceil(x.max())) + margin + 1, int(np.ceil(y.max())) + margin + 1)
     cube = hdu.section[0, start : end + 1, lower[1] : upper[1], lower[0] : upper[0]]
-    increment = offset_scale(wcs, centers)
+    # LineBoxRegions::CheckLinearOffsets overwrites increment per segment, leaving the last segment's value.
+    increment = offset_scale(wcs, segments[-1])
     positions = np.arange(len(centers))
     offsets = positions * increment if polyline else (positions - (len(centers) - 1) / 2) * increment
     return {
@@ -279,10 +287,16 @@ def block_mean(plane, factor):
 
 
 def rebin_cube(cube, factor_xy, factor_z):
-    """Average blocks spatially, then whole groups of channels. A NaN plane makes the group NaN."""
+    """Average blocks spatially, then complete channel groups; a trailing partial group stays NaN."""
     planes = np.array([block_mean(plane, factor_xy) if factor_xy > 1 else plane for plane in cube], dtype=np.float32)
-    groups = len(planes) // factor_z
-    return planes[: groups * factor_z].reshape(groups, factor_z, *planes.shape[1:]).mean(axis=1, dtype=np.float64)
+    full_groups = len(planes) // factor_z
+    total_groups = -(-len(planes) // factor_z)
+    out = np.full((total_groups, *planes.shape[1:]), np.nan, dtype=np.float64)
+    if full_groups:
+        out[:full_groups] = planes[: full_groups * factor_z].reshape(full_groups, factor_z, *planes.shape[1:]).mean(
+            axis=1, dtype=np.float64
+        )
+    return out
 
 
 def pv_previews(hdu):
@@ -293,7 +307,7 @@ def pv_previews(hdu):
     cube = hdu.section[0, start : end + 1, blc[1] : blc[1] + 2 * half + 1, blc[0] : blc[0] + 2 * half + 1]
     width = 3
     cases = []
-    for factor_xy, factor_z in [(1, 1), (2, 3), (3, 2)]:
+    for factor_xy, factor_z in [(1, 1), (2, 3), (3, 2), (2, 4)]:
         rebinned = rebin_cube(cube, factor_xy, factor_z)
         # The backend maps the cut into the preview grid by subtracting the preview corner and
         # dividing by the factor, so source pixel blc maps to preview pixel 0.

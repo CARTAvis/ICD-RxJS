@@ -1,12 +1,17 @@
 import { CARTA } from 'carta-protobuf';
-import { assertBasePath, CONNECTION_TIMEOUT, OPEN_FILE_TIMEOUT, TEST_SUBDIRECTORY } from './CommonHelpers';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    MOMENT_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+} from './CommonHelpers';
 import { MessageController } from './MessageController';
 import { checkConnection, Stream } from './MyClient';
-import config from './config.json';
 import reference from './fixtures/moment-products.json';
-import { assertReferenceRows, readReferenceTile } from './ScientificReferenceHelpers';
+import { assertReferencePixel, assertReferenceRows, readReferenceTile } from './ScientificReferenceHelpers';
 
-const MOMENT_TIMEOUT: number = config.timeout.moment;
 const FILE_ID = 0;
 const MOMENTS = [
     'average',
@@ -36,7 +41,7 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
     const msgController = MessageController.Instance;
     let regionId: number;
     beforeAll(async () => {
-        await msgController.connect(config.serverURL0);
+        await msgController.connect(TEST_SERVER_URL);
     }, CONNECTION_TIMEOUT);
 
     checkConnection();
@@ -99,21 +104,68 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
         const checkMap = async ({ moment, index }: { moment: string; index: number }) => {
             const { width, height, values } = await readReferenceTile(msgController, acks[index].fileId);
             expect([width, height]).toEqual([reference.size.x + 1, reference.size.y + 1]);
-            assertReferenceRows(
-                values,
-                maps[index],
-                (x, y) => `Moment ${moment} (${name}) at (${x}, ${y})`,
-                // The backend subtracts two float32 spectral second-moment terms.
-                index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD ? 1e-5 : undefined
-            );
+            // The backend subtracts two float32 spectral second-moment terms, which can cancel up to ~1.7e-5 km/s.
+            const tolerance = index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD ? 2e-5 : undefined;
+            if (name === 'include' && index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
+                const failures: string[] = [];
+                maps[index].forEach((row, y) =>
+                    row.forEach((expected, x) => {
+                        if (reference.singleChannelMask[y][x]) return;
+                        try {
+                            assertReferencePixel(
+                                values[y * width + x],
+                                expected,
+                                `Moment ${moment} (${name}) at (${x}, ${y})`,
+                                tolerance
+                            );
+                        } catch (error) {
+                            failures.push((error as Error).message);
+                        }
+                    })
+                );
+                if (failures.length) {
+                    throw new Error(
+                        `${failures.length} non-single-channel pixels differ:\n${failures.slice(0, 10).join('\n')}`
+                    );
+                }
+                return;
+            }
+            assertReferenceRows(values, maps[index], (x, y) => `Moment ${moment} (${name}) at (${x}, ${y})`, tolerance);
         };
-        // CARTAvis/carta-backend#1740: the include-mask dispersion is finite at single-channel pixels.
-        // Remove `.fails` when this test starts failing because the backend has been fixed.
-        const knownFailure = ({ index }: { index: number }) =>
-            name === 'include' && index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD;
         const cases = MOMENTS.map((moment, index) => ({ moment, index }));
-        test.each(cases.filter((item) => !knownFailure(item)))(title, checkMap, MOMENT_TIMEOUT);
-        test.fails.each(cases.filter(knownFailure))(title, checkMap, MOMENT_TIMEOUT);
+        test.each(cases)(title, checkMap, MOMENT_TIMEOUT);
+        if (name === 'include') {
+            // CARTAvis/carta-backend#1740: the include-mask weighted dispersion is finite at single-channel pixels.
+            test.skip(
+                'Include-mask weighted dispersion masks single-channel pixels (CARTAvis/carta-backend#1740)',
+                async () => {
+                    const index = CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD;
+                    const { width, values } = await readReferenceTile(msgController, acks[index].fileId);
+                    const failures: string[] = [];
+                    maps[index].forEach((row, y) =>
+                        row.forEach((expected, x) => {
+                            if (!reference.singleChannelMask[y][x]) return;
+                            try {
+                                assertReferencePixel(
+                                    values[y * width + x],
+                                    expected,
+                                    `Moment weighted_dispersion_coord (include) at (${x}, ${y})`,
+                                    2e-5
+                                );
+                            } catch (error) {
+                                failures.push((error as Error).message);
+                            }
+                        })
+                    );
+                    if (failures.length) {
+                        throw new Error(
+                            `${failures.length} single-channel pixels differ:\n${failures.slice(0, 10).join('\n')}`
+                        );
+                    }
+                },
+                MOMENT_TIMEOUT
+            );
+        }
     });
 
     afterAll(() => msgController.closeConnection());

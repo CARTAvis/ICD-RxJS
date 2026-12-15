@@ -148,6 +148,10 @@ This test verifies generation of all 13 moment types on a FITS image, checking t
     - tiles[0].nanEncodings.length matches expected values
     - Specific imageData byte values at indices 5000, 10000, 20000, 30000 should match expected values
 
+:red-text:`Check 6:` the initial region **SPECTRAL_PROFILE_DATA** (``Sum``) matches the NumPy sum across all channels (``NaN`` for empty channels), and uncompressed tiles for each of the 13 moment maps match ``src/test/fixtures/moment-maps.json`` across a deterministic 10-pixel grid (plus key samples) within 2e-6 relative (1e-7 absolute; 2e-5 km/s for weighted dispersion due to float32 second-moment cancellation). Single-channel pixels in weighted dispersion are skipped while ``CARTAvis/carta-backend#1740`` is open.
+
+:red-text:`Check 7:` 13 x 13 **MOMENT_REQUEST** integrated maps on ``HD163296_CO_2_1.fits`` with include, exclude, and no intensity mask match ``src/test/fixtures/small-moment-map.json`` at every pixel, verify shifted spatial and single-channel spectral WCS headers and exported FK5 DS9 coordinates, and save/reopen the include-mask map as FITS.
+
 MOMENTS_GENERATOR_CASA
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -454,3 +458,17 @@ This test verifies that generated moment images can be saved to disk in both FIT
 :red-text:`Check 4:` all SAVE_FILE_ACK should satisfy:
 
    - SAVE_FILE_ACK.success = True
+
+MOMENTS_GENERATOR_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/MOMENTS_GENERATOR_REFERENCE.test.ts>`__.
+
+This test verifies every pixel of all 13 generated moment maps on a 17 × 13 region (channels 73–114) of ``HD163296_CO_2_1.fits`` against NumPy/Astropy reference fixtures (``src/test/fixtures/moment-products.json``) for both include and exclude intensity masks.
+
+1. Frontend sends: **CLOSE_FILE** (``CloseFile``) with ``file_id = -1``, then **OPEN_FILE** (``OpenFile``) for ``HD163296_CO_2_1.fits`` (``file_id = 0``, ``render_mode = RASTER``).
+2. Frontend sends: **SET_REGION** (``SetRegion``) for the 17 × 13 rectangle centered at ``(218, 218)``, followed by **SET_SPECTRAL_REQUIREMENTS** (``SetSpectralRequirements``) so the backend registers the region image before moment requests are accepted.
+3. For each intensity mask (``Include`` and ``Exclude``, bounds ``0.1``–``0.15`` Jy/beam), Frontend sends **MOMENT_REQUEST** (``MomentRequest``) with all 13 moments and ``restFreq = 230538000000`` Hz.
+4. For each generated moment image, Frontend requests uncompressed tile 0 via **ADD_REQUIRED_TILES** (``AddRequiredTiles``).
+
+:red-text:`Check 1:` all generated map names match ``<file>.moment.<moment>``, tile dimensions are ``17 × 13``, and every pixel matches ``moment-products.json`` within uncompressed float32 tolerance (``2e-5`` km/s for ``INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD``; single-channel include-mask dispersion pixels are isolated in ``test.skip`` under ``CARTAvis/carta-backend#1740``).

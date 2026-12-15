@@ -209,11 +209,7 @@ jobs:
 
   verify_scientific_references:
     name: Verify scientific FITS references
-    if: >-
-      inputs.verify_references &&
-      (contains(fromJSON(inputs.stages), 'cube_histogram') || contains(fromJSON(inputs.stages), 'cursor') ||
-      contains(fromJSON(inputs.stages), 'moment') || contains(fromJSON(inputs.stages), 'pv_generator') ||
-      contains(fromJSON(inputs.stages), 'region_statistics') || contains(fromJSON(inputs.stages), 'save_image'))
+    if: inputs.verify_references
     runs-on: ${{ fromJSON(inputs.platform).runner }}
     timeout-minutes: 10
     steps:
@@ -228,44 +224,14 @@ jobs:
           enable-cache: false
       - name: Recompute the references from the QA images
         env:
-          VERIFY_HISTOGRAM: ${{ contains(fromJSON(inputs.stages), 'cube_histogram') }}
-          VERIFY_CURSOR: ${{ contains(fromJSON(inputs.stages), 'cursor') }}
-          VERIFY_MOMENT: ${{ contains(fromJSON(inputs.stages), 'moment') }}
-          VERIFY_PV: ${{ contains(fromJSON(inputs.stages), 'pv_generator') }}
-          VERIFY_REGION_STATS: ${{ contains(fromJSON(inputs.stages), 'region_statistics') }}
-          VERIFY_SAVED_CROP: ${{ contains(fromJSON(inputs.stages), 'save_image') }}
+          STAGES: ${{ inputs.stages }}
         working-directory: ICD-RxJS-scientific-references
         shell: bash
         run: |
           uv venv --python 3.13 --managed-python "$RUNNER_TEMP/icd-scientific-reference-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           source "$RUNNER_TEMP/icd-scientific-reference-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/bin/activate"
           uv pip install -r scientific_reference/requirements.txt
-          python -m unittest discover -s scientific_reference
-          if [[ "$VERIFY_HISTOGRAM" == true ]]; then
-            python scientific_reference/cube_histogram.py --check \
-              /images/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
-          fi
-          if [[ "$VERIFY_CURSOR" == true ]]; then
-            python scientific_reference/image_products.py --check cursor-profiles /images/set_QA src/test/fixtures
-          fi
-          if [[ "$VERIFY_MOMENT" == true ]]; then
-            python scientific_reference/image_products.py --check moment-maps /images/set_QA src/test/fixtures
-            python scientific_reference/image_products.py --check small-moment-map /images/set_QA src/test/fixtures
-            python scientific_reference/moment_pv_products.py --check moment-products /images/set_QA src/test/fixtures
-          fi
-          if [[ "$VERIFY_PV" == true ]]; then
-            python scientific_reference/image_products.py --check pv-diagram /images/set_QA src/test/fixtures
-            python scientific_reference/image_products.py --check wide-pv-diagram /images/set_QA src/test/fixtures
-            python scientific_reference/image_products.py --check vertical-pv /images/set_QA src/test/fixtures
-            python scientific_reference/moment_pv_products.py --check pv-cuts /images/set_QA src/test/fixtures
-            python scientific_reference/moment_pv_products.py --check pv-previews /images/set_QA src/test/fixtures
-          fi
-          if [[ "$VERIFY_REGION_STATS" == true ]]; then
-            python scientific_reference/image_products.py --check region-statistics /images/set_QA src/test/fixtures
-          fi
-          if [[ "$VERIFY_SAVED_CROP" == true ]]; then
-            python scientific_reference/image_products.py --check saved-crop /images/set_QA src/test/fixtures
-          fi
+          bash scientific_reference/verify_stage_references.sh "$STAGES" /images/set_QA src/test/fixtures
 
   stage:
     name: ${{ matrix.stage }}
