@@ -8,10 +8,12 @@ import { describeMatchStats, MatchTolerance } from './MatchHelpers';
  * 100.25 to 500.25 in x and -0.25 to 399.75 in y, which covers pixels 101 to 500 and 0 to 399, 400 x 400
  * pixels.
  *
- * Applied to the matched image, the rotated rectangle and the polygon, which cross the bottom edge,
- * cover one pixel fewer locally: converted to world coordinates and back, a point on the
- * edge can fall either side of a pixel centre. Up to 2 pixels are allowed, and the other statistics
- * may differ by what so few pixels of about a million change, up to 1 part in 10^5.
+ * Applied to the matched image, the regions which cross an edge slanting can gain or lose a pixel
+ * or two there: converted to world coordinates and back, a point on the edge can fall either side of
+ * a pixel centre, and which side depends on the platform's floating point. On macOS the rotated
+ * rectangle and the polygon cover one pixel fewer; on Linux the ellipse also covers 2 pixels more or
+ * fewer. Up to 2 pixels are allowed for these three, and the other statistics may differ by what so
+ * few pixels of a million or more change, up to 1 part in 10^5.
  */
 const EDGE_OF_WIDE_FIELD: MatchTolerance = { pixels: 2, relative: 1e-5 };
 
@@ -58,6 +60,7 @@ describeMatchStats({
                 ],
             },
             numPixels: 5016999,
+            tolerance: EDGE_OF_WIDE_FIELD,
         },
         {
             title: 'a polygon with a vertex below the bottom edge',

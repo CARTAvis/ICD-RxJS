@@ -141,7 +141,7 @@ reference, matched with ``casa_wideField.image``. The regions, and the pixels ea
 The first rectangle's edges are off pixel centres, so no row or column is a tie: it covers pixels
 101 to 500 in x and 0 to 399 in y.
 
-Applied to the matched image, regions 2 and 4 can gain or lose a pixel where they cross the edge: a
-point on the edge, converted to world coordinates and back, can fall either side of a pixel centre.
-For them, Check 4 allows NumPixels to differ by up to 2, and each other statistic by up to 1 part in
+Applied to the matched image, regions 2, 3 and 4 can gain or lose a pixel or two where they cross the
+edge: a point on the edge, converted to world coordinates and back, can fall either side of a pixel
+centre, and which side depends on the platform's floating point. For them, Check 4 allows NumPixels to differ by up to 2, and each other statistic by up to 1 part in
 10\ :sup:`5`.
