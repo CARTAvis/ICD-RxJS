@@ -118,9 +118,16 @@ function assertSpectralProfile(
     const sums = values(CARTA.StatsType.Sum);
     const expectedSums = matching.profiles[fileId === 103 ? 0 : fileId - FIRST_FILE_ID][stepIndex];
     expect(sums.length).toEqual(expectedSums.length);
-    sums.forEach((sum, channel) =>
-        expect(sum, `file ${fileId} channel ${channel}`).toBeCloseTo(expectedSums[channel], 7)
-    );
+    sums.forEach((sum, channel) => {
+        const expected = expectedSums[channel];
+        if (expected === null) {
+            expect(sum, `file ${fileId} channel ${channel}`).toBeNaN();
+        } else {
+            const tolerance = Math.max(1e-7, 1e-10 * Math.abs(expected));
+            expect(Math.abs(sum - expected), `file ${fileId} channel ${channel}`).toBeLessThanOrEqual(tolerance);
+        }
+    });
+    expect(numPixels).toEqual(matching.counts[stepIndex]);
     const means = values(CARTA.StatsType.Mean);
     expect(means.length).toEqual(channels);
     const notFinite = Array.from(means)

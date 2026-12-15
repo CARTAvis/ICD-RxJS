@@ -42,8 +42,16 @@ def rectangle(source, target, center, size, angle=0):
     sx, sy = pixel_to_pixel(target, source, x, y)
     dx, dy = sx - center[0], sy - center[1]
     c, s = np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))
-    return ((np.abs(c*dx + s*dy) <= size[0]/2 + 1e-7) &
-            (np.abs(c*dy - s*dx) <= size[1]/2 + 1e-7))
+    # casacore's LCPolygon uses float relative near() (~1e-5, up to ~2e-3 px near x=200);
+    # HD163296 at 30 deg has minimum non-zero edge gap 2.58e-3 px, so reject (1e-7, 2e-3).
+    ax, ay = np.abs(c * dx + s * dy), np.abs(c * dy - s * dx)
+    hx, hy = size[0] / 2, size[1] / 2
+    ambiguous = (((ax - hx > 1e-7) & (ax - hx < 2e-3) | (hx - ax > 1e-7) & (hx - ax < 2e-3)) & (ay <= hy + 2e-3)) | (
+        ((ay - hy > 1e-7) & (ay - hy < 2e-3) | (hy - ay > 1e-7) & (hy - ay < 2e-3)) & (ax <= hx + 2e-3)
+    )
+    if np.any(ambiguous):
+        raise ValueError(f"Pixel center within casacore near() tolerance of rectangle edge (center={center}, angle={angle})")
+    return (ax <= hx + 1e-7) & (ay <= hy + 1e-7)
 
 
 def region(cube, mask):
@@ -85,6 +93,7 @@ def references(qa, fixtures, write):
 def qa_profiles(qa, hashes):
     # Check every channel of the existing MATCH_SPECTRAL requests.
     profiles = []
+    counts = []
     for name in ["HD163296_CO_2_1.fits", "HD163296_13CO_2-1.fits", "HD163296_C18O_2-1.fits"]:
         path = qa / name
         with path.open("rb") as stream:
@@ -99,10 +108,14 @@ def qa_profiles(qa, hashes):
             sums = []
             for angle in (0, 30):
                 mask = rectangle(reference, wcs, (200, 200), (200, 200), angle)
+                if len(counts) < 2:
+                    counts.append(int(mask.sum()))
                 pixels = hdus[0].data[0][:, mask]
-                sums.append(np.nansum(pixels, axis=1, dtype=float).tolist())
+                finite_any = np.isfinite(pixels).any(axis=1)
+                totals = np.where(finite_any, np.nansum(pixels, axis=1, dtype=float), np.nan)
+                sums.append([None if np.isnan(val) else float(val) for val in totals])
             profiles.append(sums)
-    return dict(profiles=profiles)
+    return dict(counts=counts, profiles=profiles)
 
 
 def main():

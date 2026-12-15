@@ -92,12 +92,12 @@ describe('MATCH_WCS_REFERENCE: spatial WCS matching and matched animation frame 
 
     test.each(reference.regions)(
         'Rectangle at $center with size $size',
-        async ({ center, size, images }) => {
+        async ({ center, size, images: perImage }) => {
             const id = await setRegion(CARTA.RegionType.RECTANGLE, [
                 { x: center[0], y: center[1] },
                 { x: size[0], y: size[1] },
             ]);
-            for (const [fileId, expected] of images.entries()) {
+            for (const [fileId, expected] of perImage.entries()) {
                 const data = await initialStats(fileId, id);
                 expect(data.channel).toBe(0);
                 expect(value(data, NumPixels)).toBe(expected.count);
