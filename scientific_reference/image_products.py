@@ -44,6 +44,8 @@ def spectrum_moments(spectrum, velocity, minimum, maximum):
             moments[3] = np.sqrt(variance)
         moments[4] = np.median(values)
         # Median coordinate is the first channel to reach half the included intensity.
+        if np.any(values <= 0):
+            raise ValueError("spectrum_moments requires positive selected intensities for cumulative median coordinate")
         cumulative = np.cumsum(values)
         moments[5] = coords[np.searchsorted(cumulative, cumulative[-1] / 2)]
         if values.size > 1:
@@ -72,12 +74,21 @@ def moment_maps(hdu):
     channels = np.arange(start, end + 1)
     frequency = WCS(hdu.header, fix=False).spectral.pixel_to_world_values(channels) * u.Hz
     velocity = frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(rest_frequency * u.Hz))
+    grid_x = range(center_x - half_size, center_x + half_size + 1, 10)
+    grid_y = range(center_y - half_size, center_y + half_size + 1, 10)
+    sample_points = sorted(
+        {(x, y) for y in grid_y for x in grid_x}
+        | {(210, 218), (218, 218), (224, 210), (232, 228), (238, 220), (118, 118), (195, 126)},
+        key=lambda point: (point[1], point[0]),
+    )
     samples = []
-    for x, y in [(210, 218), (218, 218), (224, 210), (232, 228), (238, 220), (118, 118), (195, 126)]:
+    for x, y in sample_points:
         spectrum = hdu.section[0, start:end + 1, y, x]
+        selected_count = int((np.isfinite(spectrum) & (spectrum >= minimum) & (spectrum <= maximum)).sum())
         samples.append({
             "x": x - (center_x - half_size),
             "y": y - (center_y - half_size),
+            "singleChannel": selected_count == 1,
             "values": spectrum_moments(spectrum, velocity, minimum, maximum),
         })
 
@@ -135,13 +146,21 @@ def vertical_rows(cut):
     return [json_values(row[::-1]) for row in finite_mean(cut)]
 
 
+def line_offset_count(length):
+    """Match LineBoxRegions.cc: 2 * lround((length - 1) / 2) + 1."""
+    if length < 1:
+        raise ValueError("Line length must be at least 1")
+    half = int(np.floor((length - 1) / 2 + 0.5))
+    return 2 * half + 1
+
+
 def vertical_pv(hdu):
     # The M17 mask boundary cuts through y=145 and varies between channels.
     x, bottom, top = 210, 135, 155
     cut = hdu.section[0, :, bottom:top + 1, x - 1:x + 2]
     points = [{"x": x, "y": bottom}, {"x": x, "y": top}]
     return {
-        "coordinates": pv_coordinates(hdu, 0, len(cut) - 1, points, top - bottom + 1),
+        "coordinates": pv_coordinates(hdu, 0, len(cut) - 1, points, line_offset_count(top - bottom)),
         "points": points,
         "rows": vertical_rows(cut[:, :, 1:2]),
         "wideRows": vertical_rows(cut),
@@ -158,7 +177,7 @@ def pv_diagram(hdu):
     return {
         "points": points,
         "width": width,
-        "coordinates": pv_coordinates(hdu, start, end, points, right - left + 1),
+        "coordinates": pv_coordinates(hdu, start, end, points, line_offset_count(right - left)),
         "spectralRange": {"min": start, "max": end},
         "rows": [json_values(row[::-1]) for row in cut],
     }
@@ -295,34 +314,41 @@ def small_moment_map(hdu):
     }
 
 
-def wide_pv_diagram(hdu):
-    start, end = 73, 114
-    width = 3
-    lo, hi = 212, 224
-    # The diagonal has a square 3-pixel aperture, with centers spaced by one pixel.
-    center = (lo + hi) / 2
-    length = np.hypot(hi - lo, hi - lo)
-    offsets = np.arange(round((length - 1) / 2), -round((length - 1) / 2) - 1, -1)
-    margin = 3
-    lower, upper = lo - margin, hi + margin + 1
-    cube = hdu.section[0, start:end + 1, lower:upper, lower:upper].astype(np.float64)
-    y, x = np.ogrid[lower:upper, lower:upper]
+def diagonal_pv_rows(cube, lower, center, offsets, width, overlap=3):
+    """Average finite pixels across the cut (width) and along the diagonal (overlap)."""
+    y, x = np.ogrid[lower:lower + cube.shape[1], lower:lower + cube.shape[2]]
     rows = []
     for offset in offsets:
         along = (x + y - 2 * center) / np.sqrt(2) - offset
         across = (y - x) / np.sqrt(2)
-        aperture = (abs(along) <= width / 2) & (abs(across) <= width / 2)
-        pixels = cube[:, aperture]
-        averages = finite_mean(pixels)
+        aperture = (abs(along) <= overlap / 2) & (abs(across) <= width / 2)
+        averages = finite_mean(cube[:, aperture])
         # The ICD request reverses the output axes, so channel is the fastest-varying axis.
         rows.append(json_values(averages))
+    return rows
+
+
+def wide_pv_diagram(hdu):
+    start, end = 73, 114
+    width = 3
+    lo, hi = 212, 224
+    # Offsets are spaced by one pixel; diagonal cuts keep a 3-pixel along-cut overlap.
+    center = (lo + hi) / 2
+    length = np.hypot(hi - lo, hi - lo)
+    count = line_offset_count(length)
+    half = (count - 1) // 2
+    offsets = np.arange(half, -half - 1, -1)
+    margin = 5
+    lower, upper = lo - margin, hi + margin + 1
+    cube = hdu.section[0, start:end + 1, lower:upper, lower:upper].astype(np.float64)
     points = [{"x": lo, "y": lo}, {"x": hi, "y": hi}]
     return {
         "points": points,
         "width": width,
-        "coordinates": pv_coordinates(hdu, start, end, points, len(offsets)),
+        "coordinates": pv_coordinates(hdu, start, end, points, count),
         "spectralRange": {"min": start, "max": end},
-        "rows": rows,
+        "rows": diagonal_pv_rows(cube, lower, center, offsets, width, overlap=3),
+        "width5": {"width": 5, "rows": diagonal_pv_rows(cube, lower, center, offsets, 5, overlap=3)},
     }
 
 

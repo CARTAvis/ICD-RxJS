@@ -539,3 +539,20 @@ This test verifies that an in-progress image fitting request can be cancelled vi
 
     The region used here is larger than the one in IMAGE_FITTING_FITS, so the flux error falls
     between the whole-image and field-of-view values of that test.
+
+IMAGE_FITTING_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/IMAGE_FITTING_REFERENCE.test.ts>`__.
+
+This test fits two synthetic 32 x 32 FITS images (``fitting-single.fits`` and ``fitting-blend.fits``, staged into ``path.save``) with known Gaussian components, white noise, background, and four masked pixels, and compares the backend response against independent SciPy least-squares fits (``src/test/fixtures/image-fitting.json``).
+
+1. Frontend sends: **OPEN_FILE** for ``fitting-single.fits`` / ``fitting-blend.fits`` and **FITTING_REQUEST** with perturbed initial values in reversed component order and free background, requesting model and residual images
+
+2. Backend returns: **FITTING_RESPONSE**
+
+:red-text:`Check 1:` fitted component parameters and background match injected truth and the SciPy fit within 3 Condon standard errors; Condon component uncertainties agree within 5%; background uncertainty is finite and positive. Tighter white-noise truth/SciPy bounds (3 white-noise standard errors / 0.1 white-noise standard errors) and the 5% background-covariance check are skipped for ``CARTAvis/carta-backend#1751`` (float32 residual quantization in ``ImageFitter::FuncF`` stalls GSL up to ~2σ on ``single`` and ~8σ on ``blend``).
+
+3. Frontend reads uncompressed **RASTER_TILE_DATA** for the input, model, and residual images
+
+:red-text:`Check 2:` sampled model and residual pixels agree with SciPy within 0.03 Jy/beam (tight 1e-3 check skipped under ``#1751``), masked pixels remain ``NaN``, and every finite pixel reconstructs the returned Gaussian model, residual, and input sum within 1e-6.

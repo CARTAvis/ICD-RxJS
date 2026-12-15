@@ -15,6 +15,8 @@ from fixture_checks import first_difference, fixture_json
 Y, X = np.indices((32, 32))
 BEAM = (3, 2)  # FWHM in square, one-arcsecond pixels
 BACKGROUND = 1.5
+NOISE_SIGMA = 0.01
+SEEDS = {"single": 138, "blend": 139}
 # Zero-based x, y, peak Jy/beam, major and minor FWHM in pixels, PA in degrees.
 SOURCES = {
     "single": [[15.25, 16.75, 4, 7, 4, 32]],
@@ -33,8 +35,8 @@ def model(parameters):
     return image
 
 
-def synthetic_image(sources):
-    noise = np.random.default_rng(138).normal(0, 0.01, X.shape)
+def synthetic_image(sources, seed=138):
+    noise = np.random.default_rng(seed).normal(0, NOISE_SIGMA, X.shape)
     image = model(np.r_[np.ravel(sources), BACKGROUND]) + noise
     image[[0, 15, 18, 30], [1, 14, 20, 31]] = np.nan
     hdu = fits.PrimaryHDU(image.astype(np.float32))
@@ -79,8 +81,23 @@ def fit(image, sources):
         raise RuntimeError(result.message)
     noise = median_abs_deviation(image[valid], scale="normal")
     rms = np.linalg.norm(result.fun) / np.sqrt(result.fun.size - result.x.size)
-    covariance = np.linalg.inv(result.jac.T @ result.jac) * max(noise, rms)**2
+    inv_jtj = np.linalg.inv(result.jac.T @ result.jac)
+    covariance = inv_jtj * max(noise, rms)**2
+    white_cov = inv_jtj * NOISE_SIGMA**2
     fitted = result.x[:-1].reshape(-1, 6)
+    beam_area = np.prod(BEAM)
+    truth_errors = []
+    for idx, (_, _, amp, major, minor, _) in enumerate(fitted):
+        sub_cov = white_cov[6 * idx : 6 * idx + 6, 6 * idx : 6 * idx + 6]
+        errs = np.sqrt(np.diag(sub_cov))
+        grad = np.array([
+            0.0, 0.0, major * minor / beam_area, amp * minor / beam_area, amp * major / beam_area, 0.0
+        ])
+        flux_err = float(np.sqrt(grad @ sub_cov @ grad))
+        truth_errors.append(dict(
+            x=float(errs[0]), y=float(errs[1]), amp=float(errs[2]),
+            major=float(errs[3]), minor=float(errs[4]), pa=float(errs[5]), flux=flux_err,
+        ))
     predicted = model(result.x)
     # Include empty sky, both peaks, the overlap, the single source and every masked pixel.
     points = [(0, 0), (31, 31), (12, 14), (18, 17), (15, 16), (15, 17), (13, 18), (20, 14)]
@@ -89,7 +106,9 @@ def fit(image, sources):
                     residual=image[y, x]-predicted[y, x] if valid[y, x] else None) for x, y in points]
     return dict(truth=[component(row) for row in sources], background=BACKGROUND,
                 fit=[component(row) for row in fitted], errors=[beam_errors(row, noise) for row in fitted],
-                offset=result.x[-1], offsetError=np.sqrt(covariance[-1, -1]), pixels=samples)
+                truthErrors=truth_errors, offset=result.x[-1],
+                offsetError=np.sqrt(covariance[-1, -1]),
+                offsetTruthError=float(np.sqrt(white_cov[-1, -1])), pixels=samples)
 
 
 def main():
@@ -102,7 +121,7 @@ def main():
     cases = []
     for name, sources in SOURCES.items():
         path = args.fixtures / f"fitting-{name}.fits"
-        source = synthetic_image(sources)
+        source = synthetic_image(sources, SEEDS[name])
         if args.write:
             source.writeto(path, overwrite=True)
         image, header = fits.getdata(path, header=True)
@@ -119,7 +138,7 @@ def main():
     if args.write:
         output.write_text(serialized)
     else:
-        fields = {"fit", "errors", "offset", "offsetError", "model", "residual"}
+        fields = {"fit", "errors", "truthErrors", "offset", "offsetError", "offsetTruthError", "model", "residual"}
         difference = first_difference(json.loads(output.read_text()), json.loads(serialized), fields,
                                       tolerance=(1e-8, 1e-10))
         if difference:

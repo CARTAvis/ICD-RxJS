@@ -24,18 +24,16 @@ fi
 
 summary=$(jq -r \
     --argjson stages "$STAGES" \
-    --argjson platforms "$PLATFORMS" '
+    --argjson platforms "$PLATFORMS" \
+    --arg reference_platform "${REFERENCE_PLATFORM:-}" '
     # Job names end in "<platform> / <job>", after the names of the calling jobs.
     (map({key: (.name | split(" / ") | .[-2:] | join(" / ")), value: .}) | from_entries) as $jobs
     | [$platforms[].os_version] as $columns
-    | [$platforms[] | select(.os == "linux") | .os_version] as $linux
     | "Verify scientific FITS references" as $reference_job
-    | any($stages[]; . == "cube_histogram" or . == "cursor" or . == "image_fitting" or . == "moment"
-          or . == "pv_generator" or . == "region_statistics" or . == "save_image") as $verify
-    | (["Build", "Prepare ICD-RxJS"] + (if $verify and ($linux | length) > 0
+    | (["Build", "Prepare ICD-RxJS"] + (if $reference_platform != ""
         then [$reference_job] else [] end) + $stages) as $rows
     | def applicable($row; $column):
-          $row != $reference_job or $column == $linux[0];
+          $row != $reference_job or $column == $reference_platform;
       def minutes: if .started_at and .completed_at
           then ((.completed_at | fromdate) - (.started_at | fromdate)) as $s | if $s < 60 then "<1 min" else "\($s / 60 | round) min" end
           else "" end;
@@ -54,7 +52,7 @@ summary=$(jq -r \
       "",
       (if ($bad | length) == 0
        then "All \($passed) jobs passed."
-       else "\($passed) of \($total) jobs passed. – means the job is missing." end),
+       else "\($passed) of \($total) jobs passed. – means the job did not run (for example, because a job it needs failed)." end),
       "",
       "| | " + ($columns | join(" | ")) + " |",
       "|---|" + ($columns | map("---") | join("|")) + "|",

@@ -40,9 +40,13 @@ export const CURSOR_TIMEOUT: number = config.timeout.mouseEvent;
 export const IMPORT_REGION_TIMEOUT: number = config.timeout.import;
 export const EXPORT_REGION_TIMEOUT: number = config.timeout.export;
 export const SET_REGION_TIMEOUT: number = config.timeout.region;
+export const SPATIAL_PROFILE_TIMEOUT: number = config.timeout.spatralProfile;
+// Also used for REGION_STATS_DATA, which is computed over the same pixels as a region's spectral profile
+export const SPECTRAL_PROFILE_TIMEOUT: number = config.timeout.spectralProfile;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
+export const IMAGE_FITTING_TIMEOUT: number = config.timeout.imageFitting;
 
 /** Unique to this test file's run: the time it started and its process id */
 const RUN_ID = `${Date.now().toString(36)}_${process.pid.toString(36)}`;

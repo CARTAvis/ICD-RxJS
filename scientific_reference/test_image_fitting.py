@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from scipy.stats import median_abs_deviation
 
-from image_fitting import SOURCES, component, fit, model, synthetic_image
+from image_fitting import BACKGROUND, SEEDS, SOURCES, component, fit, model, synthetic_image
 
 
 class ImageFittingTest(unittest.TestCase):
@@ -17,16 +17,19 @@ class ImageFittingTest(unittest.TestCase):
         self.assertEqual(component([10, 10, 6, 3, 2, 0])["flux"], 6)
 
     def test_sources_and_background_uncertainty(self):
-        for sources in SOURCES.values():
-            image = synthetic_image(sources).data.astype(float)
+        for name, sources in SOURCES.items():
+            image = synthetic_image(sources, SEEDS[name]).data.astype(float)
             valid = np.isfinite(image)
             self.assertEqual(valid.sum(), 1020)
             result = fit(image, sources)
             values = []
-            for truth, fitted in zip(sources, result["fit"], strict=True):
-                row = [fitted[k] for k in ("x", "y", "amp", "major", "minor", "pa")]
-                np.testing.assert_array_less(np.abs(np.subtract(row, truth)), [.02, .02, .02, .02, .02, .2])
-                values.extend(row)
+            for truth, fitted, truth_err in zip(
+                result["truth"], result["fit"], result["truthErrors"], strict=True
+            ):
+                for key in ("x", "y", "amp", "major", "minor", "pa", "flux"):
+                    self.assertLessEqual(abs(fitted[key] - truth[key]), 3 * truth_err[key])
+                values.extend(fitted[k] for k in ("x", "y", "amp", "major", "minor", "pa"))
+            self.assertLessEqual(abs(result["offset"] - BACKGROUND), 3 * result["offsetTruthError"])
             # Cross-check the covariance by projecting the constant column off the
             # source derivatives, computed independently with central differences.
             p = np.array([*values, result["offset"]])
@@ -36,3 +39,4 @@ class ImageFittingTest(unittest.TestCase):
             projected = ones - design @ np.linalg.lstsq(design, ones, rcond=None)[0]
             noise = median_abs_deviation(image[valid], scale="normal")
             self.assertAlmostEqual(result["offsetError"], noise / np.linalg.norm(projected), places=10)
+            self.assertAlmostEqual(result["offsetTruthError"], 0.01 / np.linalg.norm(projected), places=10)

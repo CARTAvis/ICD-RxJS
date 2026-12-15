@@ -70,3 +70,16 @@ export function assertRegionStyle(actual: CARTA.IRegionStyle, expected: CARTA.IR
         expect(actual.annotationStyle).toMatchObject(expected.annotationStyle);
     }
 }
+
+/** A region file line with its parameters taken out, e.g. "box() # color=#2EE6D6 width=2" */
+export function withoutDs9Parameters(line: string): string {
+    return line.replace(/\([^)]*\)/, '()');
+}
+
+/**
+ * A CRTF line with its parameters taken out, e.g. "centerbox [] coord=ICRS, ...". The parameters are
+ * everything between the region name and " coord=", brackets within them included.
+ */
+export function withoutCrtfParameters(line: string): string {
+    return line.replace(/^(\w+) \[.*\] (coord=)/, '$1 [] $2');
+}
