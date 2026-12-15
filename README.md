@@ -85,7 +85,7 @@ The scientific ICD assertions use committed references calculated from the QA im
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
 The first selected Linux platform uses uv to provision Python 3.13 and recalculates the
 references once per run. Select **Scientific references** in the grouped ICD workflow to
-run the six relevant stages. Fixture verification
+run the seven relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
 values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
 sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
@@ -97,6 +97,7 @@ python3.13 -m venv /tmp/icd-reference-venv
 source /tmp/icd-reference-venv/bin/activate
 python -m pip install -r scientific_reference/requirements.txt
 python -m unittest discover -s scientific_reference
+python scientific_reference/exports.py --check src/test/fixtures
 python scientific_reference/cube_histogram.py --check \
   /path/to/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
 ```
@@ -192,3 +193,26 @@ xdg-open docs/build/html/index.html  # Linux
 ## Design documents
 
 The original design documents for all tests are available on [Google Drive](https://drive.google.com/drive/folders/1SxE1qw_6UlleKBkoXZRmpv4-LYWwU97Y?usp=sharing) (access permission may be required).
+
+### Region and saved FITS exports
+
+The region manipulation and save image stages use two committed FITS images.
+CI copies them to each backend's save directory. For local testing, adjust the
+destination to the configured save directory under the backend root.
+
+```sh
+cp src/test/fixtures/export-ref-*.fits /path/to/set_QA/tmp/
+npm test -- src/test/REGION_EXPORT_REFERENCE.test.ts src/test/SAVE_IMAGE_EXPORT_REFERENCE.test.ts
+```
+
+Run `python scientific_reference/exports.py --write src/test/fixtures` to regenerate
+the inputs and JSON. Astropy projects the region centre and a point on its rotated
+axis into the sky on an ICRS TAN cube with a 30° PC rotation and a Galactic SIN
+image. Compare angles modulo 180° within 0.001° for local projection curvature.
+DS9 measures ellipse angles from the x axis, so add 90° to the position angle.
+
+The saved crops select Q and U, Q alone, or a single U channel. Check the reopened
+4D, 3D and 2D FITS images against NumPy slices, including the mask and the beam
+for every output plane. For Jy/beam data, multiply the finite pixel sum by the
+projected pixel area and divide by the Gaussian beam area
+`π × BMAJ × BMIN / (4 ln 2)`, using square arcseconds for both areas.

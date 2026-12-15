@@ -4,18 +4,19 @@ import { MessageController } from './MessageController';
 import { Stream } from './MyClient';
 
 /** Read a single full-resolution tile from a generated image without lossy compression. */
-export async function readReferenceTile(controller: MessageController, fileId: number, channel?: number) {
+export async function readReferenceTile(controller: MessageController, fileId: number, channel?: number, stokes = 0) {
     const stream = Stream(CARTA.RasterTileData, 3);
     const requiredTiles = { fileId, tiles: [0], compressionType: CARTA.CompressionType.NONE };
     if (channel === undefined) {
         controller.addRequiredTiles(requiredTiles);
     } else {
-        controller.setChannels({ fileId, channel, stokes: 0, requiredTiles });
+        controller.setChannels({ fileId, channel, stokes, requiredTiles });
     }
     const [, response] = await stream;
     expect(response.fileId).toEqual(fileId);
     if (channel !== undefined) {
         expect(response.channel).toEqual(channel);
+        expect(response.stokes).toEqual(stokes);
     }
     expect(response.compressionType).toEqual(CARTA.CompressionType.NONE);
     expect(response.tiles.length).toEqual(1);
