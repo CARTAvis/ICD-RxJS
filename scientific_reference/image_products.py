@@ -43,7 +43,9 @@ def spectrum_moments(spectrum, velocity, minimum, maximum):
         if values.size > 1 and variance > 0:
             moments[3] = np.sqrt(variance)
         moments[4] = np.median(values)
-        # Median coordinate is the first channel to reach half the included intensity.
+        # Positive-only cumulative search matches casacore MomentClip::getMomentCoord on positive
+        # intensities (modulo its buggy S[iVal] interpolation factor which cancels out). For negative
+        # pixels casacore's running sum is non-monotonic (CARTAvis/carta-backend#1740).
         if np.any(values <= 0):
             raise ValueError("spectrum_moments requires positive selected intensities for cumulative median coordinate")
         cumulative = np.cumsum(values)

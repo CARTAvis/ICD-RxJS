@@ -83,7 +83,7 @@ Each test stage lists the required images, packed into `.tgz` archives. Use the 
 
 The scientific ICD assertions use committed references calculated from the QA images with Astropy and NumPy. Rstest uses the JSON fixtures under `src/test/fixtures/` directly. On pull requests, the lint workflow runs the Python unit tests; full fixture recalculation against the QA images runs on the first selected Linux runner when you dispatch the **Scientific references** stages in GitHub Actions (so dispatch those stages whenever you edit fixtures or generator scripts).
 
-Fixture verification allows up to `1e-14` relative or `2e-12` absolute rounding differences in derived floating-point values (`1e-10` arcsec for PV `offsetsArcsec`). Input metadata, counts, raw pixels, and NaN masks compare exactly.
+Fixture verification allows up to `1e-14` relative rounding differences in derived floating-point values, with an absolute floor of `2e-12` for 12-decimal rounded tiles, `1e-15` for unrounded statistics, and `1e-10` arcsec for PV `offsetsArcsec`. Input metadata, counts, raw pixels, and NaN masks compare exactly.
 
 Using Python 3.13 and the QA images, run:
 
@@ -100,11 +100,11 @@ done
 python scientific_reference/matching.py --check /path/to/set_QA src/test/fixtures
 ```
 
-Use `--write` to regenerate a fixture after an intentional reference or input change. To independently verify an exported FITS file from CARTA's save directory, add `--saved-file /path/to/output.fits` to `--check` for `saved-crop`, `small-moment-map`, `pv-diagram`, `wide-pv-diagram`, or `vertical-pv`.
+Use `--write` to regenerate a fixture after an intentional reference or input change. To manually verify an exported FITS file from CARTA's save directory (not run in CI), add `--saved-file /path/to/output.fits` to `--check` for `saved-crop`, `small-moment-map`, `pv-diagram`, `wide-pv-diagram`, or `vertical-pv`.
 
 ### Tolerances and conventions
 
-- **Generated image tiles (`assertReferencePixel`):** uncompressed float32 tiles compare NaN masks exactly and allow `2e-6` relative or `1e-7` absolute error. For `INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD`, the absolute floor is `2e-5` km/s: across all 40,401 pixels of the 201×201 map, 277 2–3 channel pixels show float32 one-pass second-moment cancellation up to `1.72e-5` km/s (while matching a float32 model within `1.5e-8` km/s). Single-channel weighted dispersion pixels are skipped for `CARTAvis/carta-backend#1740`.
+- **Generated image tiles (`assertReferencePixel`, `assertDispersionVariance`):** uncompressed float32 tiles compare NaN masks exactly and allow `2e-6` relative or `1e-7` absolute error. `INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD` is checked in variance (`σ²`) against `max(1e-6, 4 * 2^-23 * (v_mean^2 + σ^2))` (km/s)², derived from casacore's float32 `v_mean^2` rounding (`MomentCalcBase.tcc:663-676`). Single-channel weighted dispersion pixels are skipped for `CARTAvis/carta-backend#1740`. The median coordinate uses positive-only cumulative search matching uninterpolated casacore on positive intensities.
 - **PV apertures:** a width-3 diagonal cut produces a 3×3 square box regardless of orientation, so width 5 (`along = 3`, `across = 5`) is included to distinguish across-cut from along-cut averaging; width-5 diagonal and width-3 vertical pixel comparisons are skipped for `CARTAvis/carta-backend#1750`.
 - **Region statistics:** counts and extrema compare exactly; derived statistics allow `1e-10` relative or `1e-14` absolute error.
 - **Spatial WCS matching and spectral sums (`MATCH_WCS_REFERENCE`, `MATCH_SPECTRAL`):** `match-source.fits` and `match-target.fits` are synthetic 16 × 16 grids staged automatically from `src/test/fixtures/` via `openFixtureImage`. Target pixel centers are projected back into the source rectangle with a `1e-7` px edge tolerance (chosen for these geometries). `MATCH_WCS_REFERENCE` checks point/rectangle WCS matching and verifies `START_ANIMATION` `matchedFrames` rounding, clamping, `NaN` skipping, and short-list handling against target region means. `MATCH_SPECTRAL` compares all channel `Sum` values against Astropy projections on the HD163296 CO/13CO/C18O cubes (`toBeCloseTo(..., 7)`) and checks spectral header parity between the FITS CO cube and its CASA/HDF5 copy.
