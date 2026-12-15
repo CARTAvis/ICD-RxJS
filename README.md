@@ -210,6 +210,9 @@ the inputs and JSON. Astropy projects the region centre and a point on its rotat
 axis into the sky on an ICRS TAN cube with a 30° PC rotation and a Galactic SIN
 image. Compare angles modulo 180° within 0.001° for local projection curvature.
 DS9 measures ellipse angles from the x axis, so add 90° to the position angle.
+Centres and sizes are separate tests from angles. The four angles on the rotated ICRS
+cube are expected failures until CARTAvis/carta-backend#1752 is fixed. Remove their
+`.fails` marker when they start failing.
 
 The saved crops select Q and U, Q alone, or a single U channel. Check the reopened
 4D, 3D and 2D FITS images against NumPy slices, including the mask and the beam
