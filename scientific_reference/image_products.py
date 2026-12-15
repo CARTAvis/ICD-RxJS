@@ -166,12 +166,15 @@ def pv_diagram(hdu):
 
 
 def region_mask(shape, kind, points, rotation=0):
-    """Select pixel centers, including the edges of the counterclockwise QA polygons."""
+    """Select pixel centers, including the edges of convex polygons in either winding order."""
     y, x = np.ogrid[:shape[0], :shape[1]]
     if kind == "POLYGON":
+        edges = list(zip(points, points[1:] + points[:1], strict=True))
+        # A clockwise polygon has negative area. Flip its half-plane tests.
+        winding = np.sign(sum(ax * by - bx * ay for (ax, ay), (bx, by) in edges))
         mask = np.ones(shape, dtype=bool)
-        for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1], strict=True):
-            mask &= (bx - ax) * (y - ay) >= (by - ay) * (x - ax)
+        for (ax, ay), (bx, by) in edges:
+            mask &= winding * ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) >= 0
         return mask
 
     (cx, cy), (width, height) = points

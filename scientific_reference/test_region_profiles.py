@@ -28,6 +28,8 @@ class RegionProfilesTest(unittest.TestCase):
     def test_inclusive_triangle_and_rotated_rectangle(self):
         triangle = products.region_mask((3, 3), "POLYGON", [(0, 0), (2, 0), (0, 2)], 0)
         np.testing.assert_array_equal(triangle, [[1, 1, 1], [1, 1, 0], [1, 0, 0]])
+        clockwise = products.region_mask((3, 3), "POLYGON", [(0, 0), (0, 2), (2, 0)], 0)
+        np.testing.assert_array_equal(clockwise, triangle)
         box = products.region_mask((3, 3), "RECTANGLE", [(1, 1), (2, 0.5)], 90)
         np.testing.assert_array_equal(box, [[0, 1, 0]] * 3)
 

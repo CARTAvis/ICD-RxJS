@@ -32,7 +32,7 @@ const assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('REGION_HISTOGRAM test: Comparing region histograms with FITS', () => {
+describe('REGION_HISTOGRAM test: Comparing region histograms with NumPy references', () => {
     assertItem.openFile.forEach((openFile) => {
         const msgController = MessageController.Instance;
         describe(`Register a session for ${openFile.file}`, () => {
