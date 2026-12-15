@@ -130,6 +130,8 @@ This test verifies PV (Position-Velocity) image generation from a FITS format im
    - Tile width = 145 or 256
    - Image data at indices [0, 2500, 5000, 7500, 10000, 15000, 20000, 25000] = [241, 125, 53, 100, 216, 50, 129, 121]
 
+:red-text:`Check 5:` additional **PV_REQUEST** calls compare uncompressed tiles, PV/spectral headers, radio velocities, and reopened FITS exports against ``src/test/fixtures/pv-diagram.json`` (horizontal width-1 cut) and ``src/test/fixtures/wide-pv-diagram.json`` (diagonal width-3 cut with reversed axes, plus shape/WCS checks at width 5; across-cut pixel comparison at width 5 is skipped for ``CARTAvis/carta-backend#1750``).
+
 PV_GENERATOR_CASA
 ~~~~~~~~~~~~~~~~~
 
@@ -289,6 +291,8 @@ This test verifies PV generator handling of NaN values and pixels outside valid 
 
    - Cursor at (260, 11): SpatialProfileData.value = NaN
    - Cursor at (64, 8): SpatialProfileData.value = -0.0035615740343928337
+
+:red-text:`Check 3:` vertical PV cuts at (210, 135)–(210, 155) of widths 1 and 3 across FITS, CASA, and HDF5 verify PV/spectral WCS headers and shape against ``src/test/fixtures/vertical-pv.json``. Width 1 compares every channel pixel and saved FITS export; width-3 across-cut pixel comparison is skipped for ``CARTAvis/carta-backend#1750``.
 
 PV_GENERATOR_WIDE
 ~~~~~~~~~~~~~~~~~

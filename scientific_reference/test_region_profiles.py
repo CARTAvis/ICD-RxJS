@@ -42,10 +42,36 @@ class RegionProfilesTest(unittest.TestCase):
         self.assertEqual(hist["mean"], 1)
         self.assertEqual(hist["stdDev"], 2.5 ** 0.5)
 
-    def test_automatic_histogram_uses_spatial_extent_before_masking(self):
+    def test_automatic_histogram_uses_lcregion_box_and_fallback_paths(self):
         plane = np.array([[0, 1, 2], [3, np.nan, np.nan], [np.nan] * 3], dtype=np.float32)
         mask = np.ones_like(plane, dtype=bool)
         self.assertEqual(products.region_histogram(plane, mask)["bins"], [1, 1, 2])
         empty = products.region_histogram(plane, ~mask)
         self.assertEqual(empty["bins"], [0])
         self.assertIsNone(empty["mean"])
+
+        # Rotated LCEllipsoid uses a square +/-max(radius) bounding box, not the trimmed mask extent.
+        ellipse_mask = products.region_mask((600, 600), "ELLIPSE", [(89, 516), (5, 3)], 30)
+        box = products.region_box_shape((600, 600), "ELLIPSE", [(89, 516), (5, 3)], 30, ellipse_mask)
+        self.assertEqual(box, (11, 11))
+
+        # Invalid fixed bounds return a single zero bin while keeping finite pixel stats.
+        invalid = products.region_histogram(plane, mask, num_bins=4, bounds=(2.0, 2.0))
+        self.assertEqual(invalid["bins"], [0])
+        self.assertEqual(invalid["binWidth"], 0.0)
+        self.assertEqual(invalid["mean"], 1.5)
+
+        # Valid fixed bounds on an all-NaN region return num_bins zero bins with real bin geometry.
+        all_nan = np.full((3, 3), np.nan, dtype=np.float32)
+        fixed_nan = products.region_histogram(all_nan, mask, num_bins=3, bounds=(0.0, 3.0))
+        self.assertEqual(fixed_nan["bins"], [0, 0, 0])
+        self.assertEqual(fixed_nan["binWidth"], 1.0)
+        self.assertEqual(fixed_nan["firstBinCenter"], 0.5)
+        self.assertIsNone(fixed_nan["mean"])
+
+        # Constant finite pixels with automatic bounds fall back cleanly without dividing by zero.
+        constant = np.full((2, 2), 5.0, dtype=np.float32)
+        auto_const = products.region_histogram(constant, np.ones_like(constant, dtype=bool))
+        self.assertEqual(auto_const["bins"], [0])
+        self.assertEqual(auto_const["mean"], 5.0)
+        self.assertEqual(auto_const["stdDev"], 0.0)

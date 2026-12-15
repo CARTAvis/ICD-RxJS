@@ -32,7 +32,8 @@ export function assertRegionProfiles(data: CARTA.ISpectralProfileData, expected:
         expect(values).toHaveLength(samples.length);
         samples.forEach((sample, channel) => {
             const value = values[channel];
-            // The casacore path returns NaN for all statistics of an empty region.
+            // On all-NaN regions, the casacore path (FITS/CASA) returns NaN for NumPixels,
+            // whereas Hdf5Loader leaves NumPixels as 0 when num_pixels[z] == 0.
             const missingCount = name === 'NumPixels' && sample === 0 && !hdf5;
             if (sample === null || missingCount) {
                 if (Number.isNaN(value)) return;
