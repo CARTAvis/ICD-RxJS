@@ -14,21 +14,40 @@ class ContourTests(unittest.TestCase):
         self.assertEqual(upper[-1], [4.25, 15.5])
         self.assertEqual(ramp_paths(images()["ramp"], 65), [])
 
+    def test_vertical_and_reversed_ramps(self):
+        [horiz] = ramp_paths(images()["ramp-vertical"], 13.25)
+        self.assertEqual(len(horiz), 20)
+        self.assertEqual(horiz[0], [0.5, 4.25])
+        self.assertEqual(horiz[-1], [19.5, 4.25])
+        [vert] = ramp_paths(images()["ramp-reversed"], 13.25)
+        self.assertEqual(len(vert), 16)
+        self.assertEqual(vert[0], [15.75, 0.5])
+        self.assertEqual(vert[-1], [15.75, 15.5])
+
     def test_single_pixel_peak(self):
         data = np.zeros((3, 3))
         data[1, 1] = 4
-        ring, = peak_paths(data, 1, 1, 0)
+        (ring,) = peak_paths(data, 1, 1, 0)
         self.assertEqual(ring[0], ring[-1])
         self.assertCountEqual(ring[:-1], [[1.5, 0.75], [1.5, 2.25], [0.75, 1.5], [2.25, 1.5]])
 
-    def test_gaussian_impulse(self):
+    def test_gaussian_impulse_and_nan_refill(self):
         impulse = np.zeros((5, 5))
         impulse[2, 2] = 1
         grid, scale, offset = smooth(impulse, "GaussianBlur", 3)
         self.assertEqual((scale, offset), (1, 2))
-        self.assertAlmostEqual(grid.item(), (1 + 2 * np.exp(-0.5) + 2 * np.exp(-2))**-2)
+        self.assertAlmostEqual(grid.item(), (1 + 2 * np.exp(-0.5) + 2 * np.exp(-2)) ** -2)
+        masked_grid, m_scale, m_offset = smooth(images()["masked"].astype(float), "GaussianBlur", 3)
+        self.assertEqual((m_scale, m_offset), (1, 2))
+        self.assertTrue(np.isnan(masked_grid[4:7]).all())
+        self.assertTrue(np.isfinite(masked_grid[3]).all())
+        np.testing.assert_allclose(masked_grid[3], 3 * np.arange(2, 18) + 2)
 
-    def test_block_centres(self):
+    def test_block_centres_and_partial_blocks(self):
         grid, scale, offset = smooth(np.arange(16).reshape(4, 4), "BlockAverage", 2)
         np.testing.assert_array_equal(grid, [[2.5, 4.5], [10.5, 12.5]])
         self.assertEqual((scale, offset), (2, 0))
+        odd = np.array([[1.0, 3.0, 5.0], [3.0, np.nan, 7.0], [np.nan, np.nan, np.nan]])
+        odd_grid, _, _ = smooth(odd, "BlockAverage", 2)
+        np.testing.assert_allclose(odd_grid[:1], [[7 / 3, 6.0]])
+        self.assertTrue(np.isnan(odd_grid[1]).all())

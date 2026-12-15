@@ -1,308 +1,69 @@
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
-import { MessageController } from './MessageController';
-import config from './config.json';
+import { describeMatchStats } from './MatchHelpers';
 
-let testServerUrl: string = config.serverURL0;
-let testSubdirectory: string = config.path.QA;
-let connectTimeout = config.timeout.connection;
-let openFileTimeout = config.timeout.openFile;
-let regionTimeout = config.timeout.region;
-let cursorTimeout = config.timeout.cursor;
-let profileTimeout = config.timeout.spectralProfile;
-
-interface AssertItem {
-    precisionDigits: number;
-    registerViewer: CARTA.IRegisterViewer;
-    openFile: CARTA.IOpenFile[];
-    setRegion: CARTA.ISetRegion[];
-    setCursor: CARTA.ISetCursor[];
-    setStatsRequirements: CARTA.ISetStatsRequirements[][];
-}
-let assertItem: AssertItem = {
-    precisionDigits: 4,
-    registerViewer: {
-        sessionId: 0,
-        clientFeatureFlags: 5,
-    },
-    openFile: [
+/**
+ * As MATCH_STATS, on casa_wideField as FITS, the reference, and as CASA: a 3600 x 2400 image, 60° x 40°
+ * of sky in a SIN projection, so far from its centre a region converted through world coordinates and
+ * back would show any loss of precision.
+ *
+ * The rectangle includes its edges, on pixel centres: 0 to 800 in x and 1400 to 2200 in y, 801 x 801
+ * pixels; its left edge is the edge of the image.
+ */
+describeMatchStats({
+    name: 'MATCH_STATS_WIDE',
+    description: 'Testing the statistics of regions on a wide-field image',
+    referenceFile: 'casa_wideField.fits',
+    matchedFiles: ['casa_wideField.image'],
+    shape: [3600, 2400, 1],
+    regions: [
         {
-            directory: testSubdirectory,
-            file: 'casa_wideField.fits',
-            fileId: 0,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-        {
-            directory: testSubdirectory,
-            file: 'casa_wideField.image',
-            fileId: 1,
-            hdu: '',
-            renderMode: CARTA.RenderMode.RASTER,
-        },
-    ],
-    setRegion: [
-        {
-            fileId: 0,
-            regionId: -1,
+            title: 'a rectangle',
             regionInfo: {
-                regionType: 3,
+                regionType: CARTA.RegionType.RECTANGLE,
                 rotation: 0,
                 controlPoints: [
                     { x: 400, y: 1800 },
                     { x: 800, y: 800 },
                 ],
             },
+            numPixels: 641601,
         },
         {
-            fileId: 0,
-            regionId: -1,
+            title: 'a rectangle rotated by 45°',
             regionInfo: {
-                regionType: 3,
+                regionType: CARTA.RegionType.RECTANGLE,
                 rotation: 45,
                 controlPoints: [
                     { x: 1800, y: 800 },
                     { x: 1000, y: 1000 },
                 ],
             },
+            numPixels: 1001113,
         },
         {
-            fileId: 0,
-            regionId: -1,
+            title: 'an ellipse rotated by 22°',
             regionInfo: {
-                regionType: 4,
+                regionType: CARTA.RegionType.ELLIPSE,
                 rotation: 22,
                 controlPoints: [
                     { x: 1800, y: 1300 },
                     { x: 230, y: 300 },
                 ],
             },
+            numPixels: 216777,
         },
         {
-            fileId: 0,
-            regionId: -1,
+            title: 'a polygon',
             regionInfo: {
-                regionType: 6,
+                regionType: CARTA.RegionType.POLYGON,
+                rotation: 0,
                 controlPoints: [
                     { x: 3300, y: 1300 },
                     { x: 3400, y: 120 },
                     { x: 2200, y: 100 },
                 ],
             },
+            numPixels: 709071,
         },
     ],
-    setCursor: [
-        {
-            fileId: 0,
-            point: { x: 200.0, y: 200.0 },
-        },
-        {
-            fileId: 1,
-            point: { x: 200.0, y: 200.0 },
-        },
-    ],
-    setStatsRequirements: [
-        [
-            {
-                fileId: 0,
-                regionId: 1,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-            {
-                fileId: 0,
-                regionId: 2,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-            {
-                fileId: 0,
-                regionId: 3,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-            {
-                fileId: 0,
-                regionId: 4,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-        ],
-        [
-            {
-                fileId: 1,
-                regionId: 1,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-            {
-                fileId: 1,
-                regionId: 2,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-            {
-                fileId: 1,
-                regionId: 3,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-            {
-                fileId: 1,
-                regionId: 4,
-                statsConfigs: [
-                    {
-                        coordinate: 'z',
-                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                    },
-                ],
-            },
-        ],
-    ],
-};
-
-let basepath: string;
-describe('MATCH_STATS_WIDE: Testing region stats with spatially and spectrally matched wide field images', () => {
-    const msgController = MessageController.Instance;
-    describe(`Register a session`, () => {
-        beforeAll(async () => {
-            await msgController.connect(testServerUrl);
-        }, connectTimeout);
-
-        checkConnection();
-        test(`Get basepath and modify the directory path`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            for (let i = 0; i < assertItem.openFile.length; i++) {
-                assertItem.openFile[i].directory = basepath + '/' + assertItem.openFile[i].directory;
-            }
-        });
-
-        describe(`Preparation`, () => {
-            msgController.closeFile(-1);
-            for (let index = 0; index < assertItem.openFile.length; index++) {
-                test(
-                    `(Step 1): Should open image ${assertItem.openFile[index].file} as file_id: ${assertItem.openFile[index].fileId}`,
-                    async () => {
-                        let OpenFileResponse = await msgController.loadFile(assertItem.openFile[index]);
-                        let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
-
-                        expect(OpenFileResponse.success).toBe(true);
-                        expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile[index].file);
-                    },
-                    openFileTimeout
-                );
-            }
-
-            for (let index = 0; index < assertItem.setCursor.length; index++) {
-                test(`(Step 2): Should set cursor for file_id: ${assertItem.setCursor[index].fileId}`, async () => {
-                    msgController.setCursor(
-                        assertItem.setCursor[index].fileId,
-                        assertItem.setCursor[index].point.x,
-                        assertItem.setCursor[index].point.y
-                    );
-                    let SpatialProfileDataResponse1 = await Stream(CARTA.SpatialProfileData, 1);
-                });
-            }
-
-            for (const [index, region] of assertItem.setRegion.entries()) {
-                test(
-                    `(Step 3): Should set regionId of ${index + 1} for file_id: 0`,
-                    async () => {
-                        let setRegionAckResponse = await msgController.setRegion(
-                            region.fileId,
-                            region.regionId,
-                            region.regionInfo
-                        );
-                    },
-                    regionTimeout
-                );
-            }
-        });
-
-        describe(`Test if the stats results are equal`, () => {
-            let RegionStatsDataArray: CARTA.RegionStatsData[] = [];
-            for (const [fileIdx, file] of assertItem.openFile.entries()) {
-                test(
-                    `Should receive 4 RegionStatsData for file_id: ${file.fileId}`,
-                    async () => {
-                        for (const [statsIdx, statsReq] of assertItem.setStatsRequirements[fileIdx].entries()) {
-                            msgController.setStatsRequirements({
-                                fileId: file.fileId,
-                                regionId: statsReq.regionId,
-                                statsConfigs: [
-                                    {
-                                        coordinate: 'z',
-                                        statsTypes: [0, 2, 3, 4, 5, 6, 7, 8, 9],
-                                    },
-                                ],
-                            });
-                            RegionStatsDataArray.push(await Stream(CARTA.RegionStatsData, 1));
-                        }
-                    },
-                    profileTimeout
-                );
-
-                test(`Assert region_id for file_id: ${file.fileId}`, () => {
-                    for (const [regionIdx, region] of assertItem.setRegion.entries()) {
-                        let RegionStatsData = RegionStatsDataArray.find(
-                            (data) => data[0]?.fileId == file.fileId && data[0].regionId == regionIdx + 1
-                        );
-                        expect(RegionStatsData[0].statistics.length).toBeGreaterThan(0);
-                    }
-                });
-            }
-
-            for (const [regionIdx, region] of assertItem.setRegion.entries()) {
-                for (const [statsIdx, statsType] of assertItem.setStatsRequirements[0][
-                    regionIdx
-                ].statsConfigs[0].statsTypes.entries()) {
-                    test(`Assert the ${CARTA.StatsType[statsType]} of region ${regionIdx + 1} for first image equal to that for the second image`, () => {
-                        const left = RegionStatsDataArray.find(
-                            (data) =>
-                                data[0].fileId == assertItem.openFile[0].fileId && data[0].regionId == regionIdx + 1
-                        )[0].statistics.find((data) => data.statsType == statsType).value;
-                        const right = RegionStatsDataArray.find(
-                            (data) =>
-                                data[0].fileId == assertItem.openFile[1].fileId && data[0].regionId == regionIdx + 1
-                        )[0].statistics.find((data) => data.statsType == statsType).value;
-                        if (isNaN(left) || isNaN(right)) {
-                            expect(Object.is(left, right)).toBe(true);
-                        } else {
-                            expect(left).toBeCloseTo(right, assertItem.precisionDigits);
-                        }
-                    });
-                }
-            }
-        });
-        afterAll(() => msgController.closeConnection());
-    });
 });

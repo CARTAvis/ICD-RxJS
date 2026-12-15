@@ -1,4 +1,4 @@
-"""Independent contours for a ramp, a split ramp and a single convex peak."""
+"""Independent contours for ramps, a split ramp and a single convex peak."""
 
 import argparse
 import json
@@ -15,40 +15,83 @@ def images():
     ramp = 3 * x + 2
     masked = ramp.copy()
     masked[6:9] = np.nan
-    peak = np.maximum(0, 50 - (x - 8)**2 - 2 * (y - 7)**2)
-    return {"ramp": ramp, "masked": masked, "peak": peak}
+    ramp_vertical = 3 * y + 2
+    ramp_reversed = 3 * (19 - x) + 2
+    py, px = np.indices((17, 21), dtype=np.float32)
+    peak = np.maximum(0, 50 - (px - 9) ** 2 - 2 * (py - 8) ** 2)
+    return {
+        "ramp": ramp,
+        "masked": masked,
+        "ramp-vertical": ramp_vertical,
+        "ramp-reversed": ramp_reversed,
+        "peak": peak,
+    }
 
 
-def ramp_paths(data, level):
-    # Solve the affine ramp at pixel centres. NaNs are below every contour
-    # level, so the path follows the last finite row out to the right edge.
-    x = (level - data[0, 0].item()) / (data[0, 1] - data[0, 0]).item()
-    if not 0 < x < data.shape[1] - 1:
-        return []
+def ramp_paths(data, level, scale=1, offset=0):
+    # Solve an affine horizontal or vertical ramp at pixel centres. NaNs are below
+    # every contour level, so masked horizontal ramps follow finite edges out.
+    h, w = data.shape
     rows = np.flatnonzero(np.isfinite(data[:, 0]))
-    paths = []
-    for run in np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1):
-        path = [[x + 0.5, j + 0.5] for j in run.tolist()]
-        edge = [i + 0.5 for i in range(int(x) + 1, data.shape[1])]
-        if run[0] > 0:
-            path = [[i, path[0][1]] for i in reversed(edge)] + path
-        if run[-1] < len(data) - 1:
-            path.extend([[i, path[-1][1]] for i in edge])
-        paths.append(path)
-    return paths
+    if len(rows) > 1 and np.allclose(data[rows[0]], data[rows[1]], equal_nan=True):
+        row = data[rows[0]]
+        step = (row[1] - row[0]).item()
+        x = (level - row[0].item()) / step
+        if not 0 < x < w - 1:
+            return []
+        edge = [i for i in (range(int(x) + 1, w) if step > 0 else reversed(range(0, int(np.ceil(x)))))]
+        paths = []
+        for run in np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1):
+            path = [[(x + 0.5) * scale + offset, (j + 0.5) * scale + offset] for j in run.tolist()]
+            if run[0] > 0:
+                path = [[(i + 0.5) * scale + offset, path[0][1]] for i in reversed(edge)] + path
+            if run[-1] < h - 1:
+                path.extend([[(i + 0.5) * scale + offset, path[-1][1]] for i in edge])
+            paths.append(path)
+        return paths
+    cols = np.flatnonzero(np.isfinite(data[0, :]))
+    if len(cols) > 1 and np.allclose(data[:, cols[0]], data[:, cols[1]], equal_nan=True):
+        col = data[:, cols[0]]
+        step = (col[1] - col[0]).item()
+        y = (level - col[0].item()) / step
+        if not 0 < y < h - 1:
+            return []
+        return [[[(i + 0.5) * scale + offset, (y + 0.5) * scale + offset] for i in range(w)]]
+    raise ValueError("Expected an affine ramp along x or y")
+
+
+def gaussian_1d_valid(data, weights, axis):
+    """Apply a 1D NaN-renormalizing valid-region convolution along axis."""
+    k = len(weights)
+    radius = (k - 1) // 2
+    windows = np.lib.stride_tricks.sliding_window_view(data, k, axis=axis)
+    # Move the window axis to the end for weighting.
+    finite = np.isfinite(windows)
+    w_sum = (finite * weights).sum(axis=-1)
+    vals = np.where(finite, windows, 0.0)
+    out = np.divide((vals * weights).sum(axis=-1), w_sum, out=np.full(w_sum.shape, np.nan), where=w_sum > 0)
+    center_slice = [slice(None)] * data.ndim
+    center_slice[axis] = slice(radius, data.shape[axis] - radius)
+    return np.where(np.isfinite(data[tuple(center_slice)]), out, np.nan)
 
 
 def smooth(data, mode, factor):
     if mode == "BlockAverage":
         h, w = data.shape
-        return data.reshape(h // factor, factor, w // factor, factor).mean(axis=(1, 3)), factor, 0
+        padded = np.pad(data.astype(float), ((0, -h % factor), (0, -w % factor)), constant_values=np.nan)
+        blocks = padded.reshape(padded.shape[0] // factor, factor, padded.shape[1] // factor, factor)
+        counts = np.isfinite(blocks).sum(axis=(1, 3))
+        sums = np.nansum(blocks, axis=(1, 3))
+        return np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0), factor, 0
     if mode == "GaussianBlur":
         radius = factor - 1
         axis = np.arange(-radius, radius + 1)
-        weights = np.exp(-0.5 * (axis / (radius / 2))**2)
-        kernel = np.outer(weights, weights)
-        windows = np.lib.stride_tricks.sliding_window_view(data, kernel.shape)
-        return (windows * (kernel / kernel.sum())).sum(axis=(-1, -2)), 1, radius
+        weights = np.exp(-0.5 * (axis / (radius / 2)) ** 2)
+        weights /= weights.sum()
+        # Smoothing.cc applies separable horizontal then vertical NaN-aware passes.
+        horiz = gaussian_1d_valid(data, weights, axis=1)
+        vert = gaussian_1d_valid(horiz, weights, axis=0)
+        return vert, 1, radius
     return data, 1, 0
 
 
@@ -82,13 +125,17 @@ def references(folder, write):
         data = fits.getdata(folder / file).astype(float)
         np.testing.assert_array_equal(data, source)
         modes = [("NoSmoothing", 1)]
-        if name == "peak":
+        if name in ("masked", "peak"):
             modes.extend([("GaussianBlur", 3), ("BlockAverage", 2)])
         for mode, factor in modes:
             grid, scale, offset = smooth(data, mode, factor)
             contours = []
             for level in (13.25, 32.5, 65):
-                paths = peak_paths(grid, level, scale, offset) if name == "peak" else ramp_paths(grid, level)
+                paths = (
+                    peak_paths(grid, level, scale, offset)
+                    if name == "peak"
+                    else ramp_paths(grid, level, scale, offset)
+                )
                 contours.append({"level": level, "paths": paths})
             cases.append({"file": file, "mode": mode, "factor": factor, "contours": contours})
     return cases
