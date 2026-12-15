@@ -104,10 +104,16 @@ function assertSpectralProfile(
         spectralProfileValues(data.profiles.find((profile) => profile.statsType === type));
     const pixelCounts = Array.from(values(CARTA.StatsType.NumPixels));
     expect(pixelCounts.length).toEqual(channels);
-    expect(pixelCounts.filter((count) => count !== numPixels)).toEqual([]);
+    const otherCounts = pixelCounts
+        .map((count, channel) => ({ channel, count }))
+        .filter(({ count }) => count !== numPixels);
+    expect(otherCounts.slice(0, 10)).toEqual([]);
     const means = values(CARTA.StatsType.Mean);
     expect(means.length).toEqual(channels);
-    expect(Array.from(means).filter((mean) => !Number.isFinite(mean))).toEqual([]);
+    const notFinite = Array.from(means)
+        .map((mean, channel) => ({ channel, mean }))
+        .filter(({ mean }) => !Number.isFinite(mean));
+    expect(notFinite.slice(0, 10)).toEqual([]);
     return means;
 }
 
@@ -177,6 +183,7 @@ describe.each(CO_COPIES)(
                             const ack = await msgController.setRegion(fileId, regionId, rectangle(step.rotation));
                             expect(ack.success).toBe(true);
                             expect(ack.regionId).toEqual(regionId);
+                            expect(ack.message ?? '').toEqual('');
                         }
                         received.push(...(await responses));
                     }

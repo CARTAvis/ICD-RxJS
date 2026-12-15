@@ -5,7 +5,7 @@ Match Spatial
 
     skinparam style strictuml
     hide footbox
-    title Spatial/Spectral Matching workflow
+    title Match Spatial workflow
 
     actor User
 
@@ -17,31 +17,41 @@ Match Spatial
         participant Backend
     end box
 
-    User -> Frontend: Open reference image
+    User -> Frontend: Open four images
     activate Frontend
-    Frontend -> Backend : 1. OPEN_FILE
+    Frontend -> Backend : 1. OPEN_FILE (x4)
     activate Backend
-    Frontend <-- Backend : 2. OPEN_FILE_ACK
+    Frontend <--[#red] Backend : <font color="red">2. OPEN_FILE_ACK (x4) [Check 1]</font>
     deactivate Backend
     deactivate Frontend
 
-    User -> Frontend: Open matched image
+    loop each image
+    User -> Frontend: Move the cursor
     activate Frontend
-    Frontend -> Backend : 3. OPEN_FILE
+    Frontend -> Backend : 3. SET_CURSOR
     activate Backend
-    Frontend <-- Backend : 4. OPEN_FILE_ACK
+    Frontend <--[#red] Backend : <font color="red">4. SPATIAL_PROFILE_DATA, no profiles [Check 2]</font>
+    Frontend -> Backend : 5. SET_SPATIAL_REQUIREMENTS
+    Frontend <--[#red] Backend : <font color="red">6. SPATIAL_PROFILE_DATA [Check 3, 4]</font>
+    deactivate Backend
+    deactivate Frontend
+    end
+
+    User -> Frontend: Set a point region
+    activate Frontend
+    Frontend -> Backend : 7. SET_REGION
+    activate Backend
+    Frontend <--[#red] Backend : <font color="red">8. SET_REGION_ACK [Check 5]</font>
     deactivate Backend
     deactivate Frontend
 
-    User -> Frontend: Set cursor / region
-    activate Frontend
-    Frontend -> Backend : 5. SET_CURSOR / SET_REGION
+    loop each image
+    Frontend -> Backend : 9. SET_SPATIAL_REQUIREMENTS
     activate Backend
-    Frontend -> Backend : 6. SET_SPATIAL_REQUIREMENTS / SET_STATS_REQUIREMENTS
-    Frontend <--[#red] Backend : <font color="red">7. SPATIAL_PROFILE_DATA / REGION_STATS_DATA [Check 1]</font>
+    Frontend <--[#red] Backend : <font color="red">10. SPATIAL_PROFILE_DATA [Check 6]</font>
     deactivate Backend
-    User <-- Frontend: Displays matched results
-    deactivate Frontend
+    end
+    User <-- Frontend: Displays matched profiles
 
 MATCH_SPATIAL
 ~~~~~~~~~~~~~
@@ -70,14 +80,20 @@ same pixel in all of them. The test runs twice, with the copy of the CO cube as 
 
 :red-text:`Check 1:` each OPEN_FILE_ACK succeeds with its file id and name, and the image has its shape
 
-2. For each file, Frontend sends: **SET_CURSOR** at (200, 200), and **SET_SPATIAL_REQUIREMENTS** of
-   region 0 (the cursor)
+2. For each file, Frontend sends: **SET_CURSOR** at (200, 200)
+
+:red-text:`Check 2:` each file sends SPATIAL_PROFILE_DATA of its file and region 0 (the cursor), at
+(200, 200), with the value there (listed in Check 3) and no profiles, as the cursor has no requirements
+yet. The test waits for it before step 3: the backend handles SET_CURSOR and SET_SPATIAL_REQUIREMENTS on
+separate threads, and both use the frame's cursor requirements, which nothing guards.
+
+3. For each file, Frontend sends: **SET_SPATIAL_REQUIREMENTS** of region 0
 
    .. code-block:: text
 
      spatial_profiles = [{coordinate: "x", mip: 1}, {coordinate: "y", mip: 1}]
 
-:red-text:`Check 2:` each file sends SPATIAL_PROFILE_DATA of its file and region 0, at (200, 200) of
+:red-text:`Check 3:` each file sends SPATIAL_PROFILE_DATA of its file and region 0, at (200, 200) of
 channel 0 and Stokes 0, with x and y profiles from 0 to 432, 432 values each, which hold the cursor
 value at index 200. The cursor values are:
 
@@ -85,13 +101,13 @@ value at index 200. The cursor values are:
    - file 101: -0.003293930785730481
    - file 102: 0.00045203242916613817
 
-:red-text:`Check 3:` the value and profiles of file 103 are those of file 100
+:red-text:`Check 4:` the value and profiles of file 103 are those of file 100
 
-3. Frontend sends: **SET_REGION** of a point at (200, 200) on file 100
+4. Frontend sends: **SET_REGION** of a point at (200, 200) on file 100
 
-:red-text:`Check 4:` SET_REGION_ACK succeeds with region id 1
+:red-text:`Check 5:` SET_REGION_ACK succeeds with region id 1
 
-4. For each file, Frontend sends: **SET_SPATIAL_REQUIREMENTS** of region 1, with the profiles of step 2
+5. For each file, Frontend sends: **SET_SPATIAL_REQUIREMENTS** of region 1, with the profiles of step 3
 
-:red-text:`Check 5:` each file sends SPATIAL_PROFILE_DATA of its file and region 1, at (200, 200), with
+:red-text:`Check 6:` each file sends SPATIAL_PROFILE_DATA of its file and region 1, at (200, 200), with
 the value and x and y profiles of the cursor on that file

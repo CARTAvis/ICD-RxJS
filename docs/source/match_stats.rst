@@ -17,27 +17,32 @@ Match Stats
         participant Backend
     end box
 
-    User -> Frontend: Open matched images
+    User -> Frontend: Open the reference and matched images
     activate Frontend
     Frontend -> Backend : 1. OPEN_FILE (x2)
     activate Backend
-    Frontend <-- Backend : 2. OPEN_FILE_ACK (x2)
+    Frontend <--[#red] Backend : <font color="red">2. OPEN_FILE_ACK (x2) [Check 1]</font>
     deactivate Backend
-    User <-- Frontend: Images loaded
     deactivate Frontend
 
-    User -> Frontend: Set regions
+    User -> Frontend: Set regions on the reference
     activate Frontend
     Frontend -> Backend : 3. SET_REGION (x4)
     activate Backend
-    Frontend <-- Backend : 4. SET_REGION_ACK (x4)
+    Frontend <--[#red] Backend : <font color="red">4. SET_REGION_ACK (x4) [Check 2]</font>
     deactivate Backend
 
-    Frontend -> Backend : 5. SET_STATS_REQUIREMENTS
+    loop each region
+    Frontend -> Backend : 5. SET_STATS_REQUIREMENTS of file 0
     activate Backend
-    Frontend <--[#red] Backend : <font color="red">6. REGION_STATS_DATA [Check 1]</font>
+    Frontend <--[#red] Backend : <font color="red">6. REGION_STATS_DATA of file 0 [Check 3]</font>
     deactivate Backend
-    User <-- Frontend: Stats displayed
+    Frontend -> Backend : 7. SET_STATS_REQUIREMENTS of file 1
+    activate Backend
+    Frontend <--[#red] Backend : <font color="red">8. REGION_STATS_DATA of file 1 [Check 4]</font>
+    deactivate Backend
+    end
+    User <-- Frontend: Displays matched statistics
     deactivate Frontend
 
 The four MATCH_STATS tests share their steps; only the images and regions differ.

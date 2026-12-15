@@ -29,6 +29,7 @@ import { CO_COPIES, createRegion, LINE_IMAGE_SIZE, lineImages, openFileRequest, 
  */
 const CURSOR = { x: 200, y: 200 };
 const FIRST_FILE_ID = 100;
+const CURSOR_REGION_ID = 0;
 const POINT_REGION_ID = 1;
 
 /** The value of channel 0 at (200, 200) of the CO, 13CO and C18O cubes, and of the copy of the CO cube */
@@ -39,20 +40,35 @@ const SPATIAL_PROFILES: CARTA.SetSpatialRequirements.ISpatialConfig[] = [
     { coordinate: 'y', mip: 1 },
 ];
 
-/**
- * SET_SPATIAL_REQUIREMENTS of x and y profiles, and the SPATIAL_PROFILE_DATA with both. A cursor sends
- * one without profiles until it has requirements, so that one is let pass. The listener is subscribed
- * first, so a quick response is not missed.
- */
-async function requestSpatialProfiles(fileId: number, regionId: number, beforeRequest?: () => void) {
-    const msgController = MessageController.Instance;
-    const response = firstValueFrom(
-        msgController.spatialProfileStream.pipe(
-            filter((data) => data.fileId === fileId && data.regionId === regionId && data.profiles.length === 2)
+/** The next SPATIAL_PROFILE_DATA of the file and region. Subscribe before the request that causes it. */
+function nextSpatialProfile(fileId: number, regionId: number) {
+    return firstValueFrom(
+        MessageController.Instance.spatialProfileStream.pipe(
+            filter((data) => data.fileId === fileId && data.regionId === regionId)
         )
     );
-    beforeRequest?.();
-    expect(msgController.setSpatialRequirements({ fileId, regionId, spatialProfiles: SPATIAL_PROFILES })).toBe(true);
+}
+
+/**
+ * SET_CURSOR at (200, 200), and its SPATIAL_PROFILE_DATA. The cursor has no requirements yet, so it
+ * holds the value there but no profiles. Waiting for it keeps the backend from handling SET_CURSOR
+ * and SET_SPATIAL_REQUIREMENTS at once: both use the frame's cursor requirements, unguarded.
+ */
+async function setCursor(fileId: number, value: number) {
+    const response = nextSpatialProfile(fileId, CURSOR_REGION_ID);
+    expect(MessageController.Instance.setCursor(fileId, CURSOR.x, CURSOR.y)).toBe(true);
+    const data = await response;
+    expect([data.x, data.y]).toEqual([CURSOR.x, CURSOR.y]);
+    assertSameValue(data.value, value);
+    expect(data.profiles.length).toEqual(0);
+}
+
+/** SET_SPATIAL_REQUIREMENTS of x and y profiles, and the SPATIAL_PROFILE_DATA with them */
+async function requestSpatialProfiles(fileId: number, regionId: number) {
+    const response = nextSpatialProfile(fileId, regionId);
+    expect(
+        MessageController.Instance.setSpatialRequirements({ fileId, regionId, spatialProfiles: SPATIAL_PROFILES })
+    ).toBe(true);
     return response;
 }
 
@@ -67,6 +83,7 @@ function assertProfilesAtCursor(data: CARTA.ISpatialProfileData, fileId: number,
     expect(data.channel).toEqual(0);
     expect(data.stokes).toEqual(0);
     assertSameValue(data.value, value);
+    expect(data.profiles.length).toEqual(2);
     for (const [coordinate, crossing] of [
         ['x', CURSOR.x],
         ['y', CURSOR.y],
@@ -120,15 +137,14 @@ describe.each(CO_COPIES)(
 
         openFiles.forEach((request, index) => {
             test(
-                `SPATIAL_PROFILE_DATA of the cursor at (${CURSOR.x}, ${CURSOR.y}) on file ${request.fileId} should arrive within ${SPATIAL_PROFILE_TIMEOUT} ms, with value ${CURSOR_VALUES[index]} and x and y profiles through it`,
+                `SPATIAL_PROFILE_DATA of SET_CURSOR at (${CURSOR.x}, ${CURSOR.y}) on file ${request.fileId}, then of its x and y profiles, should arrive within ${SPATIAL_PROFILE_TIMEOUT} ms each, with value ${CURSOR_VALUES[index]} and profiles through it`,
                 async () => {
-                    const data = await requestSpatialProfiles(request.fileId, 0, () =>
-                        expect(msgController.setCursor(request.fileId, CURSOR.x, CURSOR.y)).toBe(true)
-                    );
-                    assertProfilesAtCursor(data, request.fileId, 0, CURSOR_VALUES[index]);
+                    await setCursor(request.fileId, CURSOR_VALUES[index]);
+                    const data = await requestSpatialProfiles(request.fileId, CURSOR_REGION_ID);
+                    assertProfilesAtCursor(data, request.fileId, CURSOR_REGION_ID, CURSOR_VALUES[index]);
                     cursorProfiles[index] = data;
                 },
-                SPATIAL_PROFILE_TIMEOUT
+                SPATIAL_PROFILE_TIMEOUT * 2
             );
         });
 

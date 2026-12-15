@@ -83,14 +83,14 @@ export async function createRegion(fileId: number, regionInfo: CARTA.IRegionInfo
     expect(ack.regionId).toEqual(expectedRegionId);
 }
 
-/** One value against another: the same NaN, or within the given part of the expected value */
-export function assertRelativelyClose(value: number, expected: number, relative: number) {
-    if (Number.isNaN(expected)) {
-        expect(value).toBeNaN();
-    } else {
-        expect(Number.isFinite(value)).toBe(true);
-        expect(Math.abs(value - expected)).toBeLessThanOrEqual(relative * Math.abs(expected));
-    }
+/**
+ * Whether a value is the same NaN as the expected one, or within the given part of it. The bound is
+ * relative only, so an expected 0 has to be matched exactly.
+ */
+function isRelativelyClose(value: number, expected: number, relative: number): boolean {
+    return Number.isNaN(expected)
+        ? Number.isNaN(value)
+        : Number.isFinite(value) && Math.abs(value - expected) <= relative * Math.abs(expected);
 }
 
 /**
@@ -101,14 +101,27 @@ export function assertRelativelyCloseValues(values: ArrayLike<number>, expected:
     expect(values.length).toEqual(expected.length);
     const different: { index: number; value: number; expected: number }[] = [];
     for (let i = 0; i < Math.min(values.length, expected.length); i++) {
-        const same = Number.isNaN(expected[i])
-            ? Number.isNaN(values[i])
-            : Math.abs(values[i] - expected[i]) <= relative * Math.abs(expected[i]);
-        if (!same) {
+        if (!isRelativelyClose(values[i], expected[i], relative)) {
             different.push({ index: i, value: values[i], expected: expected[i] });
         }
     }
     expect(different.slice(0, 10)).toEqual([]);
+}
+
+/**
+ * Statistics against expected ones, type by type, each within the given part of its expected value.
+ * The offenders are collected with their type's name, so a failure says which statistic moved.
+ */
+export function assertRelativelyCloseStats(
+    stats: RegionStats,
+    expected: RegionStats,
+    types: CARTA.StatsType[],
+    relative: number
+) {
+    const different = types
+        .map((type) => ({ statsType: CARTA.StatsType[type], value: stats.get(type), expected: expected.get(type) }))
+        .filter(({ value, expected }) => !isRelativelyClose(value, expected, relative));
+    expect(different).toEqual([]);
 }
 
 /** The statistics of a REGION_STATS_DATA, by type */
@@ -234,7 +247,10 @@ export function describeMatchStats(c: MatchStatsCase) {
                     async () => {
                         const stats = await requestStats(0, regionId);
                         expect(stats.get(CARTA.StatsType.NumPixels)).toEqual(region.numPixels);
-                        stats.forEach((value) => expect(Number.isFinite(value)).toBe(true));
+                        const notFinite = [...stats]
+                            .filter(([, value]) => !Number.isFinite(value))
+                            .map(([type, value]) => ({ statsType: CARTA.StatsType[type], value }));
+                        expect(notFinite).toEqual([]);
                         referenceStats[regionId] = stats;
                     },
                     SPECTRAL_PROFILE_TIMEOUT
@@ -248,9 +264,12 @@ export function describeMatchStats(c: MatchStatsCase) {
                         const stats = await requestStats(1, regionId);
                         const numPixels = stats.get(CARTA.StatsType.NumPixels);
                         expect(Math.abs(numPixels - region.numPixels)).toBeLessThanOrEqual(tolerance.pixels);
-                        STATS_TYPES.filter((type) => type !== CARTA.StatsType.NumPixels).forEach((type) => {
-                            assertRelativelyClose(stats.get(type), reference.get(type), tolerance.relative);
-                        });
+                        assertRelativelyCloseStats(
+                            stats,
+                            reference,
+                            STATS_TYPES.filter((type) => type !== CARTA.StatsType.NumPixels),
+                            tolerance.relative
+                        );
                     },
                     SPECTRAL_PROFILE_TIMEOUT
                 );
