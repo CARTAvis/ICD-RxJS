@@ -42,6 +42,10 @@ def angle(q, u):
 
 
 def percent(p, i):
+    # Backend divides 100 * p / i without a zero check (yielding +/-inf for i == 0, p != 0),
+    # which JSON cannot represent. Restrict fixtures to i != 0 or (i == 0 and p == 0 / NaN).
+    if np.any((i == 0) & (p != 0) & np.isfinite(p)):
+        raise ValueError("Non-zero polarization with zero intensity produces +/-inf in backend")
     return np.divide(100 * p, i, out=np.full_like(p, np.nan), where=i != 0)
 
 
@@ -74,11 +78,19 @@ def vectors(planes, *, mip=1, fractional=False, errors=None, threshold=None, gat
     pi = np.sqrt(np.where(power >= 0, power, np.nan))
     intensity = percent(pi, i) if fractional else pi
     pa = angle(q, u)
-    # An I mask rejects missing I even when the numeric cut is disabled.
-    if threshold is not None or (fractional and gate == "I"):
-        mask = i if gate == "I" else pi
-        keep = np.isfinite(mask) if threshold is None else mask >= threshold
-        intensity, pa = np.where(keep, intensity, np.nan), np.where(keep, pa, np.nan)
+    # Match Frame.cc:2527-2528 and VectorField.cc:74-103:
+    # stokes_flag["I"] is enabled iff fractional or (threshold is finite and gate == "I").
+    # PA is masked by I only when that I flag is set and gate == "I"; otherwise PA is masked by
+    # the (possibly fractional and thresholded) linear polarization intensity.
+    use_i_flag = fractional or (threshold is not None and gate == "I")
+    if use_i_flag and gate == "I":
+        keep = np.isfinite(i) if threshold is None else i >= threshold
+        intensity = np.where(keep, intensity, np.nan)
+        pa = np.where(keep, pa, np.nan)
+    else:
+        if threshold is not None:
+            intensity = np.where(intensity >= threshold, intensity, np.nan)
+        pa = np.where(np.isfinite(intensity), pa, np.nan)
     return dict(mip=mip, width=cols, height=rows, fractional=fractional, threshold=threshold,
                 gate=gate, errors=errors, indices=indices, intensity=samples(intensity), angle=samples(pa))
 
@@ -107,7 +119,8 @@ def main():
         image = hdus[0]
         if image.shape != (3, 5, 1049, 1049) or image.header["CTYPE4"] != "STOKES":
             raise ValueError("Expected HH211 IQU cube")
-        # The rectangle includes both endpoints. Sample the centre and partial edge blocks.
+        # The rectangle includes both endpoints. Sample the centre and boundary blocks
+        # (the outer HH211 edge blocks are all-NaN; finite partial blocks are tested via mip=3 below).
         real = dict(profiles=profiles(image.section[:, :, 470:571, 470:571]),
                     vectors=vectors(image.data[:, 0], mip=8, indices=[0, 131, 8512, 8645, 8778, 17423]))
     hashes = {}
@@ -119,7 +132,9 @@ def main():
         "fractional": vectors(plane, fractional=True),
         "debias": vectors(plane, errors=[1, 3], threshold=5),
         "linearCut": vectors(plane, gate="Plinear", threshold=5),
+        "fractionalLinearCut": vectors(plane, gate="Plinear", fractional=True, threshold=50),
         "averaged": vectors(plane, mip=2, fractional=True),
+        "partialBlocks": vectors(plane, mip=3, fractional=True),
     })
     if args.write:
         output.write_text(fixture_json(result))

@@ -21,16 +21,16 @@ FITS Region Matching
     activate Frontend
     Frontend -> Backend : 1. OPEN_FILE
     activate Backend
-    Frontend <-- Backend : 2. OPEN_FILE_ACK
+    Frontend <--[#red] Backend : <font color="red">2. OPEN_FILE_ACK [Check 1]</font>
     deactivate Backend
     User <-- Frontend: Displays image
     deactivate Frontend
 
     User -> Frontend: Create regions
     activate Frontend
-    Frontend -> Backend : 3. SET_REGION (x4)
+    Frontend -> Backend : 3. SET_REGION (x6)
     activate Backend
-    Frontend <--[#red] Backend : <font color="red">4. SET_REGION_ACK [Check 1]</font>
+    Frontend <--[#red] Backend : <font color="red">4. SET_REGION_ACK [Check 2]</font>
     deactivate Backend
     User <-- Frontend: Displays regions
     deactivate Frontend
@@ -39,7 +39,9 @@ FITS Region Matching
     activate Frontend
     Frontend -> Backend : 5. EXPORT_REGION
     activate Backend
-    Frontend <--[#red] Backend : <font color="red">6. EXPORT_REGION_ACK [Check 2]</font>
+    Frontend <--[#red] Backend : <font color="red">6. EXPORT_REGION_ACK [Check 3]</font>
+    Frontend -> Backend : REGION_FILE_INFO_REQUEST
+    Frontend <--[#red] Backend : <font color="red">REGION_FILE_INFO_RESPONSE [Check 3]</font>
     deactivate Backend
     deactivate Frontend
 
@@ -47,7 +49,7 @@ FITS Region Matching
     activate Frontend
     Frontend -> Backend : 7. IMPORT_REGION
     activate Backend
-    Frontend <--[#red] Backend : <font color="red">8. IMPORT_REGION_ACK [Check 3]</font>
+    Frontend <--[#red] Backend : <font color="red">8. IMPORT_REGION_ACK [Check 4]</font>
     deactivate Backend
     User <-- Frontend: Displays re-imported regions
     deactivate Frontend
@@ -57,149 +59,104 @@ FITS_REGION_EXPORT_IMPORT_MATCHING
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/FITS_REGION_EXPORT_IMPORT_MATCHING.test.ts>`__.
 
-This test verifies that regions created on a FITS image can be exported to CASA region format (CRTF) in world coordinates, re-imported, and that the control points match the originals within a precision of 3 decimal digits. This checks the coordinate conversion precision for a round-trip through CRTF format.
+This test verifies that regions set on an image, exported to a CRTF file in world coordinates and
+imported again, come back where they were set. The steps are shared with
+FITS_DS9_REGION_EXPORT_IMPORT_MATCHING, in ``src/test/FitsRegionMatchingHelpers.ts``.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+The steps run three times, each in a session of its own: on ``M17_SWex.fits``, ``M17_SWex.image``
+(CASA) and ``M17_SWex.hdf5``. The world coordinates are those of the image's WCS, which is the same
+in all three. Below, ``<format>`` is ``fits``, ``image`` or ``hdf5``.
 
-   .. code-block:: protobuf
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for the image, as file 0
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True, OPEN_FILE_ACK.file_info.name is the image's name
+and its type is FITS, CASA or HDF5, and REGION_HISTOGRAM_DATA arrives
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+2. Frontend sends: **SET_REGION** with ``file_id = 0`` and ``region_id = -1`` for each of 6 regions:
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+   - a point at (262.071716, 377.173907)
+   - a rectangle at (224.531619, 503.871734), size (154.8529, 319.090825)
+   - a rectangle at (120.337412, 180.556298), size (63.217853, 21.904571), rotation 30.5
+   - an ellipse at (405.191764, 628.238373), radii (105.581523, 79.772706)
+   - an ellipse at (560.828193, 452.093527), radii (34.416208, 12.583119), rotation 30.5
+   - a polygon with vertices (419.270873, 367.788882), (330.113142, 285.66992), (431.002154, 177.74214)
 
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.fileInfo.name = "M17_SWex.fits"
+:red-text:`Check 2:` each SET_REGION_ACK has success = True, and the regions get ids 1 to 6
 
-**Create 4 regions:**
+3. Frontend sends: **EXPORT_REGION** of regions 1 to 6, each with style color = "#2EE6D6",
+   line_width = 2, in world coordinates, to ``M17_SWex_test_world_<format>_<run>.crtf`` in the save folder. ``<run>`` is unique
+   to each run, so a file left by an earlier run is never read back, and each format has a file of its
+   own
 
-3. Frontend sends: **SET_REGION** (``SetRegion``) 4 times:
+:red-text:`Check 3:`
 
-   - Region 1: POINT at (262.071716, 377.173907)
-   - Region 2: RECTANGLE at (224.531619, 503.871734), size (154.8529, 319.090825), rotation = 0
-   - Region 3: ELLIPSE at (405.191764, 628.238373), semi-axes (105.581523, 79.772706), rotation = 0
-   - Region 4: POLYGON with vertices (419.270873, 367.788882), (330.113142, 285.66992), (431.002154, 177.74214)
+   - EXPORT_REGION_ACK has success = True, no message and no contents
 
-:red-text:`Check 2:` all SET_REGION_ACK should satisfy:
+   - REGION_FILE_INFO_RESPONSE for the file has success = True, type = CRTF, and:
 
-   - All SET_REGION_ACK.success = True
+     - the header ``#CRTFv0 CASA Region Text Format version 0``
+     - one line per region, in order: ``symbol``, ``centerbox``, ``rotbox`` (the rotated rectangle),
+       ``ellipse``, ``ellipse`` and ``poly``, each followed by ``coord=ICRS, corr=[I], linewidth=2,
+       linestyle=-, symsize=1, symthick=1, color=2ee6d6, font=Helvetica, fontsize=10, fontstyle=bold,
+       usetex=false``
 
-**Export to CRTF world coordinates:**
+4. Frontend sends: **IMPORT_REGION** of the exported file, with ``group_id = 0``
 
-4. Frontend sends: **EXPORT_REGION** (``ExportRegion``)
+:red-text:`Check 4:` IMPORT_REGION_ACK has success = True and no message, and holds regions 7 to 12,
+which are regions 1 to 6, in order:
 
-   .. code-block:: protobuf
+   - each with the same type, the same number of control points, and its control points and rotation
+     within 0.0005 pixel (and degree) of those set. The exporter writes positions in degrees to 8
+     decimals and sizes in arcseconds to 4 decimals, at most 0.00013 pixel at 0.4" per pixel
 
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_test_world.crtf"
-     type = CRTF
-     coord_type = WORLD
-     file_id = 0
-
-5. Backend returns: **EXPORT_REGION_ACK** (``ExportRegionAck``)
-
-:red-text:`Check 3:` the EXPORT_REGION_ACK should satisfy:
-
-   - EXPORT_REGION_ACK.success = True
-   - EXPORT_REGION_ACK.contents = []
-
-**Re-import exported file:**
-
-6. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_test_world.crtf"
-     type = CRTF
-     group_id = 0
-
-7. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 4:` the re-imported regions should match the originals (precision = 3 digits):
-
-   - Point: control point (262.072, 377.174)
-   - Rectangle: center (224.532, 503.872), size (154.853, 319.091)
-   - Ellipse: center (405.192, 628.238), semi-axes (105.582, 79.773)
-   - Polygon: vertices (419.271, 367.789), (330.113, 285.670), (431.002, 177.742)
+   - each with color = "#2EE6D6" and line_width = 2
 
 FITS_DS9_REGION_EXPORT_IMPORT_MATCHING
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/FITS_DS9_REGION_EXPORT_IMPORT_MATCHING.test.ts>`__.
 
-This test is identical in structure to FITS_REGION_EXPORT_IMPORT_MATCHING, but exports and re-imports using DS9 region format (.reg) instead of CRTF. It verifies coordinate conversion precision through a round-trip in DS9 format.
+The same test as FITS_REGION_EXPORT_IMPORT_MATCHING, with a DS9 region file, also on the three formats.
 
-1. Frontend sends: **OPEN_FILE** (``OpenFile``)
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for the image, as file 0
 
-   .. code-block:: protobuf
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True, OPEN_FILE_ACK.file_info.name is the image's name
+and its type is FITS, CASA or HDF5, and REGION_HISTOGRAM_DATA arrives
 
-     directory = "set_QA"
-     file = "M17_SWex.fits"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+2. Frontend sends: **SET_REGION** with ``file_id = 0`` and ``region_id = -1`` for each of 6 regions:
 
-2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
+   - a point at (262.071716, 377.173907)
+   - a rectangle at (224.531619, 503.871734), size (154.8529, 319.090825)
+   - a rectangle at (120.337412, 180.556298), size (63.217853, 21.904571), rotation 30.5
+   - an ellipse at (405.191764, 628.238373), radii (105.581523, 79.772706)
+   - an ellipse at (560.828193, 452.093527), radii (34.416208, 12.583119), rotation 30.5
+   - a polygon with vertices (419.270873, 367.788882), (330.113142, 285.66992), (431.002154, 177.74214)
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+:red-text:`Check 2:` each SET_REGION_ACK has success = True, and the regions get ids 1 to 6
 
-   - OPEN_FILE_ACK.success = True
-   - OPEN_FILE_ACK.fileInfo.name = "M17_SWex.fits"
+3. Frontend sends: **EXPORT_REGION** of regions 1 to 6, each with style color = "#2EE6D6",
+   line_width = 2, in world coordinates, to ``M17_SWex_test_world_<format>_<run>.reg`` in the save folder. ``<run>`` is unique
+   to each run, so a file left by an earlier run is never read back, and each format has a file of its
+   own
 
-**Create 4 regions (same as FITS_REGION_EXPORT_IMPORT_MATCHING):**
+:red-text:`Check 3:`
 
-3. Frontend sends: **SET_REGION** (``SetRegion``) 4 times:
+   - EXPORT_REGION_ACK has success = True, no message and no contents
 
-   - Region 1: POINT at (262.071716, 377.173907)
-   - Region 2: RECTANGLE at (224.531619, 503.871734), size (154.8529, 319.090825), rotation = 0
-   - Region 3: ELLIPSE at (405.191764, 628.238373), semi-axes (105.581523, 79.772706), rotation = 0
-   - Region 4: POLYGON with vertices (419.270873, 367.788882), (330.113142, 285.66992), (431.002154, 177.74214)
+   - REGION_FILE_INFO_RESPONSE for the file has success = True, type = DS9_REG, and:
 
-:red-text:`Check 2:` all SET_REGION_ACK should satisfy:
+     - the header ``# Region file format: DS9 CARTA <version>``, CARTA's global properties line, and
+       ``icrs``
+     - one line per region, in order: ``point``, ``box``, ``box``, ``ellipse``, ``ellipse`` and
+       ``polygon``, each followed by ``# color=#2EE6D6 width=2``
 
-   - All SET_REGION_ACK.success = True
+4. Frontend sends: **IMPORT_REGION** of the exported file, with ``group_id = 0``
 
-**Export to DS9 world coordinates:**
+:red-text:`Check 4:` IMPORT_REGION_ACK has success = True and no message, and holds regions 7 to 12,
+which are regions 1 to 6, in order:
 
-4. Frontend sends: **EXPORT_REGION** (``ExportRegion``)
+   - each with the same type, the same number of control points, and its control points and rotation
+     within 0.0005 pixel (and degree) of those set. The exporter writes positions in degrees to 9
+     decimals and sizes in arcseconds to 4 decimals, at most 0.00013 pixel at 0.4" per pixel
 
-   .. code-block:: protobuf
-
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_test_world.reg"
-     type = DS9_REG
-     coord_type = WORLD
-     file_id = 0
-
-5. Backend returns: **EXPORT_REGION_ACK** (``ExportRegionAck``)
-
-:red-text:`Check 3:` the EXPORT_REGION_ACK should satisfy:
-
-   - EXPORT_REGION_ACK.success = True
-   - EXPORT_REGION_ACK.contents = []
-
-**Re-import exported file:**
-
-6. Frontend sends: **IMPORT_REGION** (``ImportRegion``)
-
-   .. code-block:: protobuf
-
-     directory = "<save_subdirectory>"
-     file = "M17_SWex_test_world.reg"
-     type = DS9_REG
-     group_id = 0
-
-7. Backend returns: **IMPORT_REGION_ACK** (``ImportRegionAck``)
-
-:red-text:`Check 4:` the re-imported regions should match the originals (precision = 3 digits):
-
-   - Point: control point (262.072, 377.174)
-   - Rectangle: center (224.532, 503.872), size (154.853, 319.091)
-   - Ellipse: center (405.192, 628.238), semi-axes (105.582, 79.773)
-   - Polygon: vertices (419.271, 367.789), (330.113, 285.670), (431.002, 177.742)
+   - each with color = "#2EE6D6" and line_width = 2

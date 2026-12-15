@@ -85,6 +85,18 @@
       "intensity": [null, null, null, null, 5.0, 5.0, 5.0, 5.0, null, null, null, 5.0, 5.0, null, null, null],
       "angle": [null, null, null, null, 26.56505117707799, 63.43494882292201, 116.56505117707799, 153.43494882292202, null, null, null, 18.43494882292201, 26.56505117707799, null, null, null]
     },
+    "fractionalLinearCut": {
+      "mip": 1,
+      "width": 4,
+      "height": 4,
+      "fractional": true,
+      "threshold": 50,
+      "gate": "Plinear",
+      "errors": null,
+      "indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      "intensity": [null, null, null, null, 50.0, 100.0, 125.0, 83.33333333333333, null, null, null, 50.0, null, null, null, null],
+      "angle": [null, null, null, null, 26.56505117707799, 63.43494882292201, 116.56505117707799, 153.43494882292202, null, null, null, 18.43494882292201, null, null, null, null]
+    },
     "averaged": {
       "mip": 2,
       "width": 2,
@@ -96,6 +108,18 @@
       "indices": [0, 1, 2, 3],
       "intensity": [32.57644071711823, 38.0058475033046, 26.15392471079203, 39.01566636906542],
       "angle": [37.37244064847111, 127.3724406484711, 29.674666021473566, 9.99155326094999]
+    },
+    "partialBlocks": {
+      "mip": 3,
+      "width": 2,
+      "height": 2,
+      "fractional": true,
+      "threshold": null,
+      "gate": "I",
+      "errors": null,
+      "indices": [0, 1, 2, 3],
+      "intensity": [11.95103079889177, 31.00868364730212, 50.0, 40.0],
+      "angle": [52.01812173396324, 165.1275593515289, 26.56505117707799, 0.0]
     }
   }
 }

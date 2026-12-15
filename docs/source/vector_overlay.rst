@@ -324,3 +324,18 @@ This test verifies vector overlay behavior with a non-polarized FITS image (no S
    - Angle tile dimensions: height = 144, width = 64, mip = 2
    - Intensity tile dimensions: height = 144, width = 64, mip = 2
    - Total image data length = 36864 bytes
+
+VECTOR_OVERLAY_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/VECTOR_OVERLAY_REFERENCE.test.ts>`__.
+
+This test compares region polarization spectra and uncompressed vector overlay tiles against independent NumPy/Astropy references (``src/test/fixtures/polarization.json``) on the synthetic 4 x 4 x 4 IQUV cube (``polarization.fits``, staged into ``path.save``) and ``HH211_IQU.fits``.
+
+1. Frontend sends: **OPEN_FILE** for ``polarization.fits`` (staged from ``src/test/fixtures/polarization.fits``) and ``set_QA/HH211_IQU.fits``
+
+2. For ``polarization.fits``: Frontend sets a 2 x 2 rectangle at (1, 1) and sends **SET_SPECTRAL_REQUIREMENTS** for ``Iz``, ``Qz``, ``Uz``, ``Vz``, ``Plinearz``, ``PFlinearz``, ``Ptotalz``, ``PFtotalz``, and ``Panglez``
+
+3. For both cubes: Frontend sends **SET_VECTOR_OVERLAY_PARAMETERS** covering ``Plinear`` and ``I`` gating, fractional intensity, debiasing with unequal Q/U errors, fractional ``Plinear`` threshold, ``mip = 2`` block averaging, ``mip = 3`` partial edge blocks, and ``mip = 8`` samples on ``HH211_IQU.fits``
+
+:red-text:`Check:` NaN masks match exactly; position angles match modulo 180° within 2e-5°; intensities and spectral profile means match within 1e-10 absolute plus 2e-6 relative error.

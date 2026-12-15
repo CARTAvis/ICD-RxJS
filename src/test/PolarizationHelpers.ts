@@ -1,4 +1,5 @@
 import { CARTA } from 'carta-protobuf';
+import { SPECTRAL_PROFILE_TIMEOUT } from './CommonHelpers';
 import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
 import { MessageController } from './MessageController';
 
@@ -19,9 +20,19 @@ export async function checkProfile(
     expected: (number | null)[],
     request: CARTA.ISetSpectralRequirements
 ) {
-    const response = completeSpectralProfile(request);
+    const promise = completeSpectralProfile(request);
     MessageController.Instance.setSpectralRequirements(request);
-    const profile = (await response).profiles[0];
+    let timer: ReturnType<typeof setTimeout>;
+    const data = await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+            timer = setTimeout(
+                () => reject(new Error(`Timed out waiting for ${coordinate} spectral profile`)),
+                SPECTRAL_PROFILE_TIMEOUT
+            );
+        }),
+    ]).finally(() => clearTimeout(timer));
+    const profile = data.profiles[0];
     expect(profile).toMatchObject({ coordinate, statsType: CARTA.StatsType.Mean });
     checkSamples(Array.from(spectralProfileValues(profile)), expected, coordinate === 'Panglez');
 }

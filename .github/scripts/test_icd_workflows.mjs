@@ -9,13 +9,13 @@ function workflow(name) {
     return parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 }
 
-function plan(selection, output) {
+function plan(selection, output, plannedStages = 'all') {
     writeFileSync(output, '');
     execFileSync('bash', ['.github/scripts/plan_icd_run.sh'], {
         encoding: 'utf8',
         env: {
             ...process.env,
-            STAGES: 'all',
+            STAGES: plannedStages,
             PLATFORMS: selection,
             GITHUB_OUTPUT: output,
             GITHUB_STEP_SUMMARY: '',
@@ -32,6 +32,23 @@ const singleStage = workflow('single_stage_icd_tests').on.workflow_dispatch.inpu
 assert.equal(singleStage.type, 'choice');
 assert.deepEqual([...singleStage.options].sort(), stages, 'Single Stage options must match ICD_test_stages');
 console.log(`Verified Single Stage options for ${stages.length} stages`);
+
+const verifiedStages = execFileSync('bash', ['scientific_reference/verify_stage_references.sh', '--stages'], {
+    encoding: 'utf8',
+})
+    .trim()
+    .split('\n')
+    .filter(Boolean);
+const icdTests = workflow('icd_tests');
+const sciRefCheckbox = icdTests.on.workflow_dispatch.inputs.scientific_reference_icd_tests;
+assert.ok(sciRefCheckbox, 'icd_tests.yml must have scientific_reference_icd_tests');
+const sciRefMatch = icdTests.jobs.icd.with.stages.match(/inputs\.scientific_reference_icd_tests && '([^']+)'/);
+assert.ok(sciRefMatch, 'icd_tests.yml must map scientific_reference_icd_tests to stages');
+assert.deepEqual(
+    sciRefMatch[1].split(/\s+/).sort(),
+    [...verifiedStages].sort(),
+    'icd_tests.yml scientific_reference_icd_tests stages must match verify_stage_references.sh --stages'
+);
 
 for (const name of ['all_stages_icd_tests', 'icd_tests', 'single_stage_icd_tests']) {
     const dispatch = workflow(name);
@@ -70,6 +87,10 @@ try {
             `Platforms for ${selection}`
         );
     }
+    plan(subsetNames.join(','), output, 'catalog');
+    const [, , catalogReferencePlatform] = readFileSync(output, 'utf8').trimEnd().split('\n');
+    assert.equal(catalogReferencePlatform, 'reference_platform=');
+
     assert.throws(() => plan('macos-15', output), {
         status: 1,
         stdout: /::error::Unknown platform 'macos-15'\./,
@@ -77,13 +98,14 @@ try {
 
     const jobsFile = join(directory, 'jobs.json');
     const referenceJob = 'Verify scientific FITS references';
+    const firstLinuxName = subset.find((item) => item.os === 'linux')?.os_version ?? '';
     const workflowJobs = (stages, scientificResult) =>
         subset.flatMap((platform) => {
             const jobs = ['Build', 'Prepare ICD-RxJS', ...stages].map((name) => ({
                 name: `ICD / ${platform.os_version} / ${name}`,
                 conclusion: 'success',
             }));
-            if (platform === subset.find((item) => item.os === 'linux') && scientificResult) {
+            if (platform.os_version === firstLinuxName && scientificResult) {
                 jobs.push({
                     name: `ICD / ${platform.os_version} / ${referenceJob}`,
                     conclusion: scientificResult,
@@ -93,12 +115,11 @@ try {
             return jobs;
         });
 
-    for (const [selected, scientificResult, status, result, row] of [
-        [['vector_overlay'], 'success', 0, 'All 10 jobs passed.', true],
-        [['cursor'], 'success', 0, 'All 10 jobs passed.', true],
-        [['cursor'], 'failure', 1, '9 of 10 jobs passed.', true],
-        [['cursor'], null, 1, '9 of 10 jobs passed.', true],
-        [['catalog'], null, 0, 'All 9 jobs passed.', false],
+    for (const [selected, refPlatform, scientificResult, status, result, row] of [
+        [['cursor'], firstLinuxName, 'success', 0, 'All 10 jobs passed.', true],
+        [['cursor'], firstLinuxName, 'failure', 1, '9 of 10 jobs passed.', true],
+        [['cursor'], firstLinuxName, null, 1, '9 of 10 jobs passed.', true],
+        [['catalog'], '', null, 0, 'All 9 jobs passed.', false],
     ]) {
         writeFileSync(jobsFile, JSON.stringify(workflowJobs(selected, scientificResult)));
         const report = spawnSync('bash', ['.github/scripts/summarize_icd_run.sh'], {
@@ -108,6 +129,7 @@ try {
                 JOBS_FILE: jobsFile,
                 STAGES: JSON.stringify(selected),
                 PLATFORMS: JSON.stringify(subset),
+                REFERENCE_PLATFORM: refPlatform,
                 GITHUB_STEP_SUMMARY: '',
             },
         });

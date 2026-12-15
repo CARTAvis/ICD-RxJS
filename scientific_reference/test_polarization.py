@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from polarization import profiles, synthetic_cube, vectors
+from polarization import percent, profiles, synthetic_cube, vectors
 
 
 class PolarizationTest(unittest.TestCase):
@@ -30,10 +30,37 @@ class PolarizationTest(unittest.TestCase):
         self.assertEqual(vectors(self.plane, threshold=5)["intensity"][5:7], [5, None])
         self.assertEqual(vectors(self.plane, gate="Plinear", threshold=5)["intensity"][3:5], [None, 5])
 
+        # Fractional Plinear threshold compares against percentages (indices 4-7, 11 keep >= 50%).
+        frac_lin = vectors(self.plane, gate="Plinear", fractional=True, threshold=50)
+        self.assertEqual(frac_lin["intensity"][4], 50.0)
+        self.assertEqual(frac_lin["angle"][4], 26.56505117707799)
+        self.assertIsNone(frac_lin["intensity"][0])  # 30% < 50%
+        self.assertIsNone(frac_lin["angle"][10])  # i == 0 -> fractional NaN masks PA
+        self.assertIsNone(frac_lin["angle"][12])  # i == NaN -> fractional NaN masks PA
+
+        # Fractional Plinear without threshold still masks PA wherever fractional pi is NaN.
+        frac_lin_nocut = vectors(self.plane, gate="Plinear", fractional=True)
+        self.assertIsNone(frac_lin_nocut["angle"][10])
+        self.assertIsNone(frac_lin_nocut["angle"][12])
+
     def test_debias_and_average(self):
         debiased = vectors(self.plane, errors=[1, 3])
         self.assertEqual(debiased["intensity"][0], 2)
         self.assertIsNone(debiased["intensity"][8])
+        # Without I flag (gate="I" no threshold/fractional, or gate="Plinear" non-fractional),
+        # negative debiased power also masks PA.
+        self.assertIsNone(debiased["angle"][8])
+        self.assertIsNone(vectors(self.plane, gate="Plinear", errors=[1, 3])["angle"][8])
+
         # Opposite vectors cancel before the norm is taken.
         planes = np.array([[[10, 10]], [[3, -3]], [[4, -4]]])
         self.assertEqual(vectors(planes, mip=2)["intensity"], [0])
+
+        # mip=3 on a 4x4 plane covers 3x3, 3x1, 1x3, and 1x1 partial blocks.
+        partial = vectors(self.plane, mip=3, fractional=True)
+        self.assertEqual((partial["width"], partial["height"]), (2, 2))
+        self.assertTrue(all(val is not None for val in partial["intensity"]))
+
+    def test_percent_rejects_nonzero_over_zero(self):
+        with self.assertRaises(ValueError):
+            percent(np.array([1.0]), np.array([0.0]))

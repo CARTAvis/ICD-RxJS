@@ -1,11 +1,20 @@
 import { CARTA } from 'carta-protobuf';
 import { filter, firstValueFrom, timeout } from 'rxjs';
-import { assertBasePath, SAVE_SUBDIRECTORY, TEST_SUBDIRECTORY } from './CommonHelpers';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    SET_REGION_TIMEOUT,
+    SPECTRAL_PROFILE_TIMEOUT,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+    VECTOR_OVERLAY_TIMEOUT,
+} from './CommonHelpers';
 import { decodeFp32 } from './CursorHelpers';
 import { MessageController } from './MessageController';
 import { checkProfile, checkSamples } from './PolarizationHelpers';
 import { openImage } from './SaveImageHelpers';
-import config from './config.json';
+import { openFixtureImage } from './ScientificReferenceHelpers';
 import reference from './fixtures/polarization.json';
 
 const controller = MessageController.Instance;
@@ -15,7 +24,7 @@ async function checkVectors(expected: typeof reference.vectors.linear) {
     const response = firstValueFrom(
         controller.vectorTileStream.pipe(
             filter((data) => data.fileId === 0 && data.progress === 1),
-            timeout(config.timeout.vectorOverlay)
+            timeout(VECTOR_OVERLAY_TIMEOUT)
         )
     );
     controller.setVectorOverlayParameters({
@@ -54,16 +63,26 @@ async function checkVectors(expected: typeof reference.vectors.linear) {
 }
 
 describe.each([
-    { directory: SAVE_SUBDIRECTORY, file: 'polarization.fits', vectors: reference.vectors },
-    { directory: TEST_SUBDIRECTORY, file: 'HH211_IQU.fits', vectors: { linear: reference.qa.vectors } },
-])('Polarization references for $file', ({ directory, file, vectors }) => {
+    { file: 'polarization.fits', vectors: reference.vectors },
+    { file: 'HH211_IQU.fits', vectors: { mip8: reference.qa.vectors } },
+])('Polarization references for $file', ({ file, vectors }) => {
     beforeAll(async () => {
-        await controller.connect(config.serverURL0);
-        const source = { directory, file, fileId: 0, hdu: '', renderMode: CARTA.RenderMode.RASTER };
-        await assertBasePath([source]);
-        const opened = await openImage(source);
-        if (!opened.success) throw new Error(`Cannot open ${file}: ${opened.message}`);
-    }, config.timeout.connection + config.timeout.openFile);
+        await controller.connect(TEST_SERVER_URL);
+        if (file === 'polarization.fits') {
+            await openFixtureImage(file, 0, '');
+        } else {
+            const source = {
+                directory: TEST_SUBDIRECTORY,
+                file,
+                fileId: 0,
+                hdu: '',
+                renderMode: CARTA.RenderMode.RASTER,
+            };
+            await assertBasePath([source]);
+            const opened = await openImage(source);
+            if (!opened.success) throw new Error(`Cannot open ${file}: ${opened.message}`);
+        }
+    }, CONNECTION_TIMEOUT + OPEN_FILE_TIMEOUT);
     afterAll(() => controller.closeConnection());
 
     if (file === 'polarization.fits') {
@@ -80,19 +99,22 @@ describe.each([
                 });
                 if (!region.success) throw new Error(`Cannot set polarization region: ${region.message}`);
                 regionId = region.regionId;
-            });
+            }, SET_REGION_TIMEOUT);
             for (const [coordinate, expected] of Object.entries(reference.profiles)) {
-                test(coordinate, () =>
-                    checkProfile(coordinate, expected, {
-                        fileId: 0,
-                        regionId,
-                        spectralProfiles: [{ coordinate, statsTypes: [CARTA.StatsType.Mean] }],
-                    })
+                test(
+                    coordinate,
+                    () =>
+                        checkProfile(coordinate, expected, {
+                            fileId: 0,
+                            regionId,
+                            spectralProfiles: [{ coordinate, statsTypes: [CARTA.StatsType.Mean] }],
+                        }),
+                    SPECTRAL_PROFILE_TIMEOUT + 2000
                 );
             }
         });
     }
     for (const [name, expected] of Object.entries(vectors)) {
-        test(name, () => checkVectors(expected), config.timeout.vectorOverlay);
+        test(name, () => checkVectors(expected), VECTOR_OVERLAY_TIMEOUT + 2000);
     }
 });
