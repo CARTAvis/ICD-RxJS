@@ -1,3 +1,5 @@
+import { headerEntry } from './SaveImageHelpers';
+import matching from './fixtures/matching.json';
 import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
@@ -182,7 +184,36 @@ const template: AssertItem = {
     ],
 };
 
-function assertMatchingProfiles(messages: CARTA.ISpectralProfileData[]) {
+// File 103 is the CASA or HDF5 representation of the first FITS file.
+function referenceIndex(fileId: number) {
+    return fileId === 103 ? 0 : fileId - 100;
+}
+
+// Derive a fractional pixel from the frequency WCS actually sent by CARTA.
+// Each isotopologue has its own rest frequency and channel spacing.
+function checkRadioChannels(ack: CARTA.IOpenFileAck, index: number) {
+    expect(headerEntry(ack, 'CTYPE3')).toBe('FREQ');
+    expect(headerEntry(ack, 'CUNIT3')).toBe('Hz');
+    expect(headerEntry(ack, 'SPECSYS')).toBe('LSRK');
+    const number = (key: string) => ack.fileInfoExtended.headerEntries.find((entry) => entry.name === key).numericValue;
+    matching.velocitiesKmS.forEach((velocity, i) => {
+        const frequency = number('RESTFRQ') * (1 - velocity / 299792.458);
+        const channel = (frequency - number('CRVAL3')) / number('CDELT3') + number('CRPIX3') - 1;
+        expect(channel).toBeCloseTo(matching.radioChannels[index][i], 5);
+    });
+}
+
+function assertMatchingProfiles(messages: CARTA.ISpectralProfileData[], rotationIndex: number) {
+    for (const { fileId, profiles } of messages) {
+        const expected = matching.profiles[referenceIndex(fileId)][rotationIndex];
+        expect(profiles).toHaveLength(1);
+        expect(profiles[0]).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.Sum });
+        const sums = spectralProfileValues(profiles[0]);
+        expect(sums).toHaveLength(expected.length);
+        sums.forEach((sum, channel) =>
+            expect(sum, `file ${fileId} channel ${channel}`).toBeCloseTo(expected[channel], 7)
+        );
+    }
     const first = messages.find((data) => data.fileId === 100).profiles;
     const last = messages.find((data) => data.fileId === 103).profiles;
     expect(first).toHaveLength(1);
@@ -228,6 +259,7 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
                     `Should open image ${file.file} as file_id: ${file.fileId}`,
                     async () => {
                         let OpenFileResponse = await msgController.loadFile(file);
+                        checkRadioChannels(OpenFileResponse, referenceIndex(file.fileId));
                         expect(OpenFileResponse.success).toEqual(true);
                         let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     },
@@ -276,7 +308,7 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
                     msgController.setSpectralRequirements(request);
                     profiles.push(await profile);
                 }
-                assertMatchingProfiles(profiles);
+                assertMatchingProfiles(profiles, 0);
             },
             profileTimeout * assertItem.setSpectralRequirements.length
         );
@@ -288,7 +320,7 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
                 const { fileId, regionId, regionInfo } = assertItem.setRegion[1];
                 const ack = await msgController.setRegion(fileId, regionId, regionInfo);
                 expect(ack.success).toBe(true);
-                assertMatchingProfiles(await profiles);
+                assertMatchingProfiles(await profiles, 1);
             },
             regionTimeout + profileTimeout * assertItem.setSpectralRequirements.length
         );

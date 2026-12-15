@@ -85,7 +85,7 @@ The scientific ICD assertions use committed references calculated from the QA im
 Astropy and NumPy. Rstest uses the JSON fixtures directly.
 The first selected Linux platform uses uv to provision Python 3.13 and recalculates the
 references once per run. Select **Scientific references** in the grouped ICD workflow to
-run the six relevant stages. Fixture verification
+run the seven relevant stages. Fixture verification
 allows up to 1e-14 relative or 2e-12 absolute rounding differences in derived floating-point
 values. PV offsets allow 1e-10 arcsec absolute error for cross-platform differences in
 sky separation. Input metadata, counts, raw pixels, and NaN masks compare exactly.
@@ -116,7 +116,33 @@ For the other references, run:
 for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
+python scientific_reference/matching.py --check /path/to/set_QA src/test/fixtures
 ```
+
+#### Spatial and spectral matching
+
+Before running the match stage locally, copy `src/test/fixtures/match-source.fits` and
+`match-target.fits` to the backend's configured `path.save` directory (default
+`set_QA/tmp`). CI copies these to each runner's save directory. Replace `--check` with
+`--write` to regenerate the grids and JSON, then refresh the backend copies.
+
+- Each 16 × 16 plane encodes file, channel, y and x in its pixel values. The target grid
+  changes reference pixel, rotates 30° and uses 0.8 arcsec pixels instead of 1 arcsec.
+  Astropy maps source points to the nearest target pixel. For rectangles, project each
+  target pixel centre back into the source and include both edges within 1e-7 pixel.
+  Check both a fully covered region and one clipped by the target boundary.
+- The synthetic source has descending barycentric radio velocity. The target has
+  ascending LSRK optical velocity. Astropy transforms frequencies at the reference sky
+  position using the two stationary frames. The test uses this frequency ratio and
+  CARTA's FITS headers to derive fractional channels, checking them against Astropy
+  within 5e-7 channel. The ICD client supplies the map via `START_ANIMATION`. The
+  backend applies it, and the test checks every target channel and region mean.
+- For the three HD163296 CO lines, compare channels at four common LSRK radio velocities
+  using each image's rest frequency and signed frequency increment (within 5e-6 channel).
+  Compare every channel sum with the FITS pixels in the original and rotated rectangles
+  (within 5e-8), including the CASA and HDF5 representations of the main CO line.
+
+#### Other image products
 
 - The cursor reference uses both full spectra from `M17_SWex.fits`, with null representing NaN
   in JSON. The ICD test compares the original float32 samples exactly.
