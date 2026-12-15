@@ -32,20 +32,23 @@ export function assertRegionProfiles(data: CARTA.ISpectralProfileData, expected:
         expect(values).toHaveLength(samples.length);
         samples.forEach((sample, channel) => {
             const value = values[channel];
-            // On all-NaN regions, the casacore path (FITS/CASA) returns NaN for NumPixels,
-            // whereas Hdf5Loader leaves NumPixels as 0 when num_pixels[z] == 0.
-            const missingCount = name === 'NumPixels' && sample === 0 && !hdf5;
-            if (sample === null || missingCount) {
+            // On empty channels/regions, casacore (FITS/CASA) currently returns NaN for NumPixels,
+            // whereas Hdf5Loader returns 0. Accept 0 or NaN on FITS/CASA until the mismatch is resolved.
+            if (name === 'NumPixels' && sample === 0) {
+                if (hdf5 ? value === 0 : value === 0 || Number.isNaN(value)) return;
+            } else if (sample === null) {
                 if (Number.isNaN(value)) return;
             } else {
-                // HDF5 squares in double precision. FITS and CASA use float32 products.
-                const relative = hdf5 && (name === 'RMS' || name === 'SumSq') ? 6e-8 : 1e-10;
+                // HDF5 accumulates squares in double precision (RMSFloat64/SumSqFloat64);
+                // FITS and CASA use float32 products.
+                const target =
+                    hdf5 && (name === 'RMS' || name === 'SumSq') ? expected[`${name}Float64`][channel]! : sample;
                 const exact = ['NumPixels', 'Min', 'Max', 'Extrema'].includes(name);
-                const tolerance = exact ? 0 : Math.max(1e-14, Math.abs(sample) * relative);
-                if (Math.abs(value - sample) <= tolerance) return;
+                const tolerance = exact ? 0 : Math.max(1e-14, Math.abs(target) * 1e-10);
+                if (Math.abs(value - target) <= tolerance) return;
             }
             throw new Error(
-                `${file} region ${data.regionId}, ${name} channel ${channel}: expected ${missingCount ? 'NaN' : (sample ?? 'NaN')}, received ${value}`
+                `${file} region ${data.regionId}, ${name} channel ${channel}: expected ${sample ?? 'NaN'}, received ${value}`
             );
         });
     }

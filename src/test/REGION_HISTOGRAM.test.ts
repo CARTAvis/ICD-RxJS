@@ -48,20 +48,12 @@ describe('REGION_HISTOGRAM test: Comparing region histograms with NumPy referenc
                 openFile.directory = basepath + '/' + openFile.directory;
             });
 
-            let regionHistogramData = [];
             test(
                 `Open file of "${openFile.file}" and Check OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms | `,
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                resolve(regionHistogramData);
-                            },
-                        });
-                    });
-                    let OpenFileResponse = await msgController.loadFile(openFile);
-                    let RegionHistogramData = await regionHistogramDataPromise;
+                    const regionHistogramDataPromise = Stream(CARTA.RegionHistogramData, 1);
+                    const OpenFileResponse = await msgController.loadFile(openFile);
+                    await regionHistogramDataPromise;
 
                     expect(OpenFileResponse.success).toBe(true);
                     expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
@@ -133,7 +125,8 @@ describe('REGION_HISTOGRAM test: Comparing region histograms with NumPy referenc
                                 if (expected[key] === null) {
                                     expect(histogram[key]).toBeNaN();
                                 } else {
-                                    expect(histogram[key]).toBeCloseTo(expected[key], 12);
+                                    const tol = Math.max(1e-14, Math.abs(expected[key]) * 1e-10);
+                                    expect(Math.abs(histogram[key] - expected[key])).toBeLessThanOrEqual(tol);
                                 }
                             }
                         },

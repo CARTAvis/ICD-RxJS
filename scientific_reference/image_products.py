@@ -44,7 +44,9 @@ def spectrum_moments(spectrum, velocity, minimum, maximum):
         if values.size > 1 and variance > 0:
             moments[3] = np.sqrt(variance)
         moments[4] = np.median(values)
-        # Median coordinate is the first channel to reach half the included intensity.
+        # Positive-only cumulative search matches casacore MomentClip::getMomentCoord on positive
+        # intensities (modulo its buggy S[iVal] interpolation factor which cancels out). For negative
+        # pixels casacore's running sum is non-monotonic (CARTAvis/carta-backend#1740).
         if np.any(values <= 0):
             raise ValueError("spectrum_moments requires positive selected intensities for cumulative median coordinate")
         cumulative = np.cumsum(values)
@@ -195,7 +197,13 @@ def region_mask(shape, kind, points, rotation=0):
     if kind == "POLYGON":
         edges = list(zip(points, points[1:] + points[:1], strict=True))
         # A clockwise polygon has negative area. Flip its half-plane tests.
-        winding = np.sign(sum(ax * by - bx * ay for (ax, ay), (bx, by) in edges))
+        area2 = sum(ax * by - bx * ay for (ax, ay), (bx, by) in edges)
+        if area2 == 0:
+            raise ValueError("Polygon must have non-zero area")
+        winding = np.sign(area2)
+        for ((ax, ay), (bx, by)), ((_, _), (cx, cy)) in zip(edges, edges[1:] + edges[:1], strict=True):
+            if winding * ((bx - ax) * (cy - by) - (by - ay) * (cx - bx)) < 0:
+                raise ValueError("region_mask only supports convex polygons")
         mask = np.ones(shape, dtype=bool)
         for (ax, ay), (bx, by) in edges:
             mask &= winding * ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) >= 0
@@ -213,16 +221,19 @@ def region_mask(shape, kind, points, rotation=0):
     raise ValueError(f"Unsupported region type {kind}")
 
 
-def masked_statistics(plane, mask, pixel_area, beam_area):
+def masked_statistics(plane, mask, pixel_area, beam_area, include_float64=False):
     pixels = plane[mask & np.isfinite(plane)].astype(np.float64)
     if not pixels.size:
-        return {"NumPixels": 0, **dict.fromkeys(
+        empty = {"NumPixels": 0, **dict.fromkeys(
             ("Sum", "Mean", "RMS", "Sigma", "SumSq", "Min", "Max", "Extrema", "FluxDensity")
         )}
+        if include_float64:
+            empty.update(SumSqFloat64=None, RMSFloat64=None)
+        return empty
     total = pixels.sum()
     # casacore squares float32 pixels before accumulating in double precision.
     sum_sq = np.sum(np.square(pixels, dtype=np.float32), dtype=np.float64)
-    return {
+    result = {
         "NumPixels": pixels.size,
         "Sum": total,
         "Mean": pixels.mean(),
@@ -234,6 +245,10 @@ def masked_statistics(plane, mask, pixel_area, beam_area):
         "Extrema": pixels[np.argmax(abs(pixels))],
         "FluxDensity": total * pixel_area / beam_area,
     }
+    if include_float64:
+        sum_sq64 = np.sum(np.square(pixels, dtype=np.float64), dtype=np.float64)
+        result.update(SumSqFloat64=sum_sq64, RMSFloat64=np.sqrt(sum_sq64 / pixels.size))
+    return result
 
 
 def region_areas(header):
@@ -260,7 +275,7 @@ def region_statistics(hdu):
 
 
 def region_spectra(cube, mask, pixel_area, beam_area):
-    channels = [masked_statistics(plane, mask, pixel_area, beam_area) for plane in cube]
+    channels = [masked_statistics(plane, mask, pixel_area, beam_area, include_float64=True) for plane in cube]
     profiles = {name: [] for name in channels[0]}
     for channel in channels:
         for name, value in channel.items():
@@ -289,13 +304,14 @@ def region_histogram(plane, mask, num_bins=None, bounds=None, box_shape=None):
     mean = float(pixels.mean(dtype=np.float64)) if pixels.size else None
     std_dev = float(pixels.std(dtype=np.float64, ddof=1)) if pixels.size > 1 else None
     if bounds is not None:
-        low, high = np.float32(bounds)
+        # Histogram.cc:19-22 keeps fixed bounds in double before casting bin width and center.
+        low, high = float(bounds[0]), float(bounds[1])
         if low >= high:
             return {"bins": [0], "binWidth": 0.0, "firstBinCenter": 0.0, "mean": mean, "stdDev": std_dev}
     else:
         if not pixels.size:
             return {"bins": [0], "binWidth": 0.0, "firstBinCenter": 0.0, "mean": None, "stdDev": None}
-        low, high = pixels.min(), pixels.max()
+        low, high = float(pixels.min()), float(pixels.max())
         if low >= high:
             return {"bins": [0], "binWidth": 0.0, "firstBinCenter": 0.0, "mean": mean, "stdDev": std_dev}
     if num_bins is None:
@@ -303,14 +319,14 @@ def region_histogram(plane, mask, num_bins=None, bounds=None, box_shape=None):
             int(np.ptp(axis) + 1) if axis.size else 0 for axis in np.nonzero(mask)
         )
         num_bins = max(2, int(np.sqrt(height * width)))
-    width = np.float32((float(high) - float(low)) / num_bins)
+    width = np.float32((high - low) / num_bins)
     selected = pixels[(pixels >= low) & (pixels <= high)] if pixels.size else pixels
     counts = bin_counts(selected, low, width, num_bins) if pixels.size else np.zeros(num_bins, dtype=np.intp)
     # Fixed bounds restrict the bins. Statistics still describe all finite region pixels.
     return {
         "bins": counts.tolist(),
         "binWidth": float(width),
-        "firstBinCenter": float(np.float32(float(low) + float(width) / 2)),
+        "firstBinCenter": float(np.float32(low + float(width) / 2)),
         "mean": mean,
         "stdDev": std_dev,
     }
@@ -324,6 +340,7 @@ def region_profiles(hdu):
         ("RECTANGLE", [(83, 489), (4, 6)], 0),
         ("RECTANGLE", [(92, 522), (4, 6)], 50),
         ("RECTANGLE", [(360, 490), (0.5, 0.5)], 0),
+        ("RECTANGLE", [(280, 137), (2, 2)], 0),
         ("RECTANGLE", [(0, 522), (4, 6)], 50),
         ("ELLIPSE", [(89, 516), (5, 3)], 30),
         ("ELLIPSE", [(0, 516), (5, 3)], 30),
@@ -489,7 +506,7 @@ PRODUCTS = {
 # the last few digits across NumPy builds and platform math libraries.
 PV_ROUNDING = {"frequenciesHz", "velocitiesKmS", "offsetsArcsec"}
 ROUNDED_FIELDS = {
-    "region-profiles": {"Mean", "RMS", "Sigma", "Sum", "SumSq", "FluxDensity", "mean", "stdDev"},
+    "region-profiles": {"Mean", "RMS", "Sigma", "Sum", "SumSq", "RMSFloat64", "SumSqFloat64", "FluxDensity", "mean", "stdDev"},
     "vertical-pv": PV_ROUNDING | {"wideRows"},
     "moment-maps": {"regionSum", "values"},
     "small-moment-map": {"rows", "excludedRows", "unmaskedRows", "raDeg", "decDeg", "frequenciesHz", "velocitiesKmS"},

@@ -55,6 +55,10 @@ class ImageProductsTest(unittest.TestCase):
         self.assertEqual(stats["Sum"], 15)
         self.assertEqual(stats["FluxDensity"], 7.5)
         self.assertEqual(products.masked_statistics(self.cube[1], mask, 1, 2)["NumPixels"], 2)
+        # CARTA measures the first ellipse radius along +y, not +x.
+        asym = products.region_mask((5, 5), "ELLIPSE", [(2, 2), (2, 1)])
+        self.assertTrue(asym[0, 2] and asym[4, 2])
+        self.assertFalse(asym[2, 0] or asym[2, 4])
 
     def test_vertical_aperture_averages_columns_and_ignores_nan(self):
         rows = products.vertical_rows(self.cube)

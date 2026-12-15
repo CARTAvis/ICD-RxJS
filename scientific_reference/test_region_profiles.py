@@ -19,6 +19,8 @@ class RegionProfilesTest(unittest.TestCase):
         self.assertEqual(result["Sum"], [4, -2, None])
         self.assertEqual(result["SumSq"], [10, 4, None])
         self.assertEqual(result["RMS"], [5 ** 0.5, 2, None])
+        self.assertEqual(result["SumSqFloat64"], [10, 4, None])
+        self.assertEqual(result["RMSFloat64"], [5 ** 0.5, 2, None])
         self.assertEqual(result["Sigma"], [2 ** 0.5, 0, None])
         self.assertEqual(result["FluxDensity"], [2, -1, None])
         self.assertEqual(result["Min"], [1, -2, None])
@@ -30,8 +32,13 @@ class RegionProfilesTest(unittest.TestCase):
         np.testing.assert_array_equal(triangle, [[1, 1, 1], [1, 1, 0], [1, 0, 0]])
         clockwise = products.region_mask((3, 3), "POLYGON", [(0, 0), (0, 2), (2, 0)], 0)
         np.testing.assert_array_equal(clockwise, triangle)
-        box = products.region_mask((3, 3), "RECTANGLE", [(1, 1), (2, 0.5)], 90)
-        np.testing.assert_array_equal(box, [[0, 1, 0]] * 3)
+        box = products.region_mask((5, 5), "RECTANGLE", [(2, 2), (4, 1)], 45)
+        self.assertTrue(box[3, 3] and box[1, 1])
+        self.assertFalse(box[3, 1] or box[1, 3])
+        with self.assertRaisesRegex(ValueError, "non-zero area"):
+            products.region_mask((3, 3), "POLYGON", [(0, 0), (1, 1), (2, 2)], 0)
+        with self.assertRaisesRegex(ValueError, "convex"):
+            products.region_mask((5, 5), "POLYGON", [(0, 0), (4, 0), (2, 1), (4, 4), (0, 4)], 0)
 
     def test_fixed_histogram_excludes_outliers_and_includes_both_bounds(self):
         plane = np.array([[-1, 0, 1], [2, 3, np.nan]], dtype=np.float32)
