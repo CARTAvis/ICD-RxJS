@@ -31,6 +31,7 @@ ICD Test Cases
    open_file
    per_cube_histogram
    pv_generator
+   region_analysis_concurrency
    region_annotation
    region_data
    region_spectral_profiles
