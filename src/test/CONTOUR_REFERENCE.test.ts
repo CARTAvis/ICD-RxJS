@@ -122,11 +122,11 @@ describe.each([
             runCase,
             CONTOUR_TIMEOUT
         );
-        // carta-backend/src/DataStream/Contouring.cc:54-56 (Edge::BottomEdge first iteration) computes
-        // (level - c) / (d - c) + i instead of (level - d) / (c - d) + i, shifting the bottom-edge
-        // start vertex by 0.5 px (e.g. 16.25 vs 15.75 at level 13.25).
+        // CARTAvis/carta-backend#1753 (Contouring.cc:54-56, Edge::BottomEdge first iteration) computes
+        // (level - c) / (d - c) + i instead of (level - d) / (c - d) + i, mirroring the bottom-edge
+        // start vertex inside its pixel (e.g. 16.25 vs 15.75 at level 13.25).
         test.skip.each(references.filter(reversed))(
-            '$file $mode factor $factor (carta-backend BottomEdge Contouring.cc:54-56)',
+            '$file $mode factor $factor (CARTAvis/carta-backend#1753, Contouring.cc:54-56)',
             runCase,
             CONTOUR_TIMEOUT
         );
