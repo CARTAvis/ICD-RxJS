@@ -259,8 +259,8 @@ describe.each(['HD163296_CO_2_1.image', 'HD163296_CO_2_1.hdf5'])('MATCH_SPECTRAL
                     `Should open image ${file.file} as file_id: ${file.fileId}`,
                     async () => {
                         let OpenFileResponse = await msgController.loadFile(file);
-                        checkRadioChannels(OpenFileResponse, referenceIndex(file.fileId));
                         expect(OpenFileResponse.success).toEqual(true);
+                        checkRadioChannels(OpenFileResponse, referenceIndex(file.fileId));
                         let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
                     },
                     openFileTimeout
