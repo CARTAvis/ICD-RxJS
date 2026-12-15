@@ -12,12 +12,13 @@ from fixture_checks import first_difference, fixture_json
 
 
 def synthetic_cube():
-    # Rows are y, columns are x. Include axis-aligned vectors, a null vector,
-    # independently missing Stokes samples and values on both threshold boundaries.
-    i = [[10, 10, 10, 10], [10, 5, 4, 6], [10, 10, 0, 10], [np.nan, 10, 10, 10]]
-    q = [[3, 0, -3, 0], [3, -3, -3, 3], [1, 0, 0, 4], [3, np.nan, 3, 4]]
-    u = [[0, 3, 0, -3], [4, 4, -4, -4], [0, 1, 0, 3], [4, 4, np.nan, 0]]
-    v = [[12, 0, 0, 0], [0, -3, 0, 0], [0, 0, 0, 0], [0, 0, 0, np.nan]]
+    # Rows are y, columns are x (4 x 5, width=5 exercises partial mip=4 right-edge blocks).
+    # Include axis-aligned vectors, a null vector, independently missing Stokes samples, and
+    # values on both threshold boundaries.
+    i = [[10, 10, 10, 10, 10], [10, 5, 4, 6, 10], [10, 10, 0, 10, 10], [np.nan, 10, 10, 10, 10]]
+    q = [[3, 0, -3, 0, 3], [3, -3, -3, 3, -3], [1, 0, 0, 4, 1], [3, np.nan, 3, 4, 4]]
+    u = [[0, 3, 0, -3, 4], [4, 4, -4, -4, 0], [0, 1, 0, 3, -4], [4, 4, np.nan, 0, 3]]
+    v = [[12, 0, 0, 0, 0], [0, -3, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, np.nan, 0]]
     planes = np.array([i, q, u, v], dtype=np.float32)
     cube = np.stack([planes] * 4, axis=1)
     cube[:, 1:] = np.array([[20, 10, 0], [3, -3, 0], [4, -4, 0], [-12, 0, 0]])[:, :, None, None]
@@ -127,7 +128,7 @@ def main():
     for path in (small, qa):
         with path.open("rb") as stream:
             hashes[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
-    result = dict(sha256=hashes, qa=real, profiles=profiles(cube[:, :, :3, :3]), vectors={
+    result = dict(sha256=hashes, qa=real, profiles=profiles(cube[:, :, :2, :3]), vectors={
         "linear": vectors(plane, gate="Plinear"),
         "fractional": vectors(plane, fractional=True),
         "debias": vectors(plane, errors=[1, 3], threshold=5),
@@ -135,6 +136,7 @@ def main():
         "fractionalLinearCut": vectors(plane, gate="Plinear", fractional=True, threshold=50),
         "averaged": vectors(plane, mip=2, fractional=True),
         "partialBlocks": vectors(plane, mip=3, fractional=True),
+        "partialBlocksMip4": vectors(plane, mip=4, fractional=True),
     })
     if args.write:
         output.write_text(fixture_json(result))

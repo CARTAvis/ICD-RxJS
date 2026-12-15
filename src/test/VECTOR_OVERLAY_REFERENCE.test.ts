@@ -92,8 +92,8 @@ describe.each([
                 const region = await controller.setRegion(0, -1, {
                     regionType: CARTA.RegionType.RECTANGLE,
                     controlPoints: [
-                        { x: 1, y: 1 },
-                        { x: 2, y: 2 },
+                        { x: 1, y: 0.5 },
+                        { x: 2, y: 1 },
                     ],
                     rotation: 0,
                 });
