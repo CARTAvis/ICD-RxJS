@@ -98,7 +98,13 @@ def smooth(data, mode, factor):
 def peak_paths(data, level, scale, offset):
     # Intersect all horizontal and vertical grid edges independently. The
     # chosen levels avoid corner ties and surround a single convex maximum.
+    if np.isnan(data).any():
+        raise ValueError("peak_paths requires finite data without NaNs")
+    if np.any(data == level):
+        raise ValueError(f"Contour level {level} hits an exact grid value")
+    h, w = data.shape
     points = []
+    cells = []
     for axis in (0, 1):
         grid = data.swapaxes(0, axis)
         a, b = grid[:-1].swapaxes(0, axis), grid[1:].swapaxes(0, axis)
@@ -106,13 +112,22 @@ def peak_paths(data, level, scale, offset):
             crossing = np.array([y, x], dtype=float)
             crossing[axis] += (level - a[y, x]) / (b[y, x] - a[y, x])
             points.append((crossing[::-1] + 0.5) * scale + offset)
+            if axis == 0:
+                cells.append({(int(y), c) for c in (int(x) - 1, int(x)) if 0 <= c < w - 1})
+            else:
+                cells.append({(r, int(x)) for r in (int(y) - 1, int(y)) if 0 <= r < h - 1})
     if not points:
         return []
     vertices = np.array(points)
     dx, dy = (vertices - vertices.mean(axis=0)).T
     order = np.argsort(np.arctan2(dy, dx))
     # Always start with the first grid crossing, even if atan2 wraps at ±pi.
-    ring = vertices[np.roll(order, -order.argmin())].tolist()
+    ring_order = np.roll(order, -order.argmin())
+    ring = vertices[ring_order].tolist()
+    if len(ring) < 4 or len({tuple(v) for v in ring}) != len(ring):
+        raise ValueError("Contour is not a single simple closed loop")
+    if any(not (cells[a] & cells[b]) for a, b in zip(ring_order, np.roll(ring_order, -1))):
+        raise ValueError("Contour is not a single simple closed loop")
     return [ring + ring[:1]]
 
 
@@ -127,10 +142,12 @@ def references(folder, write):
         modes = [("NoSmoothing", 1)]
         if name in ("masked", "peak"):
             modes.extend([("GaussianBlur", 3), ("BlockAverage", 2)])
+        if name == "peak":
+            modes.extend([("BlockAverage", 3), ("BlockAverage", 4)])
         for mode, factor in modes:
             grid, scale, offset = smooth(data, mode, factor)
             contours = []
-            for level in (13.25, 32.5, 65):
+            for level in (13.25, 32.35, 65):
                 paths = (
                     peak_paths(grid, level, scale, offset)
                     if name == "peak"

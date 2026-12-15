@@ -51,3 +51,22 @@ class ContourTests(unittest.TestCase):
         odd_grid, _, _ = smooth(odd, "BlockAverage", 2)
         np.testing.assert_allclose(odd_grid[:1], [[7 / 3, 6.0]])
         self.assertTrue(np.isnan(odd_grid[1]).all())
+
+    def test_peak_paths_validation_and_block_average_factors(self):
+        with_nan = images()["peak"].astype(float)
+        with_nan[0, 0] = np.nan
+        with self.assertRaises(ValueError):
+            peak_paths(with_nan, 13.25, 1, 0)
+        with self.assertRaises(ValueError):
+            peak_paths(images()["peak"].astype(float), 50.0, 1, 0)
+        two_peaks = np.zeros((3, 7))
+        two_peaks[1, 1] = 4.0
+        two_peaks[1, 5] = 4.0
+        with self.assertRaises(ValueError):
+            peak_paths(two_peaks, 1.5, 1, 0)
+        peak = images()["peak"].astype(float)
+        for factor in (2, 3, 4):
+            grid, scale, offset = smooth(peak, "BlockAverage", factor)
+            (ring,) = peak_paths(grid, 32.35, scale, offset)
+            self.assertEqual(ring[0], ring[-1])
+            self.assertGreaterEqual(len(ring) - 1, 4)

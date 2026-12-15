@@ -3,6 +3,7 @@ import { TEST_SERVER_URL, CONTOUR_TIMEOUT } from './CommonHelpers';
 import {
     assertContourImageDataHeader,
     assertPolylineIndices,
+    assertReportedDecimationFactor,
     assertVerticesAreOnGrid,
     decodeContourSet,
     streamContourImageData,
@@ -66,13 +67,17 @@ describe.each([
             await controller.connect(TEST_SERVER_URL);
             controller.closeFile(-1);
             const ack = await openFixtureImage(file, 0, '0');
+            const smoothingMode = modes[mode as keyof typeof modes];
+            if (smoothingMode === undefined) {
+                throw new Error(`Unknown contour smoothing mode: ${mode}`);
+            }
             const levels = contours.map((c) => c.level);
-            const stream = streamContourImageData(levels.length);
+            const stream = streamContourImageData(levels.length, CONTOUR_TIMEOUT - 1000);
             controller.setContourParameters({
                 fileId: 0,
                 referenceFileId: 0,
                 levels,
-                smoothingMode: modes[mode as keyof typeof modes],
+                smoothingMode,
                 smoothingFactor: factor,
                 decimationFactor: requested,
                 compressionLevel,
@@ -94,8 +99,7 @@ describe.each([
                 assertPolylineIndices(decoded);
                 assertVerticesAreOnGrid(decoded);
                 const { vertices, startIndices, decimationFactor } = decoded;
-                // Builds without contour compression always send plain float32.
-                if (decimationFactor) expect(decimationFactor).toBe(compressionLevel ? requested : 0);
+                assertReportedDecimationFactor(decoded, compressionLevel ? requested : 0);
                 const tolerance = 1e-5 + (decimationFactor ? 0.5 / decimationFactor : 0);
                 expect(startIndices.length).toBe(paths.length);
                 const remaining = [...paths];
@@ -113,12 +117,16 @@ describe.each([
                 });
             }
         };
-        test.each(references.filter((entry) => !reversed(entry)))('$file $mode', runCase, CONTOUR_TIMEOUT);
+        test.each(references.filter((entry) => !reversed(entry)))(
+            '$file $mode factor $factor',
+            runCase,
+            CONTOUR_TIMEOUT
+        );
         // carta-backend/src/DataStream/Contouring.cc:54-56 (Edge::BottomEdge first iteration) computes
         // (level - c) / (d - c) + i instead of (level - d) / (c - d) + i, shifting the bottom-edge
         // start vertex by 0.5 px (e.g. 16.25 vs 15.75 at level 13.25).
         test.skip.each(references.filter(reversed))(
-            '$file $mode (carta-backend BottomEdge Contouring.cc:54-56)',
+            '$file $mode factor $factor (carta-backend BottomEdge Contouring.cc:54-56)',
             runCase,
             CONTOUR_TIMEOUT
         );
