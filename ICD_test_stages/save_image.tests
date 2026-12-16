@@ -5,3 +5,4 @@ src/test/SAVE_IMAGE_STOKES.test.ts
 src/test/SAVE_IMAGE_CHOP.test.ts
 src/test/SAVE_IMAGE_CHOP_SHARED.test.ts
 src/test/SAVE_IMAGE_ERROR_MESSAGE.test.ts
+src/test/SAVE_IMAGE_FITS_REFERENCE.test.ts

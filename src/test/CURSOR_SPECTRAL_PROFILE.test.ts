@@ -1,6 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
+import reference from './fixtures/cursor-profiles.json';
 import {
     assertNoResponse,
     assertOnlyRequested,
@@ -31,7 +32,7 @@ import {
  * The expected profiles are every channel of the pixel, read from M17_SWex.fits, which holds the same
  * cube.
  */
-const CHANNELS = 25;
+const CHANNELS = reference.profiles[0].values.length;
 
 interface CursorCase {
     point: CARTA.IPoint;
@@ -47,6 +48,11 @@ interface AssertItem {
     cursorOutsideImage: CARTA.IPoint;
 }
 
+function cursorCase(index: number): CursorCase {
+    const { point, values } = reference.profiles[index];
+    return { point, spectrum: values.map((value) => value ?? NaN) };
+}
+
 let assertItem: AssertItem = {
     openFiles: imageFormats('M17_SWex'),
     spectralRequirements: {
@@ -54,23 +60,8 @@ let assertItem: AssertItem = {
         regionId: 0,
         spectralProfiles: [{ coordinate: 'z', statsTypes: [CARTA.StatsType.Sum] }],
     },
-    firstCursor: {
-        point: { x: 316, y: 401 },
-        spectrum: [
-            -0.000994455418549478, 0.002074816497042775, -0.0017166591715067625, 0.0010148767614737153,
-            0.0019663572311401367, -0.0023305159993469715, -0.002212177263572812, 0.009601417928934097,
-            0.025349589064717293, 0.0025975964963436127, -0.0387209877371788, -0.039256032556295395,
-            -0.021941516548395157, 0.010025028139352798, 0.009045278653502464, 0.0020051843021064997,
-            -0.0011953990906476974, 0.0006957048317417502, 0.000591360789258033, 0.0008687369409017265,
-            0.0013587978901341558, 0.00233741314150393, 0.0028955419547855854, -0.004491626750677824,
-            0.0012880603317171335,
-        ],
-    },
-    // A pixel which is NaN in every channel
-    nanCursor: {
-        point: { x: 106, y: 135 },
-        spectrum: new Array(CHANNELS).fill(NaN),
-    },
+    firstCursor: cursorCase(0),
+    nanCursor: cursorCase(1),
     cursorOutsideImage: { x: -10, y: -10 },
 };
 

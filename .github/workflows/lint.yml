@@ -53,3 +53,18 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+  scientific-reference-tests:
+    name: Test scientific reference tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scientific_reference
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install -r scientific_reference/requirements.txt
+          python -m unittest discover -s scientific_reference
