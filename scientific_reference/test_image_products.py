@@ -49,14 +49,14 @@ class ImageProductsTest(unittest.TestCase):
 
     def test_ellipse_and_flux_density(self):
         # Unit radii select the center and four adjacent pixels. One beam covers two pixels.
-        mask = products.ellipse_mask((3, 3), {"x": 1, "y": 1}, {"x": 1, "y": 1})
+        mask = products.region_mask((3, 3), "ELLIPSE", [(1, 1), (1, 1)])
         stats = products.masked_statistics(self.cube[0], mask, 1, 2)
         self.assertEqual(stats["NumPixels"], 5)
         self.assertEqual(stats["Sum"], 15)
         self.assertEqual(stats["FluxDensity"], 7.5)
         self.assertEqual(products.masked_statistics(self.cube[1], mask, 1, 2)["NumPixels"], 2)
         # CARTA measures the first ellipse radius along +y, not +x.
-        asym = products.ellipse_mask((5, 5), {"x": 2, "y": 2}, {"x": 2, "y": 1})
+        asym = products.region_mask((5, 5), "ELLIPSE", [(2, 2), (2, 1)])
         self.assertTrue(asym[0, 2] and asym[4, 2])
         self.assertFalse(asym[2, 0] or asym[2, 4])
 
