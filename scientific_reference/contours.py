@@ -70,9 +70,7 @@ def gaussian_1d_valid(data, weights, axis):
     w_sum = (finite * weights).sum(axis=-1)
     vals = np.where(finite, windows, 0.0)
     out = np.divide((vals * weights).sum(axis=-1), w_sum, out=np.full(w_sum.shape, np.nan), where=w_sum > 0)
-    center_slice = [slice(None)] * data.ndim
-    center_slice[axis] = slice(radius, data.shape[axis] - radius)
-    return np.where(np.isfinite(data[tuple(center_slice)]), out, np.nan)
+    return out
 
 
 def smooth(data, mode, factor):
@@ -88,10 +86,12 @@ def smooth(data, mode, factor):
         axis = np.arange(-radius, radius + 1)
         weights = np.exp(-0.5 * (axis / (radius / 2)) ** 2)
         weights /= weights.sum()
-        # Smoothing.cc applies separable horizontal then vertical NaN-aware passes.
+        # Smoothing.cc applies separable horizontal then vertical NaN-aware passes,
+        # and puts the original NaNs back once, after both passes.
         horiz = gaussian_1d_valid(data, weights, axis=1)
         vert = gaussian_1d_valid(horiz, weights, axis=0)
-        return vert, 1, radius
+        h, w = data.shape
+        return np.where(np.isfinite(data[radius : h - radius, radius : w - radius]), vert, np.nan), 1, radius
     return data, 1, 0
 
 

@@ -43,6 +43,20 @@ class ContourTests(unittest.TestCase):
         self.assertTrue(np.isfinite(masked_grid[3]).all())
         np.testing.assert_allclose(masked_grid[3], 3 * np.arange(2, 18) + 2)
 
+    def test_gaussian_restores_isolated_nans_after_both_passes(self):
+        # Smoothing.cc keeps the horizontal pass finite at an isolated NaN and
+        # restores it only after the vertical pass. The horizontal pass at the NaN
+        # averages its symmetric neighbours, so the pixels above and below it stay exact.
+        y, x = np.indices((7, 7), dtype=float)
+        data = 3 * x + 5 * y
+        data[3, 3] = np.nan
+        grid, _, offset = smooth(data, "GaussianBlur", 3)
+        self.assertEqual(offset, 2)
+        self.assertTrue(np.isnan(grid[1, 1]))
+        self.assertEqual(np.isnan(grid).sum(), 1)
+        self.assertAlmostEqual(grid[0, 1], 3 * 3 + 5 * 2)
+        self.assertAlmostEqual(grid[2, 1], 3 * 3 + 5 * 4)
+
     def test_block_centres_and_partial_blocks(self):
         grid, scale, offset = smooth(np.arange(16).reshape(4, 4), "BlockAverage", 2)
         np.testing.assert_array_equal(grid, [[2.5, 4.5], [10.5, 12.5]])
