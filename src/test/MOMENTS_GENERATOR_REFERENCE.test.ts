@@ -25,6 +25,8 @@ const MOMENTS: { name: string; unit: string }[] = [
     { name: 'weighted_coord', unit: 'km/s' },
     { name: 'weighted_dispersion_coord', unit: 'km/s' },
     { name: 'median', unit: 'Jy/beam' },
+    // CARTAvis/carta-backend#1740: the reference copies casacore's running sum and integer-channel index, so
+    // these median_coord checks fail when #1740 is fixed: then regenerate moment-products.json.
     { name: 'median_coord', unit: 'km/s' },
     { name: 'standard_deviation', unit: 'Jy/beam' },
     { name: 'rms', unit: 'Jy/beam' },

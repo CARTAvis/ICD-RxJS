@@ -145,12 +145,18 @@ A failing ICD check reports how many pixels differ and the coordinates of the fi
   then averages complete groups of channels and leaves any trailing partial channel group as an
   all-NaN row (`PvPreviewCube`), while one NaN plane makes its group NaN. The cut moves into the
   preview grid by subtracting the preview region's corner and dividing by the xy factor. The
-  preview WCS gives each rebinned pixel the center of its block.
+  preview WCS gives each rebinned pixel the center of its block, so a preview rebinned in xy
+  samples (factor − 1) / 2 source pixels away from the drawn cut. The reference copies this
+  backend bug, `CARTAvis/carta-backend#1754`: the 2 × 3, 3 × 2 and 2 × 4 previews fail when it is
+  fixed, and `pv-previews` needs regenerating then.
 - Known backend bugs isolate only the affected pixel comparisons into `test.skip` while keeping all
   passing shapes, WCS checks, and unaffected pixels active: `CARTAvis/carta-backend#1740` (the
   include-mask weighted dispersion is finite at single-channel pixels) and
   `CARTAvis/carta-backend#1750` (the averaging width runs along the cut, so widths 1, 2, and 4 on
   the angled cut and width 2 on the horizontal cut differ).
+- Some passing checks copy a backend bug on purpose, and fail when it is fixed: the `median_coord`
+  maps (`CARTAvis/carta-backend#1740`, casacore's running sum and integer-channel index) and the
+  previews rebinned in xy (`CARTAvis/carta-backend#1754`). Regenerate the fixture with the fix.
 
 ## Documentation
 

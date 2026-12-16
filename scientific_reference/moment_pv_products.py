@@ -323,9 +323,12 @@ def pv_previews(hdu):
     cases = []
     for factor_xy, factor_z in [(1, 1), (2, 3), (3, 2), (2, 4)]:
         rebinned = rebin_cube(cube, factor_xy, factor_z)
-        # PvPreviewCube::GetPvCutRegion maps source p to (p - blc) / factor, whereas RebinImage
-        # centers rebinned pixel i on blc + factor * i + (factor - 1) / 2, and RegionHandler
-        # passes cut width in rebinned pixels (RegionHandler.cc:1012-1019).
+        # CARTAvis/carta-backend#1754: PvPreviewCube::GetPvCutRegion maps source p to
+        # (p - blc) / factor, whereas RebinImage centers rebinned pixel i on
+        # blc + factor * i + (factor - 1) / 2, so for factor > 1 the preview samples
+        # (factor - 1) / 2 source pixels away from the drawn cut. This reference copies that
+        # mapping, and the previews rebinned in xy need a new reference when #1754 is fixed.
+        # RegionHandler passes the cut width in rebinned pixels (RegionHandler.cc:1012-1019).
         points = [{"x": float(p["x"] - blc[0]) / factor_xy, "y": float(p["y"] - blc[1]) / factor_xy} for p in ANGLED_CUT]
         centers = line_centers(points)
         # Rebinned pixel i covers source pixels blc + factor * i to blc + factor * (i + 1) - 1.

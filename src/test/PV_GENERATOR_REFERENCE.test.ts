@@ -94,6 +94,9 @@ describe('PV_GENERATOR_REFERENCE: every pixel of PV images and previews agrees w
         PV_TIMEOUT
     );
 
+    // CARTAvis/carta-backend#1754: the fixture copies the backend's preview cut mapping, (p - blc) / rebinXy,
+    // which samples (rebinXy - 1) / 2 source pixels away from the drawn cut. The 2 x 3, 3 x 2 and 2 x 4 previews
+    // pass only because of it, and fail when #1754 is fixed: then regenerate pv-previews.json.
     test.each(previews.cases.map((preview) => ({ ...preview, title: `${preview.rebinXy} x ${preview.rebinZ}` })))(
         'PV preview rebinned by $title agrees with the FITS reference',
         async (preview) => {
