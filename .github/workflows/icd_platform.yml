@@ -43,7 +43,7 @@ jobs:
   build:
     name: Build
     runs-on: ${{ fromJSON(inputs.platform).runner }}
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - name: Invalidate previous workspace
         shell: bash
