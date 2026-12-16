@@ -70,7 +70,7 @@ with the copy of the CO cube as CASA and as HDF5.
      file_id = 102: HD163296_C18O_2-1.fits  (150 channels)
      file_id = 103: HD163296_CO_2_1.image or HD163296_CO_2_1.hdf5 (250 channels)
 
-:red-text:`Check 1:` each OPEN_FILE_ACK succeeds with its file id and name, and the image has its shape
+:red-text:`Check 1:` each OPEN_FILE_ACK succeeds with its file id and name, and the image has its shape; spectral headers on file 103 (``CTYPE3``, ``CUNIT3``, ``SPECSYS``, ``CRVAL3``, ``CDELT3``, ``CRPIX3``, ``RESTFRQ``) match file 100.
 
 2. Frontend sends: **SET_REGION** of a new region (region_id = -1) on files 100, 101 and 102: the same
    rectangle on each
@@ -90,13 +90,14 @@ cubes themselves, to compare with
 
    .. code-block:: text
 
-     spectral_profiles = [{coordinate: "z", stats_types: [Mean, NumPixels]}]
+     spectral_profiles = [{coordinate: "z", stats_types: [Mean, Sum, NumPixels]}]
 
 :red-text:`Check 3:` each SPECTRAL_PROFILE_DATA is of its file and region, complete (progress = 1), of
-Stokes 0, with a mean and a pixel count for each channel of its image:
+Stokes 0, with a mean, sum, and pixel count for each channel of its image:
 
    - the pixel count is 40401 (201 x 201, the edges being on pixel centres) in every channel
    - the means are finite
+   - every channel sum matches the Astropy FITS projection in ``src/test/fixtures/matching.json`` within ``max(1e-7, 1e-10 * |expected|)``, and is NaN where the projection is ``null`` (a channel of only NaN pixels)
    - region 1 on file 103 has the means of region 1 on file 100, to 1 part in 10\ :sup:`12`
    - region 1 on files 101 and 102 has the means of regions 2 and 3 on them, to 1 part in 10\ :sup:`12`
 

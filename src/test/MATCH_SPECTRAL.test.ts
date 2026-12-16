@@ -20,6 +20,8 @@ import {
     openImage,
     SAME_PIXELS_RELATIVE,
 } from './MatchHelpers';
+import { headerEntry } from './SaveImageHelpers';
+import matching from './fixtures/matching.json';
 
 /**
  * Spectral profiles of a region on images matched in space and in spectral axis: the HD163296 CO, 13CO
@@ -73,10 +75,14 @@ const PROFILES: ProfileRequest[] = [
     { fileId: 102, regionId: 3 },
 ];
 
-const STATS_TYPES = [CARTA.StatsType.Mean, CARTA.StatsType.NumPixels];
+const STATS_TYPES = [CARTA.StatsType.Mean, CARTA.StatsType.Sum, CARTA.StatsType.NumPixels];
 
 function rectangle(rotation: number): CARTA.IRegionInfo {
     return { regionType: CARTA.RegionType.RECTANGLE, rotation, controlPoints: RECTANGLE };
+}
+
+function headerNumericEntry(ack: CARTA.IOpenFileAck, name: string): number | undefined {
+    return ack.fileInfoExtended.headerEntries.find((entry) => entry.name === name)?.numericValue;
 }
 
 function describeProfile({ fileId, regionId }: ProfileRequest) {
@@ -91,7 +97,8 @@ function assertSpectralProfile(
     data: CARTA.ISpectralProfileData,
     { fileId, regionId }: ProfileRequest,
     channels: number,
-    numPixels: number
+    numPixels: number,
+    stepIndex: number
 ): Float64Array | Float32Array {
     expect(data.fileId).toEqual(fileId);
     expect(data.regionId).toEqual(regionId);
@@ -108,6 +115,19 @@ function assertSpectralProfile(
         .map((count, channel) => ({ channel, count }))
         .filter(({ count }) => count !== numPixels);
     expect(otherCounts.slice(0, 10)).toEqual([]);
+    const sums = values(CARTA.StatsType.Sum);
+    const expectedSums = matching.profiles[fileId === 103 ? 0 : fileId - FIRST_FILE_ID][stepIndex];
+    expect(sums.length).toEqual(expectedSums.length);
+    sums.forEach((sum, channel) => {
+        const expected = expectedSums[channel];
+        if (expected === null) {
+            expect(sum, `file ${fileId} channel ${channel}`).toBeNaN();
+        } else {
+            const tolerance = Math.max(1e-7, 1e-10 * Math.abs(expected));
+            expect(Math.abs(sum - expected), `file ${fileId} channel ${channel}`).toBeLessThanOrEqual(tolerance);
+        }
+    });
+    expect(numPixels).toEqual(matching.counts[stepIndex]);
     const means = values(CARTA.StatsType.Mean);
     expect(means.length).toEqual(channels);
     const notFinite = Array.from(means)
@@ -139,8 +159,15 @@ describe.each(CO_COPIES)(
             `OPEN_FILE_ACK of ${images.map((image) => `"${image.file}"`).join(', ')} as files ${FIRST_FILE_ID} to ${FIRST_FILE_ID + images.length - 1} should arrive within ${OPEN_FILE_TIMEOUT} ms each`,
             async () => {
                 msgController.closeFile(-1);
+                const acks: CARTA.IOpenFileAck[] = [];
                 for (const [index, request] of openFiles.entries()) {
-                    await openImage(request, [LINE_IMAGE_SIZE, LINE_IMAGE_SIZE, images[index].channels]);
+                    acks.push(await openImage(request, [LINE_IMAGE_SIZE, LINE_IMAGE_SIZE, images[index].channels]));
+                }
+                for (const key of ['CTYPE3', 'CUNIT3', 'SPECSYS']) {
+                    expect(headerEntry(acks[3], key)).toEqual(headerEntry(acks[0], key));
+                }
+                for (const key of ['CRVAL3', 'CDELT3', 'CRPIX3', 'RESTFRQ']) {
+                    expect(headerNumericEntry(acks[3], key)).toBeCloseTo(headerNumericEntry(acks[0], key), 9);
                 }
             },
             OPEN_FILE_TIMEOUT * openFiles.length
@@ -189,7 +216,13 @@ describe.each(CO_COPIES)(
                     }
 
                     const means = PROFILES.map((request, index) =>
-                        assertSpectralProfile(received[index], request, channels(request.fileId), step.numPixels)
+                        assertSpectralProfile(
+                            received[index],
+                            request,
+                            channels(request.fileId),
+                            step.numPixels,
+                            stepIndex
+                        )
                     );
                     PROFILES.forEach((request, index) => {
                         if (request.sameAs !== undefined) {
