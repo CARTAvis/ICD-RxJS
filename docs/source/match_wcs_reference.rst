@@ -55,6 +55,6 @@ This test verifies cross-image spatial WCS mapping and backend ``matchedFrames``
 
 :red-text:`Check 2:` point profiles on file 1 match the nearest target pixel spectrum in ``matching.json``; rectangle counts, extrema, sums, and means on both files match the independent Astropy reprojections at every channel.
 
-3. After moving file 0 to channel 6 and subscribing to stats on file 1, Frontend sends **START_ANIMATION** over channels 0–5 with ``matchedFrames: { 1: { frameNumbers: [2.49, 2.51, NaN, -0.6, 7.6] } }``.
+3. After moving file 0 to channel 6 and subscribing to stats on file 1, Frontend sends **START_ANIMATION** over channels 0–5 with ``matchedFrames: { 1: { frameNumbers: [2.49, 2.51, NaN, 7.6, -0.6] } }``. The list has five entries for six frames, so offset 5 has none.
 
-:red-text:`Check 3:` as animation flow control completes through active channel 5, file 1 emits stats updates only for frames ``[2, 3, 0, 7]`` (rounding half-up/down, skipping ``NaN`` and the missing offset 5, and clamping to ``[0, 7]``) with means matching ``matching.json``.
+:red-text:`Check 3:` as animation flow control completes through active channel 5, file 1 emits stats updates only for frames ``[2, 3, 7, 0]`` (rounding down and up, skipping ``NaN``, and clamping to ``[0, 7]``) with means matching ``matching.json``. A backend that read ``NaN`` as channel 0 would visit 0 before 7. After the animation stops, Frontend sends **SET_STATS_REQUIREMENTS** for file 1 again, and the reply is on channel 0: the missing offset 5 left file 1 where offset 4 put it.

@@ -34,11 +34,14 @@ async function spectrum(fileId: number, regionId: number, statsType: CARTA.Stats
     return Array.from(spectralProfileValues(profile));
 }
 
+/** Every statistics reply for a region, with no time limit between messages. */
+function regionStats(fileId: number, regionId: number) {
+    return controller.statsStream.pipe(filter((data) => data.fileId === fileId && data.regionId === regionId));
+}
+
+/** The statistics replies for a region, failing if the next one takes longer than SPECTRAL_PROFILE_TIMEOUT. */
 function stats(fileId: number, regionId: number) {
-    return controller.statsStream.pipe(
-        filter((data) => data.fileId === fileId && data.regionId === regionId),
-        timeout(SPECTRAL_PROFILE_TIMEOUT)
-    );
+    return regionStats(fileId, regionId).pipe(timeout(SPECTRAL_PROFILE_TIMEOUT));
 }
 
 function value(data: CARTA.IRegionStatsData, type: CARTA.StatsType) {
@@ -116,8 +119,10 @@ describe('MATCH_WCS_REFERENCE: spatial WCS matching and matched animation frame 
         async () => {
             // Session.cc:2230-2246: std::round(std::clamp(z_val, 0.0f, float(Depth - 1))),
             // skipping non-finite entries and offsets >= frame_numbers.size().
-            const frameNumbers = [2.49, 2.51, Number.NaN, -0.6, 7.6];
-            const expectedChannels = [2, 3, 0, 7];
+            // NaN comes before 7.6, so a backend that read NaN as channel 0 would visit 0 before 7.
+            // The list ends at offset 4 with -0.6 -> 0, so file 1 must stay at channel 0 at offset 5.
+            const frameNumbers = [2.49, 2.51, Number.NaN, 7.6, -0.6];
+            const expectedChannels = [2, 3, 7, 0];
             const targetMeans = reference.regions[0].images[1].means;
             const id = await setRegion(CARTA.RegionType.RECTANGLE, [
                 { x: 7, y: 7 },
@@ -128,7 +133,9 @@ describe('MATCH_WCS_REFERENCE: spatial WCS matching and matched animation frame 
             await initialStats(1, id);
 
             const results: CARTA.IRegionStatsData[] = [];
-            const statsSub = stats(1, id).subscribe((data) => results.push(data));
+            // No timeout here: the animation can pause between frames for longer than SPECTRAL_PROFILE_TIMEOUT
+            // without that being a failure, and the test timeout bounds the wait for `finished`.
+            const statsSub = regionStats(1, id).subscribe((data) => results.push(data));
             const finished = firstValueFrom(
                 controller.rasterTileStream.pipe(filter((data) => data.fileId === 0 && data.channel === 5))
             );
@@ -157,7 +164,11 @@ describe('MATCH_WCS_REFERENCE: spatial WCS matching and matched animation frame 
                 await finished;
                 controller.stopAnimation({ fileId: 0, endFrame: { channel: 5, stokes: 0 } });
                 expect(results.map((data) => data.channel)).toEqual(expectedChannels);
-                results.forEach((data, index) => {
+                // File 1 is updated after file 0's tiles, so an update at offset 5 could arrive after `finished`.
+                // Ask for file 1's statistics again: the reply carries its current channel.
+                expect((await initialStats(1, id)).channel).toBe(0);
+                // The reply above also lands in `results`.
+                results.slice(0, expectedChannels.length).forEach((data, index) => {
                     expect(value(data, Mean)).toBeCloseTo(targetMeans[expectedChannels[index]], 7);
                 });
             } finally {
