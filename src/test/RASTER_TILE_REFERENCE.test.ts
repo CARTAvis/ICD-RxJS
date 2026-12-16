@@ -13,7 +13,8 @@ import reference from './fixtures/spatial-raster.json';
 const controller = MessageController.Instance;
 const precision = 20;
 const DECODE_ZFP_SOURCE = join(import.meta.dirname, '../../scientific_reference/decode_zfp.c');
-// Measured max ZFP error on this gradient at precision 20 is 0.0088 K across all 6 tiles.
+// Measured max ZFP error at precision 20 is 0.0088 K across all 9 tiles
+// (6 from spatial-raster.fits, 3 from spatial-raster-tall.fits).
 const ZFP_ABSOLUTE_TOLERANCE = 0.01;
 
 async function nextTileStream() {
