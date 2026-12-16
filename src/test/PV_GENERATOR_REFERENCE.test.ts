@@ -48,9 +48,11 @@ describe('PV_GENERATOR_REFERENCE: every pixel of PV images and previews agrees w
             await assertBasePath(openFiles);
             msgController.closeFile(-1);
             for (const file of openFiles) {
+                // Subscribe before the request, so that a histogram that arrives early is not lost.
+                const histogram = Stream(CARTA.RegionHistogramData, 1);
                 const ack = await msgController.loadFile(file);
                 expect(ack.success).toBe(true);
-                await Stream(CARTA.RegionHistogramData, 1);
+                await histogram;
             }
         },
         OPEN_FILE_TIMEOUT * openFiles.length

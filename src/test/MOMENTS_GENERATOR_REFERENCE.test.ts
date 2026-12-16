@@ -59,8 +59,10 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
         async () => {
             await assertBasePath([openFile]);
             msgController.closeFile(-1);
+            // Subscribe before the request, so that a histogram that arrives early is not lost.
+            const histogram = Stream(CARTA.RegionHistogramData, 1);
             expect((await msgController.loadFile(openFile)).success).toBe(true);
-            await Stream(CARTA.RegionHistogramData, 1);
+            await histogram;
             const region = await msgController.setRegion(FILE_ID, -1, {
                 regionType: CARTA.RegionType.RECTANGLE,
                 controlPoints: [reference.center, reference.size],
