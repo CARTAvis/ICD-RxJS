@@ -12,6 +12,7 @@ set -euo pipefail
 VERIFIED_STAGES=(
     cube_histogram
     cursor
+    image_fitting
     moment
     pv_generator
     region_statistics
@@ -79,6 +80,9 @@ for stage in $stages; do
             ;;
         cursor)
             python scientific_reference/image_products.py --check cursor-profiles "$qa_dir" "$fixtures_dir"
+            ;;
+        image_fitting)
+            python scientific_reference/image_fitting.py --check "$fixtures_dir"
             ;;
         moment)
             python scientific_reference/image_products.py --check moment-maps "$qa_dir" "$fixtures_dir"

@@ -10,6 +10,15 @@ class FixtureChecksTest(unittest.TestCase):
         committed = {"rows": [[0.002200000001, None]], "frequenciesHz": [86750000000.00002]}
         self.assertIsNone(first_difference(committed, calculated, {"rows", "frequenciesHz"}))
 
+    def test_solver_rounding_only_applies_to_selected_fields(self):
+        computed = [{"fit": [1.0, 0.0], "input": 1.0}]
+        stored = [{"fit": [1.000000001, 1e-11], "input": 1.0}]
+        tolerance = (1e-8, 1e-10)
+        self.assertIsNotNone(first_difference(stored, computed, {"fit"}))
+        self.assertIsNone(first_difference(stored, computed, {"fit"}, tolerance=tolerance))
+        stored[0]["input"] += 1e-11
+        self.assertIsNotNone(first_difference(stored, computed, {"fit"}, tolerance=tolerance))
+
     def test_derived_value_mismatch_reports_index(self):
         self.assertEqual(
             first_difference({"rows": [[0, 4.0]]}, {"rows": [[0, 3.0]]}, {"rows"}),

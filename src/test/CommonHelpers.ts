@@ -47,6 +47,7 @@ export const VECTOR_OVERLAY_TIMEOUT: number = config.timeout.vectorOverlay;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
+export const IMAGE_FITTING_TIMEOUT: number = config.timeout.imageFitting;
 
 /** Unique to this test file's run: the time it started and its process id */
 const RUN_ID = `${Date.now().toString(36)}_${process.pid.toString(36)}`;
