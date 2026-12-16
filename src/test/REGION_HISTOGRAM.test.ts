@@ -1,3 +1,4 @@
+import reference from './fixtures/region-profiles.json';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
@@ -14,16 +15,9 @@ interface AssertItem {
     openFile: CARTA.IOpenFile[];
     setCursor: CARTA.ISetCursor;
     addTilesRequire: CARTA.IAddRequiredTiles;
-    precisionDigits: number;
-    cursor?: CARTA.ISetCursor;
-    regionGroup: CARTA.ISetRegion[];
-    spatial?: CARTA.ISetSpatialRequirements;
-    stats?: CARTA.ISetStatsRequirements;
-    histogram: CARTA.ISetHistogramRequirements[];
-    histogramData: CARTA.IRegionHistogramData[];
 }
 
-let assertItem: AssertItem = {
+const assertItem: AssertItem = {
     openFile: imageFormats('M17_SWex'),
     setCursor: {
         fileId: 0,
@@ -35,99 +29,13 @@ let assertItem: AssertItem = {
         compressionQuality: 11,
         compressionType: CARTA.CompressionType.ZFP,
     },
-    precisionDigits: 4,
-    regionGroup: [
-        {
-            fileId: 0,
-            regionId: -1,
-            regionInfo: {
-                regionType: CARTA.RegionType.RECTANGLE,
-                controlPoints: [
-                    { x: 98, y: 541 },
-                    { x: 7, y: 7 },
-                ],
-                rotation: 0,
-            },
-        },
-        {
-            fileId: 0,
-            regionId: -1,
-            regionInfo: {
-                regionType: CARTA.RegionType.RECTANGLE,
-                controlPoints: [
-                    { x: 98, y: 541 },
-                    { x: 7, y: 7 },
-                ],
-                rotation: 90,
-            },
-        },
-        {
-            fileId: 0,
-            regionId: -1,
-            regionInfo: {
-                regionType: CARTA.RegionType.RECTANGLE,
-                controlPoints: [
-                    { x: 0, y: 524 },
-                    { x: 7, y: 7 },
-                ],
-                rotation: 45,
-            },
-        },
-    ],
-    histogram: [
-        {
-            fileId: 0,
-            regionId: 1,
-            histograms: [{ channel: -1, numBins: -1 }],
-        },
-        {
-            fileId: 0,
-            regionId: 2,
-            histograms: [{ channel: -1, numBins: -1 }],
-        },
-        {
-            fileId: 0,
-            regionId: 3,
-            histograms: [{ channel: -1, numBins: -1 }],
-        },
-    ],
-    histogramData: [
-        {
-            regionId: 1,
-            histograms: {
-                numBins: 7,
-                binWidth: 0.0033473593648523092,
-                firstBinCenter: -0.0075361598283052444,
-                bins: [5, 2, 1, 0, 4, 1, 3],
-            },
-            progress: 1,
-        },
-        {
-            regionId: 2,
-            histograms: {
-                numBins: 7,
-                binWidth: 0.0033473593648523092,
-                firstBinCenter: -0.0075361598283052444,
-                bins: [5, 2, 1, 0, 4, 1, 3],
-            },
-            progress: 1,
-        },
-        {
-            regionId: 3,
-            histograms: {
-                numBins: 1,
-                bins: [0],
-            },
-            progress: 1,
-        },
-    ],
 };
 
 let basepath: string;
-describe('REGION_HISTOGRAM test: Testing histogram with rectangle regions', () => {
-    assertItem.openFile.map((openFile, index) => {
+describe('REGION_HISTOGRAM test: Comparing region histograms with NumPy references', () => {
+    assertItem.openFile.forEach((openFile) => {
         const msgController = MessageController.Instance;
-        describe(`Register a session`, () => {
+        describe(`Register a session for ${openFile.file}`, () => {
             beforeAll(async () => {
                 await msgController.connect(testServerUrl);
             }, connectTimeout);
@@ -140,20 +48,12 @@ describe('REGION_HISTOGRAM test: Testing histogram with rectangle regions', () =
                 openFile.directory = basepath + '/' + openFile.directory;
             });
 
-            let regionHistogramData = [];
             test(
                 `Open file of "${openFile.file}" and Check OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms | `,
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                resolve(regionHistogramData);
-                            },
-                        });
-                    });
-                    let OpenFileResponse = await msgController.loadFile(openFile);
-                    let RegionHistogramData = await regionHistogramDataPromise;
+                    const regionHistogramDataPromise = Stream(CARTA.RegionHistogramData, 1);
+                    const OpenFileResponse = await msgController.loadFile(openFile);
+                    await regionHistogramDataPromise;
 
                     expect(OpenFileResponse.success).toBe(true);
                     expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
@@ -182,73 +82,56 @@ describe('REGION_HISTOGRAM test: Testing histogram with rectangle regions', () =
                 readFileTimeout
             );
 
-            assertItem.histogramData.map((histogramData, index) => {
-                describe(`SET REGION #${histogramData.regionId}`, () => {
-                    let SetRegionAck: any;
+            reference.histograms.forEach(({ kind, controlPoints, rotation, config, expected }, index) => {
+                const regionId = index + 1;
+                describe(`${kind} region #${regionId}, rotation ${rotation}`, () => {
                     test(
-                        `SET_REGION_ACK should arrive within ${regionTimeout} ms`,
+                        'Creates the requested region',
                         async () => {
-                            SetRegionAck = await msgController.setRegion(
-                                assertItem.regionGroup[index].fileId,
-                                assertItem.regionGroup[index].regionId,
-                                assertItem.regionGroup[index].regionInfo
-                            );
+                            const ack = await msgController.setRegion(openFile.fileId, -1, {
+                                regionType: CARTA.RegionType[kind as keyof typeof CARTA.RegionType],
+                                controlPoints,
+                                rotation,
+                            });
+                            expect(ack.success).toBe(true);
+                            expect(ack.regionId).toBe(regionId);
                         },
                         regionTimeout
                     );
 
-                    test('SET_REGION_ACK.success = true', () => {
-                        expect(SetRegionAck.success).toBe(true);
-                    });
-
-                    test(`SET_REGION_ACK.region_id = ${histogramData.regionId}`, () => {
-                        expect(SetRegionAck.regionId).toEqual(histogramData.regionId);
-                    });
-                });
-
-                describe(`SET HISTOGRAM REQUIREMENTS on region #${histogramData.regionId}`, () => {
-                    let RegionHistogramData: any;
                     test(
-                        `REGION_HISTOGRAM_DATA should arrive within ${regionTimeout} ms`,
+                        'Checks every bin and the statistics of the finite pixels',
                         async () => {
-                            msgController.setHistogramRequirements(assertItem.histogram[index]);
-                            RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
+                            const response = Stream(CARTA.RegionHistogramData, 1);
+                            msgController.setHistogramRequirements({
+                                fileId: openFile.fileId,
+                                regionId,
+                                histograms: [config],
+                            });
+                            const [data] = await response;
+                            expect(data).toMatchObject({
+                                fileId: openFile.fileId,
+                                regionId,
+                                channel: 0,
+                                stokes: 0,
+                                progress: 1,
+                            });
+                            const histogram = data.histograms;
+                            expect(histogram.numBins).toEqual(expected.bins.length);
+                            expect(histogram.bins).toEqual(expected.bins);
+                            expect(histogram.binWidth).toEqual(expected.binWidth);
+                            expect(histogram.firstBinCenter).toEqual(expected.firstBinCenter);
+                            for (const key of ['mean', 'stdDev'] as const) {
+                                if (expected[key] === null) {
+                                    expect(histogram[key]).toBeNaN();
+                                } else {
+                                    const tol = Math.max(1e-14, Math.abs(expected[key]) * 1e-10);
+                                    expect(Math.abs(histogram[key] - expected[key])).toBeLessThanOrEqual(tol);
+                                }
+                            }
                         },
                         regionTimeout
                     );
-
-                    test(`REGION_HISTOGRAM_DATA.region_id = ${histogramData.regionId}`, () => {
-                        expect(RegionHistogramData[0].regionId).toEqual(histogramData.regionId);
-                    });
-
-                    test(`REGION_HISTOGRAM_DATA.progress = ${histogramData.progress}`, () => {
-                        expect(RegionHistogramData[0].progress).toEqual(histogramData.progress);
-                    });
-
-                    test('Assert REGION_HISTOGRAM_DATA.histograms', () => {
-                        if (RegionHistogramData[0].histograms.binWidth !== 0) {
-                            expect(RegionHistogramData[0].histograms.binWidth).toBeCloseTo(
-                                histogramData.histograms.binWidth,
-                                assertItem.precisionDigits
-                            );
-                        }
-                        if (RegionHistogramData[0].histograms.firstBinCenter !== 0) {
-                            expect(RegionHistogramData[0].histograms.firstBinCenter).toBeCloseTo(
-                                histogramData.histograms.firstBinCenter,
-                                assertItem.precisionDigits
-                            );
-                        }
-
-                        let filterZero = RegionHistogramData[0].histograms.bins.filter((value) => value === 0);
-                        if (filterZero.length === RegionHistogramData[0].histograms.bins.length) {
-                            expect(RegionHistogramData[0].histograms.bins.length).toEqual(
-                                histogramData.histograms.numBins
-                            );
-                        } else {
-                            expect(RegionHistogramData[0].histograms.numBins).toEqual(histogramData.histograms.numBins);
-                        }
-                        expect(RegionHistogramData[0].histograms.bins).toEqual(histogramData.histograms.bins);
-                    });
                 });
             });
 

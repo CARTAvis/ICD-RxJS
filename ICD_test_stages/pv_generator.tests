@@ -7,3 +7,4 @@ src/test/PV_GENERATOR_NaN.test.ts
 src/test/PV_GENERATOR_WIDE.test.ts
 src/test/PV_PREVIEW.test.ts
 src/test/PV_PREVIEW_CANCEL.test.ts
+src/test/PV_GENERATOR_REFERENCE.test.ts

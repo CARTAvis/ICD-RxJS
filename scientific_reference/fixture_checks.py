@@ -19,8 +19,10 @@ def fixture_json(data):
     return re.sub(r"\[\n( +)([-+0-9.eEnul,\s]+)\]", compact, pretty) + "\n"
 
 
-def first_difference(committed, calculated, rounded_fields=(), path=()):
-    """Return the first differing JSON path and value, or None for a match."""
+def first_difference(committed, calculated, rounded_fields=(), path=(), tolerance=None):
+    """Return the first differing path or None. Optional (relative, absolute)
+    tolerances apply only to rounded_fields.
+    """
     location = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in path).lstrip(".")
     location = location or "fixture"
 
@@ -31,7 +33,7 @@ def first_difference(committed, calculated, rounded_fields=(), path=()):
             detail = "unexpected field" if key in committed else "missing field"
             return f"{location}.{key}: {detail}"
         for key, value in calculated.items():
-            difference = first_difference(committed[key], value, rounded_fields, (*path, key))
+            difference = first_difference(committed[key], value, rounded_fields, (*path, key), tolerance)
             if difference:
                 return difference
         return None
@@ -40,7 +42,7 @@ def first_difference(committed, calculated, rounded_fields=(), path=()):
         if len(committed) != len(calculated):
             return f"{location}: committed length {len(committed)}, calculated length {len(calculated)}"
         for index, (actual, expected) in enumerate(zip(committed, calculated, strict=True)):
-            difference = first_difference(actual, expected, rounded_fields, (*path, index))
+            difference = first_difference(actual, expected, rounded_fields, (*path, index), tolerance)
             if difference:
                 return difference
         return None
@@ -56,7 +58,8 @@ def first_difference(committed, calculated, rounded_fields=(), path=()):
                 absolute = 1e-15
             else:
                 absolute = 2e-12
-            if math.isclose(committed, calculated, rel_tol=1e-14, abs_tol=absolute):
+            relative, absolute = tolerance or (1e-14, absolute)
+            if math.isclose(committed, calculated, rel_tol=relative, abs_tol=absolute):
                 return None
         elif committed == calculated:
             return None

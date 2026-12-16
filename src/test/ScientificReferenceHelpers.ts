@@ -91,6 +91,33 @@ export function assertReferencePixel(
 }
 
 /**
+ * Compare every pixel of an image with reference rows, where null stands for NaN. Report the
+ * number of mismatches and the coordinates of the first few, so one run shows the whole pattern.
+ */
+export function assertReferenceRows(
+    values: ArrayLike<number>,
+    rows: (number | null)[][],
+    label: (x: number, y: number) => string,
+    absoluteTolerance?: number
+) {
+    expect(values.length).toEqual(rows.length * rows[0].length);
+    const failures: string[] = [];
+    rows.forEach((row, y) =>
+        row.forEach((expected, x) => {
+            try {
+                assertReferencePixel(values[y * row.length + x], expected, label(x, y), absoluteTolerance);
+            } catch (error) {
+                failures.push((error as Error).message);
+            }
+        })
+    );
+    if (failures.length) {
+        const shown = failures.slice(0, 10).join('\n');
+        throw new Error(`${failures.length} of ${values.length} pixels differ:\n${shown}`);
+    }
+}
+
+/**
  * Compare weighted velocity dispersion against the float32 second-moment error bound:
  * MomentCalcBase.tcc:663-676 squares the weighted mean in float32, leaving variance error
  * bounded by 4 * 2^-23 * (v_mean^2 + sigma^2) with a 1e-6 (km/s)^2 floor.
