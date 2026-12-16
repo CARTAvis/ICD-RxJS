@@ -21,6 +21,9 @@ import { assertRegionIds } from './RegionHelpers';
  * shape DS9 does not have, and no other region. The backend reports each line it cannot read, and
  * as no region is left the import fails.
  *
+ * Region lines sent as contents also have to fail when they hold an annulus with n= rings, which an
+ * annulus region cannot hold, or an annulus annotation whose radii are equal.
+ *
  * After the failures, a valid file is imported: its regions have to start at id 1, as the failed
  * imports must not have set any region.
  */
@@ -86,6 +89,42 @@ let assertItem: AssertItem = {
             },
             message: 'Import region failed: cannot import by filename or contents.',
         },
+        {
+            description: 'an annulus with n= rings',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: '',
+                contents: ['image\n', 'annulus(20,20,2,8,n=3)\n'],
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message:
+                'Circular annulus syntax error: expected a center and exactly two radii; multiple rings and n= are not supported.\n',
+        },
+        {
+            description: 'an elliptical annulus with n= rings',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: '',
+                contents: ['image\n', 'ellipse(20,20,4,2,8,4,n=3)\n'],
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message:
+                'Elliptical annulus syntax error: expected a center, exactly four radii, and an optional angle; multiple rings and n= are not supported.\n',
+        },
+        {
+            description: 'an annulus annotation with equal radii',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: '',
+                contents: ['image\n', '# annulus(5,5,2,2)\n'],
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message:
+                'Invalid annulus geometry: axes must be positive and finite, with inner axes strictly inside outer axes and identical axis ratios.\n',
+        },
     ],
     validImport: {
         directory: REGION_SUBDIRECTORY,
@@ -96,7 +135,7 @@ let assertItem: AssertItem = {
     validRegionCount: 16,
 };
 
-describe('DS9_REGION_IMPORT_EXCEPTION: Testing that imports of invalid or missing DS9 region files fail with a message', () => {
+describe('DS9_REGION_IMPORT_EXCEPTION: Testing that imports of invalid or missing DS9 region files or contents fail with a message', () => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);
@@ -132,7 +171,13 @@ describe('DS9_REGION_IMPORT_EXCEPTION: Testing that imports of invalid or missin
             `IMPORT_REGION of ${failingImport.description} should fail within ${IMPORT_REGION_TIMEOUT} ms with "${failingImport.message.trim().replace(/\n/g, ' / ')}"`,
             async () => {
                 await expect(
-                    msgController.importRegion(request.directory, request.file, request.type, request.groupId)
+                    msgController.importRegion(
+                        request.directory,
+                        request.file,
+                        request.type,
+                        request.groupId,
+                        request.contents
+                    )
                 ).rejects.toEqual(failingImport.message);
             },
             IMPORT_REGION_TIMEOUT

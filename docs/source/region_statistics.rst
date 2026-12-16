@@ -108,6 +108,20 @@ Tested on both ``M17_SWex.image`` and ``M17_SWex.hdf5``.
 
    - Region 3 (outside image): NumPixels = 0, all other statistics = NaN
 
+5. Frontend sends: **SET_REGION** and **SET_STATS_REQUIREMENTS** (NumPixels, Sum) for an annulus whose
+   hole holds no pixel centre, then for its outer ellipse
+
+   .. code-block:: protobuf
+
+     region_type = ANNULUS
+     control_points = [{x: 114.5, y: 545.5}, {x: 2, y: 2}, {x: 0.25, y: 0.25}]
+
+     region_type = ELLIPSE
+     control_points = [{x: 114.5, y: 545.5}, {x: 2, y: 2}]
+
+:red-text:`Check 3:` each REGION_STATS_DATA is for the region just set. The annulus has NumPixels = 12 and
+the Sum of its outer ellipse, which also has NumPixels = 12
+
 REGION_STATISTICS_POLYGON
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 

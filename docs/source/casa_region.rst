@@ -268,7 +268,7 @@ CASA_REGION_IMPORT_EXPORT
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CASA_REGION_IMPORT_EXPORT.test.ts>`__.
 
-This test verifies the full round-trip of importing a CASA region file, exporting it to both world and pixel coordinates, and re-importing the exported files. It uses a region file containing 10 region types including rectangles, ellipses, polygons, lines, vectors, text annotations, and points.
+This test verifies the full round-trip of importing a CASA region file, exporting it to both world and pixel coordinates, and re-importing the exported files. It uses a region file containing 11 regions including rectangles, ellipses, an annulus, polygons, lines, vectors, text annotations, and points.
 
 1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
 
@@ -310,7 +310,7 @@ This test verifies the full round-trip of importing a CASA region file, exportin
 :red-text:`Check 2:` the IMPORT_REGION_ACK should satisfy:
 
    - IMPORT_REGION_ACK.success = True
-   - Length of regions = 10
+   - Length of regions = 11
    - Regions should include:
 
      - Region 1: RECTANGLE at (320, 400), size (40, 100)
@@ -318,11 +318,12 @@ This test verifies the full round-trip of importing a CASA region file, exportin
      - Region 3: RECTANGLE at (320, 400), size (200, 40), rotation = 45
      - Region 4: POLYGON with vertices (320, 400), (320, 600), (400, 400)
      - Region 5: ELLIPSE at (320, 400), semi-axes (200, 200)
-     - Region 6: ELLIPSE at (320, 400), semi-axes (100, 20), rotation = 45
-     - Region 7: LINE from (320, 400) to (320, 300)
-     - Region 8: ANNVECTOR from (320, 400) to (370, 450)
-     - Region 9: ANNTEXT at (320, 400) with label "CARTA REGION TEST"
-     - Region 10: POINT at (320, 300)
+     - Region 6: ANNULUS at (320, 400), outer radius 300, inner radius 250
+     - Region 7: ELLIPSE at (320, 400), semi-axes (100, 20), rotation = 45
+     - Region 8: LINE from (320, 400) to (320, 300)
+     - Region 9: ANNVECTOR from (320, 400) to (370, 450)
+     - Region 10: ANNTEXT at (320, 400) with label "CARTA REGION TEST"
+     - Region 11: POINT at (320, 300)
 
 **Export to world coordinates:**
 
@@ -378,8 +379,8 @@ This test verifies the full round-trip of importing a CASA region file, exportin
 :red-text:`Check 5:` the re-imported world coordinate IMPORT_REGION_ACK should satisfy:
 
     - IMPORT_REGION_ACK.success = True
-    - Length of regions = 10
-    - Last region ID = 20
+    - Length of regions = 11
+    - Last region ID = 22
 
 **Re-import exported pixel coordinate file:**
 
@@ -397,8 +398,22 @@ This test verifies the full round-trip of importing a CASA region file, exportin
 :red-text:`Check 6:` the re-imported pixel coordinate IMPORT_REGION_ACK should satisfy:
 
     - IMPORT_REGION_ACK.success = True
-    - Length of regions = 10
-    - Last region ID = 30
+    - Length of regions = 11
+    - Last region ID = 33
+
+**Export and import close annulus radii:**
+
+14. Frontend sends: **SET_REGION** for an ANNULUS at (300, 300) with outer radius 2.00002 and inner radius
+    1.99998, then **EXPORT_REGION** with ``type = CRTF``, ``coord_type = PIXEL`` and no file name
+
+:red-text:`Check 7:` EXPORT_REGION_ACK.success = True, and its contents write both radii in full, such as
+``annulus[[300pix, 300pix], [1.99997997pix, 2.00002003pix]]``. Written with four decimals, both would be
+``2.0000pix``.
+
+15. Frontend sends: **IMPORT_REGION** with ``type = CRTF``, no file name, and those contents
+
+:red-text:`Check 8:` IMPORT_REGION_ACK.success = True, with one ANNULUS of radii 2.00002 and 1.99998, to five
+decimals
 
 CASA_REGION_EXPORT
 ~~~~~~~~~~~~~~~~~~
