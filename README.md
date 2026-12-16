@@ -94,7 +94,7 @@ python -m pip install -r scientific_reference/requirements.txt
 python -m unittest discover -s scientific_reference
 python scientific_reference/cube_histogram.py --check \
   /path/to/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
-for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics saved-crop; do
+for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics region-profiles saved-crop; do
   python scientific_reference/image_products.py --check "$product" /path/to/set_QA src/test/fixtures
 done
 ```
@@ -105,9 +105,9 @@ Use `--write` to regenerate a fixture after an intentional reference or input ch
 
 - **Generated image tiles (`assertReferencePixel`, `assertDispersionVariance`):** uncompressed float32 tiles compare NaN masks exactly and allow `2e-6` relative or `1e-7` absolute error. `INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD` is checked in variance (`σ²`) against `max(1e-6, 4 * 2^-23 * (v_mean^2 + σ^2))` (km/s)², derived from casacore's float32 `v_mean^2` rounding (`MomentCalcBase.tcc:663-676`). Single-channel weighted dispersion pixels are skipped for `CARTAvis/carta-backend#1740`. The median coordinate uses positive-only cumulative search matching uninterpolated casacore on positive intensities.
 - **PV apertures:** a width-3 diagonal cut produces a 3×3 square box regardless of orientation, so width 5 (`along = 3`, `across = 5`) is included to distinguish across-cut from along-cut averaging; width-5 diagonal and width-3 vertical pixel comparisons are skipped for `CARTAvis/carta-backend#1750`.
-- **Region statistics:** counts and extrema compare exactly; derived statistics allow `1e-10` relative or `1e-14` absolute error.
+- **Region statistics, profiles, and histograms:** counts and extrema compare exactly; derived statistics allow `1e-10` relative or `1e-14` absolute error (HDF5 `RMS` and `SumSq` compare against `RMSFloat64` / `SumSqFloat64` at `1e-10` because HDF5 accumulates squares in float64 rather than float32). On empty channels/regions (including a rectangle crossing M17_SWex's channel-dependent NaN edge that is valid only in channel 0), FITS and CASA currently return `NaN` for `NumPixels` whereas HDF5 returns `0`; FITS and CASA accept `0` or `NaN`. Fixed-bounds histograms compute `binWidth` and `firstBinCenter` in float64 before float32 cast (`Histogram.cc:19-22`), with the ellipse case exercising outlier exclusion. Automatic region histogram bin counts use the `LCRegion` bounding box (`2*floor(r_max)+1` square for rotated ellipses, mask extent for rectangles and polygons). `region_mask` supports non-degenerate convex polygons only and does not model casacore's `LCPolygon::fillMask` negative-crossing truncation at `x < 0` or `y < 0`.
 
-See the Sphinx test docs under `docs/source/` (`per_cube_histogram.rst`, `cursor_profiles.rst`, `moments_generator.rst`, `pv_generator.rst`, `region_statistics.rst`, `save_image.rst`) for per-test message flows and checked fields.
+See the Sphinx test docs under `docs/source/` (`per_cube_histogram.rst`, `cursor_profiles.rst`, `moments_generator.rst`, `pv_generator.rst`, `region_statistics.rst`, `region_data.rst`, `region_spectral_profiles.rst`, `save_image.rst`) for per-test message flows and checked fields.
 
 ## Documentation
 
