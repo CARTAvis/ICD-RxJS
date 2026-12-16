@@ -70,6 +70,7 @@ for stage in $(jq -r '.[]' <<< "$stages_json"); do
             ;;
         region_statistics)
             python scientific_reference/image_products.py --check region-statistics "$qa_dir" "$fixtures_dir"
+            python scientific_reference/image_products.py --check region-profiles "$qa_dir" "$fixtures_dir"
             run_polarization
             ;;
         save_image)

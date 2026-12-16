@@ -10,6 +10,7 @@ from astropy import units as u
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from cube_histogram import bin_counts
 from fixture_checks import first_difference, fixture_json
 
 
@@ -185,58 +186,192 @@ def pv_diagram(hdu):
     }
 
 
-def ellipse_mask(shape, center, radii):
+def region_mask(shape, kind, points, rotation=0):
+    """Select pixel centers, including the edges of convex polygons in either winding order.
+
+    Only convex polygons are supported, and casacore's LCPolygon::fillMask includes an extra
+    column or row when a polygon crosses x < 0 or y < 0 (truncated toward zero), which is not
+    modeled here.
+    """
     y, x = np.ogrid[:shape[0], :shape[1]]
-    # The ICD ellipse angle is measured from +y.
-    return ((y - center["y"]) / radii["x"]) ** 2 + ((x - center["x"]) / radii["y"]) ** 2 <= 1
+    if kind == "POLYGON":
+        edges = list(zip(points, points[1:] + points[:1], strict=True))
+        # A clockwise polygon has negative area. Flip its half-plane tests.
+        area2 = sum(ax * by - bx * ay for (ax, ay), (bx, by) in edges)
+        if area2 == 0:
+            raise ValueError("Polygon must have non-zero area")
+        winding = np.sign(area2)
+        for ((ax, ay), (bx, by)), ((_, _), (cx, cy)) in zip(edges, edges[1:] + edges[:1], strict=True):
+            if winding * ((bx - ax) * (cy - by) - (by - ay) * (cx - bx)) < 0:
+                raise ValueError("region_mask only supports convex polygons")
+        mask = np.ones(shape, dtype=bool)
+        for (ax, ay), (bx, by) in edges:
+            mask &= winding * ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) >= 0
+        return mask
+
+    (cx, cy), (width, height) = points
+    angle = np.deg2rad(rotation)
+    dx = (x - cx) * np.cos(angle) + (y - cy) * np.sin(angle)
+    dy = (y - cy) * np.cos(angle) - (x - cx) * np.sin(angle)
+    if kind == "RECTANGLE":
+        return (abs(dx) <= width / 2) & (abs(dy) <= height / 2)
+    if kind == "ELLIPSE":
+        # CARTA measures the first radius from +y.
+        return (dy / width) ** 2 + (dx / height) ** 2 <= 1
+    raise ValueError(f"Unsupported region type {kind}")
 
 
-def masked_statistics(plane, mask, pixel_area, beam_area):
+def masked_statistics(plane, mask, pixel_area, beam_area, include_float64=False):
     pixels = plane[mask & np.isfinite(plane)].astype(np.float64)
+    if not pixels.size:
+        empty = {"NumPixels": 0, **dict.fromkeys(
+            ("Sum", "Mean", "RMS", "Sigma", "SumSq", "Min", "Max", "Extrema", "FluxDensity")
+        )}
+        if include_float64:
+            empty.update(SumSqFloat64=None, RMSFloat64=None)
+        return empty
     total = pixels.sum()
     # casacore squares float32 pixels before accumulating in double precision.
     sum_sq = np.sum(np.square(pixels, dtype=np.float32), dtype=np.float64)
-    return {
+    result = {
         "NumPixels": pixels.size,
         "Sum": total,
         "Mean": pixels.mean(),
         "RMS": np.sqrt(sum_sq / pixels.size),
-        "Sigma": np.std(pixels, ddof=1),
+        "Sigma": np.std(pixels, ddof=1) if pixels.size > 1 else 0.0,
         "SumSq": sum_sq,
         "Min": pixels.min(),
         "Max": pixels.max(),
         "Extrema": pixels[np.argmax(abs(pixels))],
         "FluxDensity": total * pixel_area / beam_area,
     }
+    if include_float64:
+        sum_sq64 = np.sum(np.square(pixels, dtype=np.float64), dtype=np.float64)
+        result.update(SumSqFloat64=sum_sq64, RMSFloat64=np.sqrt(sum_sq64 / pixels.size))
+    return result
+
+
+def region_areas(header):
+    pixel_area = abs(np.linalg.det(WCS(header, fix=False).celestial.pixel_scale_matrix))
+    beam_area = np.pi * header["BMAJ"] * header["BMIN"] / (4 * np.log(2))
+    return pixel_area, beam_area
 
 
 def region_statistics(hdu):
-    header = hdu.header
-    pixel_area = abs(np.linalg.det(WCS(header, fix=False).celestial.pixel_scale_matrix))
-    beam_area = np.pi * header["BMAJ"] * header["BMIN"] / (4 * np.log(2))
+    areas = region_areas(hdu.header)
     plane = hdu.section[0, 0, :, :]
-    y, x = np.ogrid[:plane.shape[0], :plane.shape[1]]
-    center = {"x": 212, "y": 464}
-    rectangle = {"x": 10, "y": 10}
-    ellipse = {"x": 4.3, "y": 2.7}
-    vertices = [{"x": 207, "y": 460}, {"x": 219, "y": 461}, {"x": 213, "y": 471}]
-    # This box crosses the NaN boundary and its largest absolute value is negative.
-    edge = {"x": 210, "y": 145}
-    box = (abs(x - edge["x"]) <= rectangle["x"] / 2) & (abs(y - edge["y"]) <= rectangle["y"] / 2)
-    oval = ellipse_mask(plane.shape, center, ellipse)
-    triangle = np.ones(plane.shape, dtype=bool)
-    for a, b in zip(vertices, vertices[1:] + vertices[:1], strict=True):
-        triangle &= (b["x"] - a["x"]) * (y - a["y"]) >= (b["y"] - a["y"]) * (x - a["x"])
-
     cases = []
-    for kind, points, mask in (
-        ("RECTANGLE", [edge, rectangle], box),
-        ("ELLIPSE", [center, ellipse], oval),
-        ("POLYGON", vertices, triangle),
+    for kind, points in (
+        # This box crosses the NaN boundary and its largest absolute value is negative.
+        ("RECTANGLE", [(210, 145), (10, 10)]),
+        ("ELLIPSE", [(212, 464), (4.3, 2.7)]),
+        ("POLYGON", [(207, 460), (219, 461), (213, 471)]),
     ):
-        stats = masked_statistics(plane, mask, pixel_area, beam_area)
-        cases.append({"kind": kind, "points": points, "stats": {key: float(value) for key, value in stats.items()}})
+        mask = region_mask(plane.shape, kind, points)
+        stats = masked_statistics(plane, mask, *areas)
+        cases.append({"kind": kind, "points": [{"x": x, "y": y} for x, y in points],
+                      "stats": {key: float(value) for key, value in stats.items()}})
     return {"cases": cases}
+
+
+def region_spectra(cube, mask, pixel_area, beam_area):
+    channels = [masked_statistics(plane, mask, pixel_area, beam_area, include_float64=True) for plane in cube]
+    profiles = {name: [] for name in channels[0]}
+    for channel in channels:
+        for name, value in channel.items():
+            profiles[name].append(value.item() if isinstance(value, np.generic) else value)
+    return profiles
+
+
+def region_box_shape(shape, kind, points, rotation, mask):
+    """Match casacore's LCRegion bounding-box shape for automatic histogram bin counts."""
+    if kind == "ELLIPSE" and rotation % 90 != 0:
+        # LCEllipsoid uses a square +/-max(radius) box via makeBox whenever theta != 0, pi/2.
+        (cx, cy), (width, height) = points
+        r_max = float(np.float32(max(width, height)))
+        eps = float(np.float32(10.0 ** (int(np.log10(2 * r_max)) - 5)))
+        heights, widths = shape
+        y0 = max(int(np.float32(cy) - r_max + 1 - eps), 0)
+        y1 = min(int(np.float32(cy) + r_max + eps), heights - 1)
+        x0 = max(int(np.float32(cx) - r_max + 1 - eps), 0)
+        x1 = min(int(np.float32(cx) + r_max + eps), widths - 1)
+        return y1 - y0 + 1, x1 - x0 + 1
+    return tuple(int(np.ptp(axis) + 1) if axis.size else 0 for axis in np.nonzero(mask))
+
+
+def region_histogram(plane, mask, num_bins=None, bounds=None, box_shape=None):
+    pixels = np.asarray(plane[mask & np.isfinite(plane)], dtype=np.float32)
+    mean = float(pixels.mean(dtype=np.float64)) if pixels.size else None
+    std_dev = float(pixels.std(dtype=np.float64, ddof=1)) if pixels.size > 1 else None
+    if bounds is not None:
+        # Histogram.cc:19-22 keeps fixed bounds in double before casting bin width and center.
+        low, high = float(bounds[0]), float(bounds[1])
+        if low >= high:
+            return {"bins": [0], "binWidth": 0.0, "firstBinCenter": 0.0, "mean": mean, "stdDev": std_dev}
+    else:
+        if not pixels.size:
+            return {"bins": [0], "binWidth": 0.0, "firstBinCenter": 0.0, "mean": None, "stdDev": None}
+        low, high = float(pixels.min()), float(pixels.max())
+        if low >= high:
+            return {"bins": [0], "binWidth": 0.0, "firstBinCenter": 0.0, "mean": mean, "stdDev": std_dev}
+    if num_bins is None:
+        height, width = box_shape if box_shape is not None else (
+            int(np.ptp(axis) + 1) if axis.size else 0 for axis in np.nonzero(mask)
+        )
+        num_bins = max(2, int(np.sqrt(height * width)))
+    width = np.float32((high - low) / num_bins)
+    selected = pixels[(pixels >= low) & (pixels <= high)] if pixels.size else pixels
+    counts = bin_counts(selected, low, width, num_bins) if pixels.size else np.zeros(num_bins, dtype=np.intp)
+    # Fixed bounds restrict the bins. Statistics still describe all finite region pixels.
+    return {
+        "bins": counts.tolist(),
+        "binWidth": float(width),
+        "firstBinCenter": float(np.float32(low + float(width) / 2)),
+        "mean": mean,
+        "stdDev": std_dev,
+    }
+
+
+def region_profiles(hdu):
+    cube = hdu.data[0]
+    areas = region_areas(hdu.header)
+    profiles = {"RECTANGLE": [], "ELLIPSE": [], "POLYGON": []}
+    for kind, points, rotation in (
+        ("RECTANGLE", [(83, 489), (4, 6)], 0),
+        ("RECTANGLE", [(92, 522), (4, 6)], 50),
+        ("RECTANGLE", [(360, 490), (0.5, 0.5)], 0),
+        ("RECTANGLE", [(280, 137), (2, 2)], 0),
+        ("RECTANGLE", [(0, 522), (4, 6)], 50),
+        ("ELLIPSE", [(89, 516), (5, 3)], 30),
+        ("ELLIPSE", [(0, 516), (5, 3)], 30),
+        ("POLYGON", [(547, 284), (543, 279), (551, 275)], 0),
+        ("POLYGON", [(647, 272), (630, 262), (648, 253)], 0),
+    ):
+        mask = region_mask(cube.shape[1:], kind, points, rotation)
+        profiles[kind].append({
+            "controlPoints": [{"x": x, "y": y} for x, y in points],
+            "rotation": rotation,
+            "stats": region_spectra(cube, mask, *areas),
+        })
+
+    histograms = []
+    for kind, points, rotation, num_bins, bounds in (
+        ("RECTANGLE", [(98, 541), (7, 7)], 0, None, None),
+        ("RECTANGLE", [(98, 541), (7, 7)], 90, None, None),
+        ("RECTANGLE", [(0, 524), (7, 7)], 45, None, None),
+        ("ELLIPSE", [(89, 516), (5, 3)], 30, 8, (-0.0078125, 0.0078125)),
+        ("POLYGON", [(547, 284), (543, 279), (551, 275)], 0, 6, (-0.015625, 0.03125)),
+    ):
+        mask = region_mask(cube.shape[1:], kind, points, rotation)
+        box_shape = region_box_shape(cube.shape[1:], kind, points, rotation, mask)
+        config = {"channel": -1, "numBins": num_bins or -1}
+        if bounds:
+            config.update(fixedBounds=True, fixedNumBins=True, bounds={"min": bounds[0], "max": bounds[1]})
+        histograms.append({
+            "kind": kind, "controlPoints": [{"x": x, "y": y} for x, y in points], "rotation": rotation,
+            "config": config, "expected": region_histogram(cube[0], mask, num_bins, bounds, box_shape),
+        })
+    return {"profiles": profiles, "histograms": histograms}
 
 
 def sky_samples(wcs, x, y, radius):
@@ -355,6 +490,7 @@ def wide_pv_diagram(hdu):
 
 
 PRODUCTS = {
+    "region-profiles": ("M17_SWex.fits", region_profiles),
     "vertical-pv": ("M17_SWex.fits", vertical_pv),
     "region-statistics": ("M17_SWex.fits", region_statistics),
     "saved-crop": ("M17_SWex.fits", saved_crop),
@@ -370,6 +506,7 @@ PRODUCTS = {
 # the last few digits across NumPy builds and platform math libraries.
 PV_ROUNDING = {"frequenciesHz", "velocitiesKmS", "offsetsArcsec"}
 ROUNDED_FIELDS = {
+    "region-profiles": {"Mean", "RMS", "Sigma", "Sum", "SumSq", "RMSFloat64", "SumSqFloat64", "FluxDensity", "mean", "stdDev"},
     "vertical-pv": PV_ROUNDING | {"wideRows"},
     "moment-maps": {"regionSum", "values"},
     "small-moment-map": {"rows", "excludedRows", "unmaskedRows", "raDeg", "decDeg", "frequenciesHz", "velocitiesKmS"},
