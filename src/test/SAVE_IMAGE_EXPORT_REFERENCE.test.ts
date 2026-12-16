@@ -173,7 +173,7 @@ describe.each(cases.map((item, index) => ({ ...item, index })))(
 
 // Frame::ValidateChannelStokes reads the Stokes stride of SAVE_FILE but not the channel stride, so a
 // channel stride saves every channel in the range. The frontend always sends a channel stride of 1.
-// No carta-backend issue tracks this yet.
+// CARTAvis/carta-backend#1762.
 describe('Saved FITS with a channel stride', () => {
     let saved: CARTA.IOpenFileAck;
     beforeAll(
@@ -192,14 +192,14 @@ describe('Saved FITS with a channel stride', () => {
 
     const frequencies = () => Array.from({ length: imageShape(saved)[2] ?? 0 }, (_, i) => linearWorld(saved, 3, i));
 
-    test('Saves every channel in the range today, ignoring the stride (no carta-backend issue yet)', () => {
+    test('Saves every channel in the range today, ignoring the stride (CARTAvis/carta-backend#1762)', () => {
         expect(headerEntry(saved, 'CTYPE3')).toBe('FREQ');
         const actual = frequencies();
         expect(actual).toHaveLength(channelStride.unstridedFrequenciesHz.length);
         actual.forEach((value, i) => expect(value).toBeCloseTo(channelStride.unstridedFrequenciesHz[i], 5));
     });
 
-    test.skip('Saves only the channels of the stride (no carta-backend issue yet)', () => {
+    test.skip('Saves only the channels of the stride (CARTAvis/carta-backend#1762)', () => {
         const actual = frequencies();
         expect(actual).toHaveLength(channelStride.frequenciesHz.length);
         actual.forEach((value, i) => expect(value).toBeCloseTo(channelStride.frequenciesHz[i], 5));
@@ -209,6 +209,7 @@ describe('Saved FITS with a channel stride', () => {
 // CARTA's pixel area for flux density is |CDELT1 CDELT2| times the lengths of the two PC rows
 // (ComputeFluxDensity in StatsCalculator.cc multiplies casacore's increments). That is the projected area |det CD|
 // only when the PC rows are orthogonal, as on the cube above. This image has sheared pixels.
+// CARTAvis/carta-backend#1761.
 describe('Flux density of an image with sheared pixels', () => {
     const { file: skewFile, fluxJy, incrementFluxJy } = reference.skew;
     let flux: number;
@@ -219,11 +220,11 @@ describe('Flux density of an image with sheared pixels', () => {
     }, 2 * READ_FILE_TIMEOUT);
     afterAll(() => controller.closeConnection());
 
-    test('Uses the product of the CDELT and PC row lengths today (no carta-backend issue yet)', () => {
+    test('Uses the product of the CDELT and PC row lengths today (CARTAvis/carta-backend#1761)', () => {
         expect(Math.abs(flux - incrementFluxJy)).toBeLessThan(incrementFluxJy * 1e-6);
     });
 
-    test.skip('Uses the projected pixel area |det CD| (no carta-backend issue yet)', () => {
+    test.skip('Uses the projected pixel area |det CD| (CARTAvis/carta-backend#1761)', () => {
         expect(Math.abs(flux - fluxJy)).toBeLessThan(fluxJy * 1e-6);
     });
 });
