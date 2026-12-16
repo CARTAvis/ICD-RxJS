@@ -1,3 +1,8 @@
 src/test/MATCH_SPATIAL.test.ts
 src/test/MATCH_STATS.test.ts
 src/test/MATCH_STATS_CONCURRENT.test.ts
+src/test/MATCH_SPECTRAL.test.ts
+src/test/MATCH_STATS_BORDERLINE.test.ts
+src/test/MATCH_STATS_WIDE.test.ts
+src/test/MATCH_STATS_WIDE_BORDERLINE.test.ts
+src/test/MATCH_WCS_REFERENCE.test.ts

@@ -68,6 +68,6 @@ describe(`ACCESS_CARTA_KNOWN_SESSION tests: Testing connections to the backend w
     });
 
     afterAll(async () => {
-        await client.closeConnection();
+        client.closeConnection();
     });
 });

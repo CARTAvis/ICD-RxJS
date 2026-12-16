@@ -1,7 +1,6 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
-import { take } from 'rxjs/operators';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
@@ -38,6 +37,15 @@ let assertItem: AssertItem = {
                 channel: 0,
                 stokes: 0,
             },
+            {
+                directory: testSubdirectory,
+                file: 'M17_SWex.hdf5',
+                fileId: 2,
+                hdu: '',
+                renderMode: CARTA.RenderMode.RASTER,
+                channel: 0,
+                stokes: 0,
+            },
         ],
     },
     resumeSessionAck: {
@@ -57,6 +65,12 @@ let assertItem: AssertItem = {
             compressionType: CARTA.CompressionType.ZFP,
             compressionQuality: 11,
         },
+        {
+            fileId: 2,
+            tiles: [0],
+            compressionType: CARTA.CompressionType.ZFP,
+            compressionQuality: 11,
+        },
     ],
 };
 
@@ -72,26 +86,21 @@ describe('RESUME IMAGE: Test to resume images', () => {
         test(`Get basepath and modify the assertItem.resumeSession.image.directory`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            for (let i = 0; i < 2; i++) {
+            for (let i = 0; i < assertItem.resumeSession.images.length; i++) {
                 assertItem.resumeSession.images[i].directory =
                     basepath + '/' + assertItem.resumeSession.images[i].directory;
             }
         });
 
-        let RegionHistogramData = [];
         test(
-            `Resume Image: 2 REGION_HISTOGRAM_DATA & RESUME_SESSION_ACK should arrive within ${resumeTimeout} ms`,
+            `Resume Image: 3 REGION_HISTOGRAM_DATA & RESUME_SESSION_ACK should arrive within ${resumeTimeout} ms`,
             async () => {
-                msgController.histogramStream.pipe(take(2)).subscribe({
-                    next: (data) => {
-                        RegionHistogramData.push(data);
-                    },
-                    complete: () => {
-                        expect(RegionHistogramData.length).toEqual(2);
-                    },
-                });
-                let ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
+                const histogram = Stream(CARTA.RegionHistogramData, assertItem.resumeSession.images.length);
+                const ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
                 expect(ResumeAck.success).toBe(assertItem.resumeSessionAck.success);
+                expect((await histogram).map((data) => data.fileId).sort()).toEqual(
+                    assertItem.resumeSession.images.map((image) => image.fileId)
+                );
                 if (ResumeAck.message) {
                     console.log(`RESUME_SESSION_ACK error message: 
                         ${ResumeAck.message}`);
@@ -101,21 +110,16 @@ describe('RESUME IMAGE: Test to resume images', () => {
         );
 
         describe(`Register another session`, () => {
-            let RegionHistogramData2 = [];
             test(
-                `Resume Images again: 2 REGION_HISTOGRAM_DATA & RESUME_SESSION_ACK should arrive within ${resumeTimeout} ms`,
+                `Resume Images again: 3 REGION_HISTOGRAM_DATA & RESUME_SESSION_ACK should arrive within ${resumeTimeout} ms`,
                 async () => {
                     await msgController.connect(testServerUrl);
-                    msgController.histogramStream.pipe(take(2)).subscribe({
-                        next: (data) => {
-                            RegionHistogramData2.push(data);
-                        },
-                        complete: () => {
-                            expect(RegionHistogramData2.length).toEqual(2);
-                        },
-                    });
-                    let ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
+                    const histogram = Stream(CARTA.RegionHistogramData, assertItem.resumeSession.images.length);
+                    const ResumeAck = await msgController.resumeSession(assertItem.resumeSession);
                     expect(ResumeAck.success).toBe(assertItem.resumeSessionAck.success);
+                    expect((await histogram).map((data) => data.fileId).sort()).toEqual(
+                        assertItem.resumeSession.images.map((image) => image.fileId)
+                    );
                 },
                 resumeTimeout
             );
@@ -129,6 +133,7 @@ describe('RESUME IMAGE: Test to resume images', () => {
                             CARTA.RasterTileData,
                             assertItem.addRequiredTiles[index].tiles.length + 2
                         );
+                        expect(RasterTileDataResponse[1].fileId).toBe(image.fileId);
                     },
                     renderTimeout
                 );

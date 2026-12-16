@@ -428,7 +428,7 @@ describe('REGION_HISTOGRAM_ITERATION test: Testing histogram with different rota
                         test(
                             `REGION_HISTOGRAM_DATA should arrive within ${regionTimeout} ms`,
                             async () => {
-                                await msgController.setHistogramRequirements(assertItem.histogram[index]);
+                                msgController.setHistogramRequirements(assertItem.histogram[index]);
                                 RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
                             },
                             regionTimeout

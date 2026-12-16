@@ -341,7 +341,7 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences', () => {
+describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences (Case 1)', () => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -480,7 +480,7 @@ describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axe
     });
 });
 
-describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences', () => {
+describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences (Case 2)', () => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -617,7 +617,7 @@ describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axe
     });
 });
 
-describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences', () => {
+describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences (Case 3)', () => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -778,7 +778,7 @@ describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axe
     });
 });
 
-describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences', () => {
+describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axes sequences (Case 4)', () => {
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {

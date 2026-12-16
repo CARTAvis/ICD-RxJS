@@ -2,6 +2,9 @@ import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import reference from './fixtures/supermosaic-cube-histogram.json';
+
+const expectedHistogram = reference.histogram;
 
 let testServerUrl = config.serverURL0;
 let testSubdirectory = config.path.QA;
@@ -10,26 +13,20 @@ let openFileTimeout = config.timeout.openFile;
 let readFileTimeout = config.timeout.readFile;
 let cubeHistogramTimeout = config.timeout.cubeHistogram;
 
-interface IRegionHistogramDataExt extends CARTA.IRegionHistogramData {
-    lengthOfHistogramBins: number;
-    binValues: { index: number; value: number }[];
-    mean: number;
-    stdDev: number;
-}
 interface AssertItem {
     openFile: CARTA.IOpenFile;
     addTilesReq: CARTA.IAddRequiredTiles;
     setCursor: CARTA.ISetCursor;
     setHistogramRequirements: CARTA.ISetHistogramRequirements;
-    regionHistogramData: IRegionHistogramDataExt;
+    regionHistogramData: Pick<CARTA.IRegionHistogramData, 'regionId' | 'channel'>;
     precisionDigits: number;
 }
 let assertItem: AssertItem = {
     openFile: {
         directory: testSubdirectory,
-        file: 'supermosaic.10.fits',
+        file: reference.source.file,
         fileId: 0,
-        hdu: '0',
+        hdu: String(reference.source.hdu),
         renderMode: CARTA.RenderMode.RASTER,
     },
     addTilesReq: {
@@ -58,15 +55,6 @@ let assertItem: AssertItem = {
     regionHistogramData: {
         regionId: -2,
         channel: -2,
-        histograms: {
-            numBins: 2775,
-            binWidth: 0.7235205769538879,
-            firstBinCenter: -1773.2998046875,
-        },
-        lengthOfHistogramBins: 2775,
-        binValues: [{ index: 2500, value: 9359604 }],
-        mean: 18.742310255027036,
-        stdDev: 22.534721826342878,
     },
     precisionDigits: 4,
 };
@@ -154,20 +142,16 @@ describe('PER_CUBE_HISTOGRAM: Testing calculations of the per-cube histogram', (
                     ReceiveProgress = RegionHistogramData.progress;
                     expect(ReceiveProgress).toBeGreaterThanOrEqual(0.5);
                     expect(RegionHistogramData.histograms.binWidth).toBeCloseTo(
-                        assertItem.regionHistogramData.histograms.binWidth,
+                        expectedHistogram.binWidth,
                         assertItem.precisionDigits
                     );
-                    expect(RegionHistogramData.histograms.bins.length).toEqual(
-                        assertItem.regionHistogramData.lengthOfHistogramBins
-                    );
+                    expect(RegionHistogramData.histograms.bins.length).toEqual(expectedHistogram.numBins);
                     expect(RegionHistogramData.channel).toEqual(assertItem.regionHistogramData.channel);
                     expect(RegionHistogramData.histograms.firstBinCenter).toBeCloseTo(
-                        assertItem.regionHistogramData.histograms.firstBinCenter,
+                        expectedHistogram.firstBinCenter,
                         assertItem.precisionDigits
                     );
-                    expect(RegionHistogramData.histograms.numBins).toEqual(
-                        assertItem.regionHistogramData.histograms.numBins
-                    );
+                    expect(RegionHistogramData.histograms.numBins).toEqual(expectedHistogram.numBins);
                     expect(RegionHistogramData.regionId).toEqual(assertItem.regionHistogramData.regionId);
                 },
                 cubeHistogramTimeout
@@ -192,29 +176,23 @@ describe('PER_CUBE_HISTOGRAM: Testing calculations of the per-cube histogram', (
                     ReceiveProgress = RegionHistogramData.progress;
                     expect(ReceiveProgress).toEqual(1);
                     expect(RegionHistogramData.histograms.binWidth).toBeCloseTo(
-                        assertItem.regionHistogramData.histograms.binWidth,
+                        expectedHistogram.binWidth,
                         assertItem.precisionDigits
                     );
-                    expect(RegionHistogramData.histograms.bins.length).toEqual(
-                        assertItem.regionHistogramData.lengthOfHistogramBins
-                    );
-                    expect(RegionHistogramData.histograms.bins[2500]).toEqual(
-                        assertItem.regionHistogramData.binValues[0].value
-                    );
+                    expect(RegionHistogramData.histograms.bins.length).toEqual(expectedHistogram.numBins);
+                    expect(Array.from(RegionHistogramData.histograms.bins)).toEqual(expectedHistogram.bins);
                     expect(RegionHistogramData.channel).toEqual(assertItem.regionHistogramData.channel);
                     expect(RegionHistogramData.histograms.firstBinCenter).toBeCloseTo(
-                        assertItem.regionHistogramData.histograms.firstBinCenter,
+                        expectedHistogram.firstBinCenter,
                         assertItem.precisionDigits
                     );
-                    expect(RegionHistogramData.histograms.numBins).toEqual(
-                        assertItem.regionHistogramData.histograms.numBins
-                    );
+                    expect(RegionHistogramData.histograms.numBins).toEqual(expectedHistogram.numBins);
                     expect(RegionHistogramData.histograms.mean).toBeCloseTo(
-                        assertItem.regionHistogramData.mean,
+                        expectedHistogram.mean,
                         assertItem.precisionDigits
                     );
                     expect(RegionHistogramData.histograms.stdDev).toBeCloseTo(
-                        assertItem.regionHistogramData.stdDev,
+                        expectedHistogram.stdDev,
                         assertItem.precisionDigits
                     );
                     expect(RegionHistogramData.regionId).toEqual(assertItem.regionHistogramData.regionId);

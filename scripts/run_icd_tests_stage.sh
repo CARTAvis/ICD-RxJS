@@ -3,10 +3,11 @@
 # --------------------------------------------------------------------------------------------------
 # ls ../ICD_test_stages
 #
-# animator.tests            file_browser.tests        pv_generator.tests        resume.tests
-# catalog.tests             image_fitting.tests       raster_tiles.tests        vector_overlay.tests
-# close_file.tests          match.tests               region_manipulation.tests
-# cube_histogram.tests      moment.tests              region_statistics.tests
+# animator.tests            cursor.tests              moment.tests              resume.tests
+# catalog.tests             file_browser.tests        pv_generator.tests        save_image.tests
+# close_file.tests          file_list.tests           raster_tiles.tests        vector_overlay.tests
+# contour.tests             image_fitting.tests       region_manipulation.tests
+# cube_histogram.tests      match.tests               region_statistics.tests
 # --------------------------------------------------------------------------------------------------
 
 # --------------------------------------------------------------------------------------------------

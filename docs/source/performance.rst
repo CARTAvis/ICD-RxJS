@@ -2,7 +2,7 @@ Performance Tests
 -----------------
 
 The performance test suite measures backend latency and throughput for computationally
-intensive operations. Each test uses a Jest timeout as the pass/fail threshold -- if the
+intensive operations. Each test uses a test timeout as the pass/fail threshold -- if the
 backend does not complete the operation within the configured timeout, the test fails.
 
 All performance tests read data files from the ``set_QA_performance`` directory. Three

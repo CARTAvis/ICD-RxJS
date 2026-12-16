@@ -85,9 +85,9 @@ This test verifies per-cube histogram calculation on a 3D FITS image cube.
 
 :red-text:`Check 2:` at progress = 1.0 (complete), the REGION_HISTOGRAM_DATA should satisfy:
 
-   - bins[2500] = 9359604
-   - mean = 18.742310255027036
-   - stdDev = 22.534721826342878
+   - bins = exact match against ``src/test/fixtures/supermosaic-cube-histogram.json`` (2775 bins, including ``bins[2500] = 9359604``)
+   - mean = 18.742310255027036 (within 4 decimal places)
+   - stdDev = 22.534721826342878 (within 4 decimal places)
    - numBins = 2775
 
 PER_CUBE_HISTOGRAM_HDF5

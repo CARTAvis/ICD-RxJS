@@ -251,3 +251,16 @@ Tested on both ``M17_SWex.image`` and ``M17_SWex.hdf5``.
 :red-text:`Check 2:` the REGION_STATS_DATA for region_id = -1 should satisfy:
 
    - NumPixels = 216248, Mean = -3.52620875e-5, Min = -0.03958673, Max = 0.04523611
+
+REGION_STATISTICS_FITS_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_STATISTICS_FITS_REFERENCE.test.ts>`__.
+
+This test compares FITS region statistics on ``M17_SWex.fits`` (channel 0, Stokes 0) against an independent NumPy/Astropy reference fixture (``src/test/fixtures/region-statistics.json``).
+
+1. Frontend sends: **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as file 0
+
+2. For each region in the fixture — a rectangle at (210, 145) of size 10 x 10 crossing the NaN boundary (with a negative extremum), an ellipse at (212, 464) with radii (4.3, 2.7), and a triangle with vertices (207, 460), (219, 461), (213, 471) — Frontend sends **SET_REGION** and **SET_STATS_REQUIREMENTS**
+
+:red-text:`Check:` ``REGION_STATS_DATA`` reports all 10 statistics (``NumPixels``, ``Sum``, ``FluxDensity``, ``Mean``, ``RMS``, ``Sigma``, ``SumSq``, ``Min``, ``Max``, ``Extrema``). Counts and extrema match exactly; derived statistics match within 1e-10 relative (1e-14 absolute floor).

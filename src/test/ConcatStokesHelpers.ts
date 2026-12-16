@@ -170,6 +170,8 @@ export function assertHypercubeAck(
 export async function assertStokesPlane(fileId: number, stokes: number, stokesLetter: StokesLetter) {
     const msgController = MessageController.Instance;
     const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
+    // Wait for the requested tile and its end sync before replacing the cube or disconnecting.
+    const tileStream = Stream(CARTA.RasterTileData, 3);
     msgController.setChannels({
         fileId: fileId,
         channel: 0,
@@ -181,7 +183,11 @@ export async function assertStokesPlane(fileId: number, stokes: number, stokesLe
             compressionQuality: 11,
         },
     });
-    const regionHistogramData = await regionHistogramDataStream;
+    const [regionHistogramData, [start, tile, end]] = await Promise.all([regionHistogramDataStream, tileStream]);
+    expect(start).toMatchObject({ fileId, stokes, channel: 0, tileCount: 1, endSync: false });
+    expect(tile).toMatchObject({ fileId, stokes, channel: 0, syncId: start.syncId });
+    expect(tile.tiles).toHaveLength(1);
+    expect(end).toMatchObject({ fileId, stokes, channel: 0, syncId: start.syncId, endSync: true });
     expect(regionHistogramData[0].stokes).toEqual(stokes);
     expect(regionHistogramData[0].channel).toEqual(0);
     assertHistogramMatchesStokesImage(regionHistogramData[0], stokesLetter, fileId);

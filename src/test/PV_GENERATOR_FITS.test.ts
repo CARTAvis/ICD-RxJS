@@ -1,7 +1,16 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
+import {
+    assertPvCoordinates,
+    reopenFits,
+    SAVED_IMAGE_FILE_ID,
+    SECOND_SAVED_IMAGE_FILE_ID,
+} from './ScientificWcsHelpers';
 import config from './config.json';
+import reference from './fixtures/pv-diagram.json';
+import wideReference from './fixtures/wide-pv-diagram.json';
+import { assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 
 let testServerUrl: string = config.serverURL0;
 let testSubdirectory: string = config.path.QA;
@@ -247,6 +256,122 @@ describe('PV_GENERATOR_FITS:Testing PV generator with fits file.', () => {
                 }
             });
         });
+
+        test(
+            'Horizontal PV diagram agrees with the FITS reference',
+            async () => {
+                const fileId = assertItem.openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: reference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({
+                    fileId,
+                    regionId: region.regionId,
+                    width: reference.width,
+                    spectralRange: reference.spectralRange,
+                });
+                expect(response.success).toBe(true);
+                const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                expect(height).toEqual(reference.rows.length);
+                expect(width).toEqual(reference.rows[0].length);
+                assertPvCoordinates(response.openFileAck, reference.coordinates, false);
+                const saved = await reopenFits(response.openFileAck, 'pv-diagram', SAVED_IMAGE_FILE_ID);
+                assertPvCoordinates(saved, reference.coordinates, false);
+                for (const [y, row] of reference.rows.entries()) {
+                    for (const [x, expected] of row.entries()) {
+                        assertReferencePixel(values[y * width + x], expected, `PV pixel at (${x}, ${y})`);
+                    }
+                }
+            },
+            PVTimeout
+        );
+
+        test(
+            'Wide diagonal PV cut averages each aperture with the output axes reversed',
+            async () => {
+                const fileId = assertItem.openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: wideReference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({
+                    fileId,
+                    regionId: region.regionId,
+                    width: wideReference.width,
+                    spectralRange: wideReference.spectralRange,
+                    reverse: true,
+                });
+                expect(response.success).toBe(true);
+                const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                expect(height).toEqual(wideReference.rows.length);
+                expect(width).toEqual(wideReference.rows[0].length);
+                assertPvCoordinates(response.openFileAck, wideReference.coordinates, true);
+                const saved = await reopenFits(response.openFileAck, 'wide-pv-diagram', SECOND_SAVED_IMAGE_FILE_ID);
+                assertPvCoordinates(saved, wideReference.coordinates, true);
+                wideReference.rows.forEach((row, y) =>
+                    row.forEach((expected, x) =>
+                        assertReferencePixel(values[y * width + x], expected, `Wide PV at channel ${x}, offset ${y}`)
+                    )
+                );
+            },
+            PVTimeout
+        );
+
+        test(
+            'Wide diagonal PV cut of width 5 returns the expected shape and reversed coordinates',
+            async () => {
+                const fileId = assertItem.openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: wideReference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({
+                    fileId,
+                    regionId: region.regionId,
+                    width: wideReference.width5.width,
+                    spectralRange: wideReference.spectralRange,
+                    reverse: true,
+                });
+                expect(response.success).toBe(true);
+                const { width, height } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                expect(height).toEqual(wideReference.width5.rows.length);
+                expect(width).toEqual(wideReference.width5.rows[0].length);
+                assertPvCoordinates(response.openFileAck, wideReference.coordinates, true);
+            },
+            PVTimeout
+        );
+
+        // CARTAvis/carta-backend#1750: diagonal apertures orient line_width along the cut rather than across it.
+        test.skip(
+            'Wide diagonal PV cut of width 5 averages across the cut (CARTAvis/carta-backend#1750)',
+            async () => {
+                const fileId = assertItem.openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: wideReference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({
+                    fileId,
+                    regionId: region.regionId,
+                    width: wideReference.width5.width,
+                    spectralRange: wideReference.spectralRange,
+                    reverse: true,
+                });
+                expect(response.success).toBe(true);
+                const { width, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                wideReference.width5.rows.forEach((row, y) =>
+                    row.forEach((expected, x) =>
+                        assertReferencePixel(values[y * width + x], expected, `Wide PV (width 5) at (${x}, ${y})`)
+                    )
+                );
+            },
+            PVTimeout
+        );
 
         afterAll(() => msgController.closeConnection());
     });

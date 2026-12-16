@@ -1,100 +1,167 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
-import config from './config.json';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    IMPORT_REGION_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    REGION_SUBDIRECTORY,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+} from './CommonHelpers';
+import { assertRegionIds } from './RegionHelpers';
 
-let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
-let regionSubdirectory = config.path.region;
-let connectTimeout = config.timeout.connection;
-let importTimeout = config.timeout.import;
+/**
+ * Imports of DS9 region files which have to fail: IMPORT_REGION_ACK.success = false with a message
+ * which says why, and no region set. MessageController rejects an import whose ack fails with the
+ * ack's message.
+ *
+ * M17_SWex_regionSet2_pix.reg and M17_SWex_regionSet2_world.reg each hold two "symbol" lines, a
+ * shape DS9 does not have, and no other region. The backend reports each line it cannot read, and
+ * as no region is left the import fails.
+ *
+ * After the failures, a valid file is imported: its regions have to start at id 1, as the failed
+ * imports must not have set any region.
+ */
+interface FailingImport {
+    description: string;
+    importRegion: CARTA.IImportRegion;
+    message: string;
+}
 
 interface AssertItem {
-    registerViewer: CARTA.IRegisterViewer;
     openFile: CARTA.IOpenFile;
-    precisionDigits: number;
-    importRegion: CARTA.IImportRegion[];
-    importRegionAck: CARTA.IImportRegionAck[];
+    failingImports: FailingImport[];
+    validImport: CARTA.IImportRegion;
+    validRegionCount: number;
 }
+
 let assertItem: AssertItem = {
-    registerViewer: {
-        sessionId: 0,
-        apiKey: '',
-        clientFeatureFlags: 5,
-    },
     openFile: {
-        directory: testSubdirectory,
+        directory: TEST_SUBDIRECTORY,
         file: 'M17_SWex.image',
         fileId: 0,
         hdu: '',
         renderMode: CARTA.RenderMode.RASTER,
     },
-    precisionDigits: 4,
-    importRegion: [
+    failingImports: [
         {
-            contents: [],
-            // directory: regionSubdirectory,
-            file: 'M17_SWex_regionSet2_pix.reg',
-            groupId: 0,
-            type: CARTA.FileType.DS9_REG,
+            description: 'a pixel file of unsupported "symbol" regions',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: 'M17_SWex_regionSet2_pix.reg',
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message: 'Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n',
         },
         {
-            contents: [],
-            // directory: regionSubdirectory,
-            file: 'M17_SWex_regionSet2_world.reg',
-            groupId: 0,
-            type: CARTA.FileType.DS9_REG,
+            description: 'a world file of unsupported "symbol" regions',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: 'M17_SWex_regionSet2_world.reg',
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message: 'Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n',
+        },
+        {
+            description: 'a file which does not exist',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: 'M17_SWex_regionSet_nonexistent.reg',
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message: 'Import region failed: File M17_SWex_regionSet_nonexistent.reg does not exist.',
+        },
+        {
+            description: 'neither a file name nor contents',
+            importRegion: {
+                directory: REGION_SUBDIRECTORY,
+                file: '',
+                type: CARTA.FileType.DS9_REG,
+                groupId: 0,
+            },
+            message: 'Import region failed: cannot import by filename or contents.',
         },
     ],
-    importRegionAck: [{ message: 'Invalid DS9 region syntax:' }, { message: 'Invalid DS9 region syntax:' }],
+    validImport: {
+        directory: REGION_SUBDIRECTORY,
+        file: 'M17_SWex_regionSet1_pix_v4.reg',
+        type: CARTA.FileType.DS9_REG,
+        groupId: 0,
+    },
+    validRegionCount: 16,
 };
 
-let basepath: string;
-describe('DS9_REGION_IMPORT_EXCEPTION test: Testing import/export of DS9 region format', () => {
+describe('DS9_REGION_IMPORT_EXCEPTION: Testing that imports of invalid or missing DS9 region files fail with a message', () => {
     const msgController = MessageController.Instance;
-    describe(`Register a session`, () => {
-        beforeAll(async () => {
-            await msgController.connect(testServerUrl);
-        }, connectTimeout);
+    beforeAll(async () => {
+        await msgController.connect(TEST_SERVER_URL);
+    }, CONNECTION_TIMEOUT);
 
-        checkConnection();
-        test(`Get basepath`, async () => {
-            let fileListResponse = await msgController.getFileList('$BASE', 0);
-            basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
-        });
+    checkConnection();
 
-        describe(`Go to "${testSubdirectory}" folder and open image "${assertItem.openFile.file}"`, () => {
-            test(`Preparation: Open image`, async () => {
-                msgController.closeFile(-1);
-                let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
-                expect(OpenFileResponse.success).toEqual(true);
-                let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
-            });
-
-            assertItem.importRegionAck.map((regionAck, idxRegion) => {
-                describe(`Import "${assertItem.importRegion[idxRegion].file}"`, () => {
-                    let importRegionAck: any;
-                    test(
-                        `IMPORT_REGION_ACK should return within ${importTimeout}ms and check the returned error message`,
-                        async () => {
-                            try {
-                                importRegionAck = await msgController.importRegion(
-                                    basepath + '/' + regionSubdirectory,
-                                    assertItem.importRegion[idxRegion].file,
-                                    assertItem.importRegion[idxRegion].type,
-                                    assertItem.importRegion[idxRegion].groupId
-                                );
-                            } catch (err) {
-                                expect(err).toContain(assertItem.importRegionAck[idxRegion].message);
-                            }
-                        },
-                        importTimeout
-                    );
-                });
-            });
-        });
-
-        afterAll(() => msgController.closeConnection());
+    test(`Get the base path and prefix the image and region directories with it`, async () => {
+        await assertBasePath([
+            assertItem.openFile,
+            ...assertItem.failingImports.map((item) => item.importRegion),
+            assertItem.validImport,
+        ]);
     });
+
+    test(
+        `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
+        async () => {
+            msgController.closeFile(-1);
+            const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
+            const openFileAck = await msgController.loadFile(assertItem.openFile);
+            await regionHistogramDataStream;
+
+            expect(openFileAck.success).toBe(true);
+            expect(openFileAck.fileInfo.name).toEqual(assertItem.openFile.file);
+        },
+        OPEN_FILE_TIMEOUT
+    );
+
+    assertItem.failingImports.forEach((failingImport) => {
+        const request = failingImport.importRegion;
+        test(
+            `IMPORT_REGION of ${failingImport.description} should fail within ${IMPORT_REGION_TIMEOUT} ms with "${failingImport.message.trim().replace(/\n/g, ' / ')}"`,
+            async () => {
+                await expect(
+                    msgController.importRegion(request.directory, request.file, request.type, request.groupId)
+                ).rejects.toEqual(failingImport.message);
+            },
+            IMPORT_REGION_TIMEOUT
+        );
+    });
+
+    describe(`IMPORT_REGION "${assertItem.validImport.file}" after the failures`, () => {
+        let importRegionAck: CARTA.IImportRegionAck;
+
+        test(
+            `IMPORT_REGION_ACK should arrive within ${IMPORT_REGION_TIMEOUT} ms`,
+            async () => {
+                const request = assertItem.validImport;
+                importRegionAck = await msgController.importRegion(
+                    request.directory,
+                    request.file,
+                    request.type,
+                    request.groupId
+                );
+            },
+            IMPORT_REGION_TIMEOUT
+        );
+
+        test(`IMPORT_REGION_ACK should succeed with regions 1 to ${assertItem.validRegionCount}, as the failed imports set none`, () => {
+            expect(importRegionAck.success).toBe(true);
+            expect(importRegionAck.message ?? '').toEqual('');
+            assertRegionIds(importRegionAck, 1, assertItem.validRegionCount);
+        });
+    });
+
+    afterAll(() => msgController.closeConnection());
 });

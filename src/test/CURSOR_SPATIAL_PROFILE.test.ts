@@ -1,402 +1,364 @@
 import { CARTA } from 'carta-protobuf';
-import config from './config.json';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
+import {
+    assertNoResponse,
+    assertOnlyRequested,
+    assertSameValues,
+    collectCursorResponse,
+    CursorResponse,
+    decimatedProfile,
+    spatialProfile,
+    spatialProfileValues,
+} from './CursorHelpers';
+import {
+    assertBasePath,
+    CONNECTION_TIMEOUT,
+    CURSOR_TIMEOUT,
+    OPEN_FILE_TIMEOUT,
+    QUIET_TIME,
+    READ_FILE_TIMEOUT,
+    TEST_SERVER_URL,
+    TEST_SUBDIRECTORY,
+} from './CommonHelpers';
 
-let testServerUrl: string = config.serverURL0;
-let testSubdirectory = config.path.QA;
-let connectTimeout = config.timeout.connection;
-let openFileTimeout: number = config.timeout.openFile;
-let readFileTimeout = config.timeout.readFile;
-let cursorTimeout = config.timeout.mouseEvent;
+/**
+ * qa_xyProfiler.fits is a 100 x 100 image of zeros with three pixels set to 1: (0, 0), (50, 50) and
+ * (99, 99). Every profile the tests expect follows from that, so it is computed here rather than
+ * written out.
+ */
+const IMAGE_SIZE = 100;
+const ONE_PIXELS: [number, number][] = [
+    [0, 0],
+    [50, 50],
+    [99, 99],
+];
 
-interface ISpatialProfileDataExt extends CARTA.ISpatialProfileData {
-    value?: number;
-    rawValuesFp32Length?: { x: number; y: number };
-    rawValuesPoint?: {
-        x: {
-            one?: { idx: number; value: number };
-            two?: { idx: number; value: number };
-            others?: number;
-        };
-        y: {
-            one?: { idx: number; value: number };
-            two?: { idx: number; value: number };
-            others?: number;
-        };
-    };
+function pixelValue(x: number, y: number): number {
+    return ONE_PIXELS.some(([oneX, oneY]) => oneX === x && oneY === y) ? 1 : 0;
 }
+
+/** The x profile at row y: the pixels (0, y) to (99, y). */
+function row(y: number): number[] {
+    return Array.from({ length: IMAGE_SIZE }, (_, x) => pixelValue(x, y));
+}
+
+/** The y profile at column x: the pixels (x, 0) to (x, 99). */
+function column(x: number): number[] {
+    return Array.from({ length: IMAGE_SIZE }, (_, y) => pixelValue(x, y));
+}
+
+interface CursorCase {
+    point: CARTA.IPoint;
+    /** The pixel the backend reports, which it finds by rounding each coordinate half away from zero. */
+    pixel: { x: number; y: number };
+}
+
+interface ProfileRequest {
+    start: number;
+    end: number;
+    mip: number;
+}
+
 interface AssertItem {
-    filelist: CARTA.IFileListRequest;
     openFile: CARTA.IOpenFile;
-    initTilesReq: CARTA.IAddRequiredTiles;
-    initSetCursor: CARTA.ISetCursor;
-    initSpatialRequirements: CARTA.ISetSpatialRequirements;
-    setCursor1: CARTA.ISetCursor[];
-    setCursor2: CARTA.ISetCursor[];
-    spatialProfileData: ISpatialProfileDataExt[];
-    spatialProfileData2: ISpatialProfileDataExt[];
-    errorPoint: CARTA.ISetCursor[];
+    addTilesReq: CARTA.IAddRequiredTiles;
+    cursorBeforeRequirements: CursorCase;
+    cursorsInImage: CursorCase[];
+    cursorsOutsideImage: CARTA.IPoint[];
+    repeatedCursor: CursorCase;
+    partialRequirements: { x: ProfileRequest; y: ProfileRequest };
+    mipRequirements: { x: ProfileRequest; y: ProfileRequest };
 }
+
 let assertItem: AssertItem = {
-    filelist: { directory: testSubdirectory },
     openFile: {
-        directory: testSubdirectory,
+        directory: TEST_SUBDIRECTORY,
         file: 'qa_xyProfiler.fits',
         hdu: '0',
         fileId: 0,
         renderMode: CARTA.RenderMode.RASTER,
     },
-    initTilesReq: {
+    addTilesReq: {
         fileId: 0,
         compressionQuality: 11,
         compressionType: CARTA.CompressionType.ZFP,
         tiles: [0],
     },
-    initSetCursor: {
-        fileId: 0,
-        point: { x: 51, y: 51 },
+    cursorBeforeRequirements: { point: { x: 51, y: 51 }, pixel: { x: 51, y: 51 } },
+    // Consecutive points must differ: the backend answers a SET_CURSOR only when the point has moved
+    cursorsInImage: [
+        // Every point which rounds to the middle one-pixel, including both ends of the rounding
+        { point: { x: 50, y: 50 }, pixel: { x: 50, y: 50 } },
+        { point: { x: 49.5, y: 49.5 }, pixel: { x: 50, y: 50 } },
+        { point: { x: 49.5, y: 50.49 }, pixel: { x: 50, y: 50 } },
+        { point: { x: 50.49, y: 49.5 }, pixel: { x: 50, y: 50 } },
+        { point: { x: 50.49, y: 50.49 }, pixel: { x: 50, y: 50 } },
+        // The four corners, whose profiles run along the edges of the image
+        { point: { x: 0, y: 0 }, pixel: { x: 0, y: 0 } },
+        { point: { x: 0, y: 99 }, pixel: { x: 0, y: 99 } },
+        { point: { x: 99, y: 0 }, pixel: { x: 99, y: 0 } },
+        { point: { x: 99, y: 99 }, pixel: { x: 99, y: 99 } },
+        // Just inside the edges: these still round onto the first and the last pixel
+        { point: { x: -0.49, y: -0.49 }, pixel: { x: 0, y: 0 } },
+        { point: { x: 99.49, y: 99.49 }, pixel: { x: 99, y: 99 } },
+    ],
+    // Points which round to a pixel outside the image: x = 100, y = -1, and far outside
+    cursorsOutsideImage: [
+        { x: 99.5, y: 50 },
+        { x: 50, y: -0.5 },
+        { x: 200, y: 200 },
+    ],
+    repeatedCursor: { point: { x: 50, y: 50 }, pixel: { x: 50, y: 50 } },
+    // What the frontend asks for when the view shows part of the image: the visible range of each axis
+    partialRequirements: {
+        x: { start: 40, end: 60, mip: 1 },
+        y: { start: 45, end: 55, mip: 1 },
     },
-    initSpatialRequirements: {
+    // What the frontend asks for when the view is zoomed out: every second pixel's worth of data
+    mipRequirements: {
+        x: { start: 0, end: IMAGE_SIZE, mip: 2 },
+        y: { start: 40, end: 60, mip: 2 },
+    },
+};
+
+const FULL_RESOLUTION: { x: ProfileRequest; y: ProfileRequest } = {
+    x: { start: 0, end: IMAGE_SIZE, mip: 1 },
+    y: { start: 0, end: IMAGE_SIZE, mip: 1 },
+};
+
+function spatialRequirements(requests: { x: ProfileRequest; y: ProfileRequest }): CARTA.ISetSpatialRequirements {
+    return {
         fileId: 0,
         regionId: 0,
         spatialProfiles: [
-            { coordinate: 'x', mip: 1 },
-            { coordinate: 'y', mip: 1 },
+            { coordinate: 'x', ...requests.x },
+            { coordinate: 'y', ...requests.y },
         ],
-    },
-    setCursor1: [
-        {
-            fileId: 0,
-            point: { x: 50.0, y: 50.0 },
-        },
-        {
-            fileId: 0,
-            point: { x: 49.5, y: 49.5 },
-        },
-        {
-            fileId: 0,
-            point: { x: 49.5, y: 50.49 },
-        },
-        {
-            fileId: 0,
-            point: { x: 50.49, y: 49.5 },
-        },
-        {
-            fileId: 0,
-            point: { x: 50.49, y: 50.49 },
-        },
-    ],
-    setCursor2: [
-        {
-            fileId: 0,
-            point: { x: 0.0, y: 0.0 },
-        },
-        {
-            fileId: 0,
-            point: { x: 0.0, y: 99.0 },
-        },
-        {
-            fileId: 0,
-            point: { x: 99.0, y: 0.0 },
-        },
-        {
-            fileId: 0,
-            point: { x: 99.0, y: 99.0 },
-        },
-    ],
-    spatialProfileData: [
-        {
-            x: 50.0,
-            y: 50.0,
-            rawValuesFp32Length: { x: 400, y: 400 },
-            value: 1,
-            rawValuesPoint: {
-                x: {
-                    one: { idx: 202, value: 128 },
-                    two: { idx: 203, value: 63 },
-                    others: 0,
-                },
-                y: {
-                    one: { idx: 202, value: 128 },
-                    two: { idx: 203, value: 63 },
-                    others: 0,
-                },
-            },
-        },
-    ],
-    spatialProfileData2: [
-        {
-            rawValuesFp32Length: { x: 400, y: 400 },
-            value: 1,
-            rawValuesPoint: {
-                x: {
-                    one: { idx: 2, value: 128 },
-                    two: { idx: 3, value: 63 },
-                    others: 0,
-                },
-                y: {
-                    one: { idx: 2, value: 128 },
-                    two: { idx: 3, value: 63 },
-                    others: 0,
-                },
-            },
-        },
-        {
-            y: 99.0,
-            rawValuesFp32Length: { x: 400, y: 400 },
-            value: 0,
-            rawValuesPoint: {
-                x: {
-                    one: { idx: 398, value: 128 },
-                    two: { idx: 399, value: 63 },
-                    others: 0,
-                },
-                y: {
-                    one: { idx: 2, value: 128 },
-                    two: { idx: 3, value: 63 },
-                    others: 0,
-                },
-            },
-        },
-        {
-            x: 99.0,
-            y: 0.0,
-            rawValuesFp32Length: { x: 400, y: 400 },
-            value: 0,
-            rawValuesPoint: {
-                x: {
-                    one: { idx: 2, value: 128 },
-                    two: { idx: 3, value: 63 },
-                    others: 0,
-                },
-                y: {
-                    one: { idx: 398, value: 128 },
-                    two: { idx: 399, value: 63 },
-                    others: 0,
-                },
-            },
-        },
-        {
-            x: 99.0,
-            y: 99.0,
-            rawValuesFp32Length: { x: 400, y: 400 },
-            value: 1,
-            rawValuesPoint: {
-                x: {
-                    one: { idx: 398, value: 128 },
-                    two: { idx: 399, value: 63 },
-                    others: 0,
-                },
-                y: {
-                    one: { idx: 398, value: 128 },
-                    two: { idx: 399, value: 63 },
-                    others: 0,
-                },
-            },
-        },
-    ],
-    errorPoint: [
-        {
-            fileId: 0,
-            point: { x: 200.0, y: 200.0 },
-        },
-    ],
-};
+    };
+}
 
-describe('CURSOR_SPATIAL_PROFILE: if full resolution cursor spatial profiles are delivered correctly', () => {
+/** One SPATIAL_PROFILE_DATA, for the cursor of file 0 at the given pixel of channel 0, stokes 0. */
+function assertCursorMessage(response: CursorResponse, pixel: { x: number; y: number }): CARTA.SpatialProfileData {
+    expect(response.spatial.length).toEqual(1);
+    const message = response.spatial[0];
+    expect(message.fileId).toEqual(0);
+    expect(message.regionId).toEqual(0);
+    expect(message.x).toEqual(pixel.x);
+    expect(message.y).toEqual(pixel.y);
+    expect(message.channel).toEqual(0);
+    expect(message.stokes).toEqual(0);
+    expect(message.value).toEqual(pixelValue(pixel.x, pixel.y));
+    return message;
+}
+
+/**
+ * The x and y profiles through the pixel, over the requested ranges. The backend echoes the requested
+ * start, end and mip, even when it widened the range to decimate it.
+ */
+function assertProfiles(
+    message: CARTA.SpatialProfileData,
+    pixel: { x: number; y: number },
+    requests: { x: ProfileRequest; y: ProfileRequest }
+) {
+    expect(message.profiles.length).toEqual(2);
+    const expected = { x: row(pixel.y), y: column(pixel.x) };
+    (['x', 'y'] as const).forEach((coordinate) => {
+        const request = requests[coordinate];
+        const profile = spatialProfile(message, coordinate);
+        expect(profile.start).toEqual(request.start);
+        expect(profile.end).toEqual(request.end);
+        expect(profile.mip).toEqual(request.mip);
+        const expectedValues =
+            request.mip > 1
+                ? decimatedProfile(expected[coordinate], request.start, request.end, request.mip)
+                : expected[coordinate].slice(request.start, request.end);
+        assertSameValues(spatialProfileValues(profile), expectedValues);
+    });
+}
+
+describe('CURSOR_SPATIAL_PROFILE: Testing if cursor spatial profiles are delivered correctly', () => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
-        await msgController.connect(testServerUrl);
-    }, connectTimeout);
+        await msgController.connect(TEST_SERVER_URL);
+    }, CONNECTION_TIMEOUT);
 
     checkConnection();
 
-    let basepath: string;
-    test(`Get basepath and modify the directory path`, async () => {
-        let fileListResponse = await msgController.getFileList('$BASE', 0);
-        basepath = fileListResponse.directory;
-        assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+    test(`Get the base path and prefix the image directory with it`, async () => {
+        await assertBasePath([assertItem.openFile]);
     });
 
-    let regionHistogramData = [];
     test(
-        `Check OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms | `,
+        `OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${OPEN_FILE_TIMEOUT} ms`,
         async () => {
             msgController.closeFile(-1);
-            let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
-            let regionHistogramDataPromise = new Promise((resolve) => {
-                msgController.histogramStream.subscribe({
-                    next: (data) => {
-                        regionHistogramData.push(data);
-                        resolve(regionHistogramData);
-                    },
-                });
-            });
-            OpenFileResponse = await msgController.loadFile(assertItem.openFile);
-            let RegionHistogramData = await regionHistogramDataPromise;
+            const regionHistogramDataStream = Stream(CARTA.RegionHistogramData, 1);
+            const openFileAck = await msgController.loadFile(assertItem.openFile);
+            await regionHistogramDataStream;
 
-            expect(OpenFileResponse.success).toBe(true);
-            expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+            expect(openFileAck.success).toBe(true);
+            expect(openFileAck.fileInfo.name).toEqual(assertItem.openFile.file);
         },
-        openFileTimeout
+        OPEN_FILE_TIMEOUT
     );
 
+    // The backend reads the cursor value from the tiles or the image it has loaded, so the image is
+    // rendered first, as the frontend does
     test(
-        `Return RASTER_TILE_DATA(Stream) and check total length | `,
+        `RASTER_TILE_DATA should arrive within ${READ_FILE_TIMEOUT} ms`,
         async () => {
-            msgController.addRequiredTiles(assertItem.initTilesReq);
-            let RasterTileDataResponse = await Stream(CARTA.RasterTileData, assertItem.initTilesReq.tiles.length + 2);
-
-            msgController.setCursor(
-                assertItem.initSetCursor.fileId,
-                assertItem.initSetCursor.point.x,
-                assertItem.initSetCursor.point.y
-            );
-            let SpatialProfileDataResponse1 = await Stream(CARTA.SpatialProfileData, 1);
-
-            msgController.setSpatialRequirements(assertItem.initSpatialRequirements);
-            let SpatialProfileDataResponse2 = await Stream(CARTA.SpatialProfileData, 1);
-
-            expect(RasterTileDataResponse.length).toEqual(3); //RasterTileSync: start & end + 1 Tile returned
+            const rasterTileDataStream = Stream(CARTA.RasterTileData, assertItem.addTilesReq.tiles!.length + 2);
+            msgController.addRequiredTiles(assertItem.addTilesReq);
+            const rasterTileData = await rasterTileDataStream;
+            expect(rasterTileData.length).toEqual(assertItem.addTilesReq.tiles!.length + 2);
         },
-        readFileTimeout
+        READ_FILE_TIMEOUT
     );
 
-    assertItem.setCursor1.map((setCursor, index) => {
-        describe(`set cursor on {${assertItem.setCursor1[index].point.x}, ${assertItem.setCursor1[index].point.y}}`, () => {
-            let SpatialProfileDataTemp: any;
+    describe(`SET_CURSOR before any spatial requirements`, () => {
+        const cursor = assertItem.cursorBeforeRequirements;
+        let response: CursorResponse;
+
+        test(
+            `SET_CURSOR {${cursor.point.x}, ${cursor.point.y}} should return SPATIAL_PROFILE_DATA within ${CURSOR_TIMEOUT} ms`,
+            async () => {
+                const cursorResponse = collectCursorResponse(1);
+                msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
+                response = await cursorResponse;
+                assertOnlyRequested(response);
+            },
+            CURSOR_TIMEOUT + QUIET_TIME
+        );
+
+        test(`it should carry the value at pixel (${cursor.pixel.x}, ${cursor.pixel.y}) and no profiles`, () => {
+            const message = assertCursorMessage(response, cursor.pixel);
+            expect(message.profiles.length).toEqual(0);
+        });
+    });
+
+    describe(`SET_SPATIAL_REQUIREMENTS for x and y at full resolution`, () => {
+        const pixel = assertItem.cursorBeforeRequirements.pixel;
+        let response: CursorResponse;
+
+        test(
+            `should return SPATIAL_PROFILE_DATA for the current cursor within ${CURSOR_TIMEOUT} ms`,
+            async () => {
+                const cursorResponse = collectCursorResponse(1);
+                msgController.setSpatialRequirements(spatialRequirements(FULL_RESOLUTION));
+                response = await cursorResponse;
+                assertOnlyRequested(response);
+            },
+            CURSOR_TIMEOUT + QUIET_TIME
+        );
+
+        test(`it should carry row ${pixel.y} as the x profile and column ${pixel.x} as the y profile`, () => {
+            assertProfiles(assertCursorMessage(response, pixel), pixel, FULL_RESOLUTION);
+        });
+    });
+
+    assertItem.cursorsInImage.forEach((cursor) => {
+        describe(`SET_CURSOR {${cursor.point.x}, ${cursor.point.y}}`, () => {
+            let response: CursorResponse;
+
             test(
-                `SPATIAL_PROFILE_DATA should arrive within ${cursorTimeout} ms`,
+                `should return SPATIAL_PROFILE_DATA within ${CURSOR_TIMEOUT} ms`,
                 async () => {
-                    msgController.setCursor(setCursor.fileId, setCursor.point.x, setCursor.point.y);
-                    SpatialProfileDataTemp = await Stream(CARTA.SpatialProfileData, 1);
-                    SpatialProfileDataTemp = SpatialProfileDataTemp[0];
+                    const cursorResponse = collectCursorResponse(1);
+                    msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
+                    response = await cursorResponse;
+                    assertOnlyRequested(response);
                 },
-                cursorTimeout
+                CURSOR_TIMEOUT + QUIET_TIME
             );
 
-            test(`SPATIAL_PROFILE_DATA.value = ${assertItem.spatialProfileData[0].value}`, () => {
-                expect(SpatialProfileDataTemp.value).toEqual(assertItem.spatialProfileData[0].value);
-            });
-
-            test(`SPATIAL_PROFILE_DATA.x = ${assertItem.spatialProfileData[0].x} and SPATIAL_PROFILE_DATA.y = ${assertItem.spatialProfileData[0].y}`, () => {
-                expect(SpatialProfileDataTemp.x).toEqual(assertItem.spatialProfileData[0].x);
-                expect(SpatialProfileDataTemp.y).toEqual(assertItem.spatialProfileData[0].y);
-            });
-
-            test(`Length of rawValuesFp32 in x coordinate = ${assertItem.spatialProfileData[0].rawValuesFp32Length.x} and length of rawValuesFp32 in y coordinate = ${assertItem.spatialProfileData[0].rawValuesFp32Length.y}`, () => {
-                expect(SpatialProfileDataTemp.profiles.find((f) => f.coordinate === 'x').rawValuesFp32.length).toEqual(
-                    assertItem.spatialProfileData[0].rawValuesFp32Length.x
-                );
-                expect(SpatialProfileDataTemp.profiles.find((f) => f.coordinate === 'y').rawValuesFp32.length).toEqual(
-                    assertItem.spatialProfileData[0].rawValuesFp32Length.y
-                );
-            });
-
-            test(`Check rawValuesFp32[${assertItem.spatialProfileData[0].rawValuesPoint.x.one.idx}] and rawValuesFp32[${assertItem.spatialProfileData[0].rawValuesPoint.x.two.idx}] value in x coordinate`, () => {
-                SpatialProfileDataTemp.profiles
-                    .find((f) => f.coordinate === 'x')
-                    .rawValuesFp32.map((value, index) => {
-                        if (index === assertItem.spatialProfileData[0].rawValuesPoint.x.one.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData[0].rawValuesPoint.x.one.value);
-                        } else if (index === assertItem.spatialProfileData[0].rawValuesPoint.x.two.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData[0].rawValuesPoint.x.two.value);
-                        } else {
-                            expect(value).toEqual(assertItem.spatialProfileData[0].rawValuesPoint.x.others);
-                        }
-                    });
-            });
-
-            test(`Check rawValuesFp32[${assertItem.spatialProfileData[0].rawValuesPoint.y.one.idx}] and rawValuesFp32[${assertItem.spatialProfileData[0].rawValuesPoint.y.two.idx}] value in y coordinate`, () => {
-                SpatialProfileDataTemp.profiles
-                    .find((f) => f.coordinate === 'y')
-                    .rawValuesFp32.map((value, index) => {
-                        if (index === assertItem.spatialProfileData[0].rawValuesPoint.y.one.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData[0].rawValuesPoint.y.one.value);
-                        } else if (index === assertItem.spatialProfileData[0].rawValuesPoint.y.two.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData[0].rawValuesPoint.y.two.value);
-                        } else {
-                            expect(value).toEqual(assertItem.spatialProfileData[0].rawValuesPoint.y.others);
-                        }
-                    });
+            test(`it should be for pixel (${cursor.pixel.x}, ${cursor.pixel.y}), with row ${cursor.pixel.y} and column ${cursor.pixel.x} as its profiles`, () => {
+                assertProfiles(assertCursorMessage(response, cursor.pixel), cursor.pixel, FULL_RESOLUTION);
             });
         });
     });
 
-    assertItem.setCursor2.map((setCursor, index) => {
-        describe(`set cursor on {${assertItem.setCursor2[index].point.x}, ${assertItem.setCursor2[index].point.y}}`, () => {
-            let SpatialProfileDataTemp: any;
+    describe(`SET_CURSOR outside the image`, () => {
+        assertItem.cursorsOutsideImage.forEach((point) => {
             test(
-                `SPATIAL_PROFILE_DATA should arrive within ${cursorTimeout} ms`,
+                `SET_CURSOR {${point.x}, ${point.y}} should draw no message within ${QUIET_TIME} ms`,
                 async () => {
-                    msgController.setCursor(setCursor.fileId, setCursor.point.x, setCursor.point.y);
-                    SpatialProfileDataTemp = await Stream(CARTA.SpatialProfileData, 1);
-                    SpatialProfileDataTemp = SpatialProfileDataTemp[0];
+                    await assertNoResponse(() => msgController.setCursor(0, point.x!, point.y!), QUIET_TIME);
                 },
-                cursorTimeout
+                QUIET_TIME + CURSOR_TIMEOUT
             );
+        });
 
-            test(`SPATIAL_PROFILE_DATA.value = ${assertItem.spatialProfileData2[index].value}`, () => {
-                expect(SpatialProfileDataTemp.value).toEqual(assertItem.spatialProfileData2[index].value);
-            });
-
-            test(`Check rawValuesFp32[${assertItem.spatialProfileData2[index].rawValuesPoint.x.one.idx}] and rawValuesFp32[${assertItem.spatialProfileData2[index].rawValuesPoint.x.two.idx}] value in x coordinate`, () => {
-                SpatialProfileDataTemp.profiles
-                    .find((f) => f.coordinate === 'x')
-                    .rawValuesFp32.map((value, index2) => {
-                        if (index2 === assertItem.spatialProfileData2[index].rawValuesPoint.x.one.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData2[index].rawValuesPoint.x.one.value);
-                        } else if (index2 === assertItem.spatialProfileData2[index].rawValuesPoint.x.two.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData2[index].rawValuesPoint.x.two.value);
-                        } else {
-                            expect(value).toEqual(assertItem.spatialProfileData2[index].rawValuesPoint.x.others);
-                        }
-                    });
-            });
-
-            test(`Check rawValuesFp32[${assertItem.spatialProfileData2[index].rawValuesPoint.y.one.idx}] and rawValuesFp32[${assertItem.spatialProfileData2[index].rawValuesPoint.y.two.idx}] value in y coordinate`, () => {
-                SpatialProfileDataTemp.profiles
-                    .find((f) => f.coordinate === 'y')
-                    .rawValuesFp32.map((value, index2) => {
-                        if (index2 === assertItem.spatialProfileData2[index].rawValuesPoint.y.one.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData2[index].rawValuesPoint.y.one.value);
-                        } else if (index2 === assertItem.spatialProfileData2[index].rawValuesPoint.y.two.idx) {
-                            expect(value).toEqual(assertItem.spatialProfileData2[index].rawValuesPoint.y.two.value);
-                        } else {
-                            expect(value).toEqual(assertItem.spatialProfileData2[index].rawValuesPoint.y.others);
-                        }
-                    });
-            });
+        test(`the backend should still answer FILE_LIST_REQUEST`, async () => {
+            const fileListResponse = await msgController.getFileList(TEST_SUBDIRECTORY, 0);
+            expect(fileListResponse.success).toBe(true);
         });
     });
 
-    assertItem.errorPoint.map((setCursor, index) => {
-        describe(`set error point of cursor on {${setCursor.point.x}, ${setCursor.point.y}}`, () => {
-            test(
-                `SPATIAL_PROFILE_DATA should not return, no additional ICD message should be returned from the backend within 1000 ms`,
-                (done) => {
-                    msgController.setCursor(setCursor.fileId, setCursor.point.x, setCursor.point.y);
+    describe(`SET_CURSOR to the point the cursor is already at`, () => {
+        const cursor = assertItem.repeatedCursor;
 
-                    let receiveNumberCurrent = msgController.messageReceiving();
-                    setTimeout(() => {
-                        let receiveNumberLatter = msgController.messageReceiving();
-                        expect(receiveNumberCurrent).toEqual(receiveNumberLatter);
-                        done();
-                    }, 1000);
-                },
-                cursorTimeout
-            );
+        test(
+            `SET_CURSOR {${cursor.point.x}, ${cursor.point.y}} should return SPATIAL_PROFILE_DATA within ${CURSOR_TIMEOUT} ms`,
+            async () => {
+                const cursorResponse = collectCursorResponse(1);
+                msgController.setCursor(0, cursor.point.x!, cursor.point.y!);
+                const response = await cursorResponse;
+                assertOnlyRequested(response);
+                assertCursorMessage(response, cursor.pixel);
+            },
+            CURSOR_TIMEOUT + QUIET_TIME
+        );
 
-            test(`Backend is still alive`, async () => {
-                let BackendStatus = await msgController.getFileList(
-                    assertItem.filelist.directory,
-                    assertItem.filelist.filterMode
-                );
-                expect(BackendStatus).toBeDefined();
-                expect(BackendStatus.success).toBe(true);
-                expect(BackendStatus.directory).toContain('set_QA');
-            });
+        test(
+            `the same SET_CURSOR again should draw no message within ${QUIET_TIME} ms: the cursor has not moved`,
+            async () => {
+                await assertNoResponse(() => msgController.setCursor(0, cursor.point.x!, cursor.point.y!), QUIET_TIME);
+            },
+            QUIET_TIME + CURSOR_TIMEOUT
+        );
+    });
+
+    describe(`SET_SPATIAL_REQUIREMENTS for part of each axis`, () => {
+        const pixel = assertItem.repeatedCursor.pixel;
+        const requests = assertItem.partialRequirements;
+        let response: CursorResponse;
+
+        test(
+            `should return SPATIAL_PROFILE_DATA for the current cursor within ${CURSOR_TIMEOUT} ms`,
+            async () => {
+                const cursorResponse = collectCursorResponse(1);
+                msgController.setSpatialRequirements(spatialRequirements(requests));
+                response = await cursorResponse;
+                assertOnlyRequested(response);
+            },
+            CURSOR_TIMEOUT + QUIET_TIME
+        );
+
+        test(`the x profile should be pixels ${requests.x.start} to ${requests.x.end - 1} of row ${pixel.y}, the y profile pixels ${requests.y.start} to ${requests.y.end - 1} of column ${pixel.x}`, () => {
+            assertProfiles(assertCursorMessage(response, pixel), pixel, requests);
+        });
+    });
+
+    describe(`SET_SPATIAL_REQUIREMENTS at mip 2`, () => {
+        const pixel = assertItem.repeatedCursor.pixel;
+        const requests = assertItem.mipRequirements;
+        let response: CursorResponse;
+
+        test(
+            `should return SPATIAL_PROFILE_DATA for the current cursor within ${CURSOR_TIMEOUT} ms`,
+            async () => {
+                const cursorResponse = collectCursorResponse(1);
+                msgController.setSpatialRequirements(spatialRequirements(requests));
+                response = await cursorResponse;
+                assertOnlyRequested(response);
+            },
+            CURSOR_TIMEOUT + QUIET_TIME
+        );
+
+        // The image has no mipmap dataset, so the backend decimates the full-resolution profile
+        test(`each profile should hold the lowest and highest value of every block of 4 pixels, in order`, () => {
+            assertProfiles(assertCursorMessage(response, pixel), pixel, requests);
         });
     });
 
