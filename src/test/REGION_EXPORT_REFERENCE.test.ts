@@ -1,5 +1,5 @@
 import { CARTA } from 'carta-protobuf';
-import { TEST_SERVER_URL, READ_FILE_TIMEOUT } from './CommonHelpers';
+import { TEST_SERVER_URL, CONNECTION_TIMEOUT, READ_FILE_TIMEOUT } from './CommonHelpers';
 import { MessageController } from './MessageController';
 import { openFixtureImage } from './ScientificReferenceHelpers';
 import reference from './fixtures/exports.json';
@@ -36,7 +36,7 @@ describe.each(reference.regions)(
         beforeAll(async () => {
             await controller.connect(TEST_SERVER_URL);
             await openFixtureImage(file, 0);
-        }, READ_FILE_TIMEOUT);
+        }, CONNECTION_TIMEOUT + READ_FILE_TIMEOUT);
         afterAll(() => controller.closeConnection());
 
         const cases = [CARTA.RegionType.RECTANGLE, CARTA.RegionType.ELLIPSE].flatMap((regionType) =>
@@ -110,6 +110,11 @@ describe.each(reference.regions)(
             // rotation of the image axes. Today every export on the rotated ICRS cube prints the pixel
             // angle, 23 deg (113 deg for the DS9 ellipse). The test below pins those values, so any
             // change shows: when #1752 is fixed, delete it and unskip the Astropy angle test.
+            // The skipped test expects the Astropy reading, 53 deg, for all four shapes. That is the
+            // DS9 reading and the CRTF rotbox reading. From its source, CASA reads a CRTF ellipse
+            // angle differently (AnnEllipse.cc, WCEllipsoid.cc:523-529): it adds 90 deg and applies the
+            // angle in pixel space, without the image rotation, so it would draw 53 deg about 30 deg
+            // off. Settle which reader the CRTF ellipse follows on #1752 before unskipping the test.
             test.each(cases)(
                 '$shape in $name: world angle is the pixel angle today (CARTAvis/carta-backend#1752)',
                 async (format) => {

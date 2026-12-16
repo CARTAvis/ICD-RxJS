@@ -1,6 +1,12 @@
 import { CARTA } from 'carta-protobuf';
 import { filter, firstValueFrom, timeout } from 'rxjs';
-import { TEST_SERVER_URL, runFileName, READ_FILE_TIMEOUT, SAVE_FILE_TIMEOUT } from './CommonHelpers';
+import {
+    TEST_SERVER_URL,
+    runFileName,
+    CONNECTION_TIMEOUT,
+    READ_FILE_TIMEOUT,
+    SAVE_FILE_TIMEOUT,
+} from './CommonHelpers';
 import { MessageController } from './MessageController';
 import { openSavedImage, saveImage, imageShape, headerEntry } from './SaveImageHelpers';
 import { openFixtureImage, readReferenceTile } from './ScientificReferenceHelpers';
@@ -88,7 +94,7 @@ describe.each(cases.map((item, index) => ({ ...item, index })))(
                 await controller.connect(TEST_SERVER_URL);
                 saved = await saveCrop(`reference-${index}.fits`, channels, stokes, keepDegenerate);
             },
-            SAVE_FILE_TIMEOUT + 2 * READ_FILE_TIMEOUT
+            CONNECTION_TIMEOUT + SAVE_FILE_TIMEOUT + 2 * READ_FILE_TIMEOUT
         );
         afterAll(() => controller.closeConnection());
 
@@ -186,7 +192,7 @@ describe('Saved FITS with a channel stride', () => {
                 false
             );
         },
-        SAVE_FILE_TIMEOUT + 2 * READ_FILE_TIMEOUT
+        CONNECTION_TIMEOUT + SAVE_FILE_TIMEOUT + 2 * READ_FILE_TIMEOUT
     );
     afterAll(() => controller.closeConnection());
 
@@ -213,11 +219,14 @@ describe('Saved FITS with a channel stride', () => {
 describe('Flux density of an image with sheared pixels', () => {
     const { file: skewFile, fluxJy, incrementFluxJy } = reference.skew;
     let flux: number;
-    beforeAll(async () => {
-        await controller.connect(TEST_SERVER_URL);
-        await openFixtureImage(skewFile, 0);
-        flux = await fluxDensity(0, 0, 0, true);
-    }, 2 * READ_FILE_TIMEOUT);
+    beforeAll(
+        async () => {
+            await controller.connect(TEST_SERVER_URL);
+            await openFixtureImage(skewFile, 0);
+            flux = await fluxDensity(0, 0, 0, true);
+        },
+        CONNECTION_TIMEOUT + 2 * READ_FILE_TIMEOUT
+    );
     afterAll(() => controller.closeConnection());
 
     test('Uses the product of the CDELT and PC row lengths today (CARTAvis/carta-backend#1761)', () => {
