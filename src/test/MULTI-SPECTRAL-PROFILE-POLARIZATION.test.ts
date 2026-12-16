@@ -1,4 +1,5 @@
-import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
+import { checkProfile } from './PolarizationHelpers';
+import reference from './fixtures/polarization.json';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
@@ -130,46 +131,17 @@ describe.each(imageFormats('HH211_IQU'))('MULTI-SPECTRAL-PROFILE-POLARIZATION ($
                 expect(setRegionAckResponse.success).toEqual(true);
             });
 
-            // Channel means computed from finite FITS pixels in each rectangle.
-            const channels = [0, 1, 2, 3, 4];
-            test('Check the Iz spectral profile', async () => {
-                const request = assertItem.setSpectralRequirements[0];
-                const response = completeSpectralProfile(request);
-                msgController.setSpectralRequirements(request);
-                const profile = (await response).profiles[0];
-                expect(profile).toMatchObject({ coordinate: 'Iz', statsType: CARTA.StatsType.Mean });
-                const values = spectralProfileValues(profile);
-                expect(values).toHaveLength(5);
-                const expected = [
-                    0.000708858855247, 0.000911882512624, 0.00126024723198, 0.000687776084082, 0.000785533684287,
-                ];
-                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
-            });
-            test('Check the Qz spectral profile', async () => {
-                const request = assertItem.setSpectralRequirements[1];
-                const response = completeSpectralProfile(request);
-                msgController.setSpectralRequirements(request);
-                const profile = (await response).profiles[0];
-                expect(profile).toMatchObject({ coordinate: 'Qz', statsType: CARTA.StatsType.Mean });
-                const values = spectralProfileValues(profile);
-                expect(values).toHaveLength(5);
-                const expected = [
-                    -0.000122105260807, -2.33070959813e-5, -3.38547589479e-5, -3.42197998855e-6, -8.83032125466e-6,
-                ];
-                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
-            });
-            test('Check the Uz spectral profile', async () => {
-                const request = assertItem.setSpectralRequirements[2];
-                const response = completeSpectralProfile(request);
-                msgController.setSpectralRequirements(request);
-                const profile = (await response).profiles[0];
-                expect(profile).toMatchObject({ coordinate: 'Uz', statsType: CARTA.StatsType.Mean });
-                const values = spectralProfileValues(profile);
-                expect(values).toHaveLength(5);
-                const expected = [
-                    1.03258688371e-5, 1.09966202699e-5, -2.43632799533e-6, -1.22284928842e-5, 3.1310824961e-5,
-                ];
-                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
+            Object.entries(reference.qa.profiles).forEach(([coordinate, expected]) => {
+                test(`Check the ${coordinate} spectral profile`, async () => {
+                    // Preserve the incremental I, Q, U requirements before requesting derived profiles.
+                    const index = ['Iz', 'Qz', 'Uz'].indexOf(coordinate);
+                    const request = assertItem.setSpectralRequirements[index] ?? {
+                        fileId: 0,
+                        regionId: 1,
+                        spectralProfiles: [{ coordinate, statsTypes: [CARTA.StatsType.Mean] }],
+                    };
+                    await checkProfile(coordinate, expected, request);
+                });
             });
         });
         afterAll(() => msgController.closeConnection());
