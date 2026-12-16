@@ -11,9 +11,9 @@ on:
         required: true
         type: string
       icd_rxjs_ref:
-        description: 'ICD-RxJS branch or ref to use for workflow scripts and test stages'
+        description: 'ICD-RxJS branch or ref to use. Empty uses this run branch in ICD-RxJS or the default branch from another repository.'
         required: false
-        default: 'dev'
+        default: ''
         type: string
       stages:
         description: 'Stages to run, separated by spaces or commas, or "all". A stage is a file ICD_test_stages/<name>.tests'

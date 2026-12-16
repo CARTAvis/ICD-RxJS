@@ -23,6 +23,12 @@ function plan(selection, output) {
     });
 }
 
+for (const name of ['icd_run', 'icd_platform']) {
+    const input = workflow(name).on.workflow_call.inputs.icd_rxjs_ref;
+    assert.equal(input.default, '', `${name} should default to the current or default repository branch`);
+}
+console.log('Verified ICD-RxJS ref defaults for reusable workflows');
+
 const stages = readdirSync('ICD_test_stages')
     .filter((file) => file.endsWith('.tests'))
     .map((file) => file.slice(0, -'.tests'.length))

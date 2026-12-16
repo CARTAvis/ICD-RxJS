@@ -24,9 +24,9 @@ on:
         required: true
         type: string
       icd_rxjs_ref:
-        description: 'ICD-RxJS branch or ref to use for test scripts and actions'
+        description: 'ICD-RxJS branch or ref to use. Empty uses this run branch in ICD-RxJS or the default branch from another repository.'
         required: false
-        default: 'dev'
+        default: ''
         type: string
 
 permissions:
