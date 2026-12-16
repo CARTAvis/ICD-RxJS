@@ -22,7 +22,7 @@ Match WCS Reference
     Frontend <--[#red] Backend : <font color="red">2. OPEN_FILE_ACK [Check 1]</font>
     deactivate Backend
 
-    User -> Frontend: Set point or rectangle on source grid
+    User -> Frontend: Set point, rectangle or ellipse on source grid
     Frontend -> Backend : 3. SET_REGION (file 0)
     activate Backend
     Frontend <-- Backend : 4. SET_REGION_ACK
@@ -51,9 +51,9 @@ This test verifies cross-image spatial WCS mapping and backend ``matchedFrames``
 
 :red-text:`Check 1:` both files open with shapes ``16 × 16 × 7`` and ``16 × 16 × 8``.
 
-2. For four source points and two source rectangles (one inside the target grid and one clipped by its boundary), Frontend sets the region on file 0 (``SET_REGION``) and requests **SET_SPECTRAL_REQUIREMENTS** / **SET_STATS_REQUIREMENTS** on file 0 and file 1.
+2. For four source points, two source rectangles (one inside the target grid and one clipped by its boundary), and a circle, an ellipse and a tilted ellipse, Frontend sets the region on file 0 (``SET_REGION``) and requests **SET_SPECTRAL_REQUIREMENTS** / **SET_STATS_REQUIREMENTS** on file 0 and file 1.
 
-:red-text:`Check 2:` point profiles on file 1 match the nearest target pixel spectrum in ``matching.json``; rectangle counts, extrema, sums, and means on both files match the independent Astropy reprojections at every channel.
+:red-text:`Check 2:` point profiles on file 1 match the nearest target pixel spectrum in ``matching.json``; rectangle and ellipse counts, extrema, sums, and means on both files match the independent Astropy reprojections at every channel. The source and the target are separate tests for the ellipses: a backend that keeps the pixel angle of an ellipse, instead of turning it with the sky, fails only for the two non-circular ellipses on the target.
 
 3. After moving file 0 to channel 6 and subscribing to stats on file 1, Frontend sends **START_ANIMATION** over channels 0–5 with ``matchedFrames: { 1: { frameNumbers: [2.49, 2.51, NaN, 7.6, -0.6] } }``. The list has five entries for six frames, so offset 5 has none.
 

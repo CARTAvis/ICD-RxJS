@@ -19,9 +19,9 @@ import reference from './fixtures/matching.json';
 const controller = MessageController.Instance;
 const { NumPixels, Mean, Sum, Min, Max } = CARTA.StatsType;
 
-async function setRegion(regionType: CARTA.RegionType, controlPoints: CARTA.IPoint[]) {
+async function setRegion(regionType: CARTA.RegionType, controlPoints: CARTA.IPoint[], rotation = 0) {
     const regionId = 1;
-    await createRegion(0, { regionType, controlPoints, rotation: 0 }, regionId);
+    await createRegion(0, { regionType, controlPoints, rotation }, regionId);
     return regionId;
 }
 
@@ -56,6 +56,30 @@ async function initialStats(fileId: number, regionId: number) {
         statsConfigs: [{ coordinate: 'z', statsTypes: [NumPixels, Mean, Sum, Min, Max] }],
     });
     return response;
+}
+
+/** Compare the statistics of channel 0 and the sums of every channel with the Astropy reference. */
+async function checkRegion(
+    fileId: number,
+    regionId: number,
+    expected: (typeof reference.regions)[number]['images'][number]
+) {
+    const data = await initialStats(fileId, regionId);
+    expect(data.channel).toBe(0);
+    // Compared together, so that a failure shows whether the region is misplaced or only differs at its edge.
+    expect({
+        count: value(data, NumPixels),
+        sum: value(data, Sum),
+        minimum: value(data, Min),
+        maximum: value(data, Max),
+    }).toEqual({
+        count: expected.count,
+        sum: expected.sums[0],
+        minimum: expected.minimum,
+        maximum: expected.maximum,
+    });
+    expect(value(data, Mean)).toBeCloseTo(expected.means[0], 7);
+    expect(await spectrum(fileId, regionId, Sum)).toEqual(expected.sums);
 }
 
 describe('MATCH_WCS_REFERENCE: spatial WCS matching and matched animation frame rules', () => {
@@ -101,18 +125,35 @@ describe('MATCH_WCS_REFERENCE: spatial WCS matching and matched animation frame 
                 { x: size[0], y: size[1] },
             ]);
             for (const [fileId, expected] of perImage.entries()) {
-                const data = await initialStats(fileId, id);
-                expect(data.channel).toBe(0);
-                expect(value(data, NumPixels)).toBe(expected.count);
-                expect(value(data, Sum)).toBe(expected.sums[0]);
-                expect(value(data, Mean)).toBeCloseTo(expected.means[0], 7);
-                expect(value(data, Min)).toBe(expected.minimum);
-                expect(value(data, Max)).toBe(expected.maximum);
-                expect(await spectrum(fileId, id, Sum)).toEqual(expected.sums);
+                await checkRegion(fileId, id, expected);
             }
         },
         SET_REGION_TIMEOUT + 2 * SPECTRAL_PROFILE_TIMEOUT
     );
+
+    // Each image has its own test, so a failure shows whether the source or the rotated target is wrong.
+    // A circle looks the same at any angle. The other two fail on the target if the backend keeps the
+    // pixel angle of the source instead of turning the ellipse with the sky.
+    describe.each(reference.ellipses)('$name with radii $size and rotation $rotation', (ellipse) => {
+        test.each([
+            { fileId: 0, image: 'source' },
+            { fileId: 1, image: 'target, rotated by 30 degrees' },
+        ])(
+            'Statistics and spectral sums on the $image',
+            async ({ fileId }) => {
+                const id = await setRegion(
+                    CARTA.RegionType.ELLIPSE,
+                    [
+                        { x: ellipse.center[0], y: ellipse.center[1] },
+                        { x: ellipse.size[0], y: ellipse.size[1] },
+                    ],
+                    ellipse.rotation
+                );
+                await checkRegion(fileId, id, ellipse.images[fileId]);
+            },
+            SET_REGION_TIMEOUT + 2 * SPECTRAL_PROFILE_TIMEOUT
+        );
+    });
 
     test(
         'START_ANIMATION rounds, clamps, and skips NaN and short-list entries in matchedFrames',

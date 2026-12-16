@@ -40,6 +40,9 @@ def grid(target):
 NEAR_BAND = 4e-3
 MAX_COORDINATE = 400
 
+# The smallest distance of a pixel centre from the edge of an ellipse, as a part of its radius.
+ELLIPSE_BAND = 1e-2
+
 
 def rectangle(source, target, center, size, angle=0):
     # Project each target pixel centre back into the source rectangle. The
@@ -59,6 +62,19 @@ def rectangle(source, target, center, size, angle=0):
     if np.any(near & ~inside):
         raise ValueError(f"Pixel center outside the rectangle within casacore's near() band of an edge (center={center}, angle={angle})")
     return inside
+
+
+def ellipse(source, target, center, size, angle=0):
+    # CARTA's first ellipse radius is along +y, and the angle is counterclockwise.
+    y, x = np.indices(target.array_shape)
+    sx, sy = pixel_to_pixel(target, source, x, y)
+    dx, dy = sx - center[0], sy - center[1]
+    c, s = np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))
+    radius = np.hypot((c * dy - s * dx) / size[0], (c * dx + s * dy) / size[1])
+    # The backend may use a polygon for the ellipse, so no pixel centre may be close to its edge.
+    if np.any(np.abs(radius - 1) < ELLIPSE_BAND):
+        raise ValueError(f"Pixel center too close to the edge of the ellipse (center={center}, size={size}, angle={angle})")
+    return radius < 1
 
 
 def region(cube, mask):
@@ -93,8 +109,14 @@ def references(qa, fixtures, write):
         masks = [rectangle(source, wcs, center, size) for wcs in (source, target)]
         regions.append(dict(center=center, size=size,
                             images=[region(cube, mask) for cube, mask in zip(cubes, masks, strict=True)]))
+    ellipses = []
+    for name, size, angle in [("Circle", [3.2, 3.2], 0), ("Ellipse", [4.4, 1.6], 0), ("Tilted ellipse", [4.4, 1.6], 35)]:
+        center = [6.75, 6.5]  # off the pixel centres, so that a wrong angle also changes the sums
+        masks = [ellipse(source, wcs, center, size, angle) for wcs in (source, target)]
+        ellipses.append(dict(name=name, center=center, size=size, rotation=angle,
+                             images=[region(cube, mask) for cube, mask in zip(cubes, masks, strict=True)]))
     qa_data = qa_profiles(qa, hashes)
-    return dict(sha256=hashes, points=points, regions=regions, **qa_data)
+    return dict(sha256=hashes, points=points, regions=regions, ellipses=ellipses, **qa_data)
 
 
 def qa_profiles(qa, hashes):
