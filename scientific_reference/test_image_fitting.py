@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from scipy.stats import median_abs_deviation
 
-from image_fitting import BACKGROUND, SEEDS, SOURCES, component, fit, model, synthetic_image
+from image_fitting import BACKGROUNDS, SEEDS, SOURCES, component, fit, model, synthetic_image
 
 
 class ImageFittingTest(unittest.TestCase):
@@ -23,10 +23,10 @@ class ImageFittingTest(unittest.TestCase):
 
     def test_sources_and_background_uncertainty(self):
         for name, sources in SOURCES.items():
-            image = synthetic_image(sources, SEEDS[name]).data.astype(float)
+            image = synthetic_image(sources, SEEDS[name], BACKGROUNDS[name]).data.astype(float)
             valid = np.isfinite(image)
             self.assertEqual(valid.sum(), 1020)
-            result = fit(image, sources)
+            result = fit(image, sources, BACKGROUNDS[name])
             values = []
             for truth, fitted, truth_err in zip(
                 result["truth"], result["fit"], result["truthErrors"], strict=True
@@ -34,7 +34,7 @@ class ImageFittingTest(unittest.TestCase):
                 for key in ("x", "y", "amp", "major", "minor", "pa", "flux"):
                     self.assertLessEqual(abs(fitted[key] - truth[key]), 3 * truth_err[key])
                 values.extend(fitted[k] for k in ("x", "y", "amp", "major", "minor", "pa"))
-            self.assertLessEqual(abs(result["offset"] - BACKGROUND), 3 * result["offsetTruthError"])
+            self.assertLessEqual(abs(result["offset"] - BACKGROUNDS[name]), 3 * result["offsetTruthError"])
             # Cross-check the covariance by projecting the constant column off the
             # source derivatives, computed independently with central differences.
             p = np.array([*values, result["offset"]])

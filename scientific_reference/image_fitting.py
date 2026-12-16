@@ -14,13 +14,16 @@ from fixture_checks import first_difference, fixture_json
 
 Y, X = np.indices((32, 32))
 BEAM = (3, 2)  # FWHM in square, one-arcsecond pixels
-BACKGROUND = 1.5
 NOISE_SIGMA = 0.01
-SEEDS = {"single": 138, "blend": 139}
+SEEDS = {"single": 138, "blend": 139, "zero-background": 140}
+# Background in Jy/beam. The frontend starts the fit with a background offset of 0, so one image has
+# its background there.
+BACKGROUNDS = {"single": 1.5, "blend": 1.5, "zero-background": 0.0}
 # Zero-based x, y, peak Jy/beam, major and minor FWHM in pixels, PA in degrees.
 SOURCES = {
     "single": [[15.25, 16.75, 4, 7, 4, 32]],
     "blend": [[12.25, 14.5, 4, 8, 4, 118], [18.5, 17.25, 3, 7, 3.5, 48]],
+    "zero-background": [[15.25, 16.75, 4, 7, 4, 32]],
 }
 
 
@@ -35,9 +38,9 @@ def model(parameters):
     return image
 
 
-def synthetic_image(sources, seed=138):
+def synthetic_image(sources, seed=138, background=1.5):
     noise = np.random.default_rng(seed).normal(0, NOISE_SIGMA, X.shape)
-    image = model(np.r_[np.ravel(sources), BACKGROUND]) + noise
+    image = model(np.r_[np.ravel(sources), background]) + noise
     image[[0, 15, 18, 30], [1, 14, 20, 31]] = np.nan
     hdu = fits.PrimaryHDU(image.astype(np.float32))
     hdu.header.update(CTYPE1="RA---SIN", CTYPE2="DEC--SIN", CRVAL1=45., CRVAL2=20.,
@@ -72,10 +75,10 @@ def beam_errors(params, noise):
                 minor=width_error[1], pa=np.rad2deg(angle), flux=flux_error)
 
 
-def fit(image, sources):
+def fit(image, sources, background=1.5):
     valid = np.isfinite(image)
     start = np.array(sources) + [0.4, -0.3, -0.2, 0.3, -0.2, 4]
-    result = least_squares(lambda p: (model(p) - image)[valid], np.r_[start.ravel(), 1.4],
+    result = least_squares(lambda p: (model(p) - image)[valid], np.r_[start.ravel(), background - 0.1],
                            jac="cs", method="trf", ftol=1e-13, xtol=1e-13, gtol=1e-13)
     if not result.success:
         raise RuntimeError(result.message)
@@ -104,7 +107,7 @@ def fit(image, sources):
     points += list(zip(*np.where(~valid)[::-1]))
     samples = [dict(x=int(x), y=int(y), model=predicted[y, x] if valid[y, x] else None,
                     residual=image[y, x]-predicted[y, x] if valid[y, x] else None) for x, y in points]
-    return dict(truth=[component(row) for row in sources], background=BACKGROUND,
+    return dict(truth=[component(row) for row in sources], background=background,
                 fit=[component(row) for row in fitted], errors=[beam_errors(row, noise) for row in fitted],
                 truthErrors=truth_errors, offset=result.x[-1],
                 offsetError=np.sqrt(covariance[-1, -1]),
@@ -121,7 +124,7 @@ def main():
     cases = []
     for name, sources in SOURCES.items():
         path = args.fixtures / f"fitting-{name}.fits"
-        source = synthetic_image(sources, SEEDS[name])
+        source = synthetic_image(sources, SEEDS[name], BACKGROUNDS[name])
         if args.write:
             source.writeto(path, overwrite=True)
         image, header = fits.getdata(path, header=True)
@@ -132,7 +135,7 @@ def main():
             elif header[key] != value:
                 raise ValueError(f"{path}: incorrect {key}")
         cases.append(dict(file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                          **fit(image.astype(float), sources)))
+                          **fit(image.astype(float), sources, BACKGROUNDS[name])))
     output = args.fixtures / "image-fitting.json"
     serialized = fixture_json(cases)
     if args.write:
