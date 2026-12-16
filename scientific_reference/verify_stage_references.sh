@@ -10,6 +10,7 @@
 set -euo pipefail
 
 VERIFIED_STAGES=(
+    contour
     cube_histogram
     cursor
     image_fitting
@@ -77,6 +78,9 @@ stages=$(parse_stages "$stages_json")
 checked=0
 for stage in $stages; do
     case "$stage" in
+        contour)
+            python scientific_reference/contours.py --check "$fixtures_dir"
+            ;;
         cube_histogram)
             python scientific_reference/cube_histogram.py --check \
                 "$qa_dir/supermosaic.10.fits" "$fixtures_dir/supermosaic-cube-histogram.json"

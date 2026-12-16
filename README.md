@@ -92,6 +92,7 @@ python3.13 -m venv /tmp/icd-reference-venv
 source /tmp/icd-reference-venv/bin/activate
 python -m pip install -r scientific_reference/requirements.txt
 python -m unittest discover -s scientific_reference
+python scientific_reference/contours.py --check src/test/fixtures
 python scientific_reference/cube_histogram.py --check \
   /path/to/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
 for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics region-profiles saved-crop; do
@@ -115,7 +116,7 @@ Use `--write` to regenerate a fixture after an intentional reference or input ch
 - **Spatial profiles and raster tiles (`CURSOR_SPATIAL_REFERENCE`, `RASTER_TILE_REFERENCE`):** `spatial-raster.fits` (517 × 19 synthetic gradient) and `spatial-raster-tall.fits` (19 × 260 synthetic gradient for `y = 0, 1` and partial bottom tiles) are staged automatically via `openFixtureImage`. `CURSOR_SPATIAL_REFERENCE` tests full, finite edge, partial-slice (`mip = 1` non-zero `start`/`end`), and decimated cursor profiles (`2*mip` min/max blocks), plus line/polyline spatial profiles (checking `setRegion`/header/length on all cuts, with pixel checks on the 6 cuts affected by `CARTAvis/carta-backend#1750` including oblique width 1 isolated into `test.skip`). `RASTER_TILE_REFERENCE` checks uncompressed and ZFP-compressed downsampled tiles across computed mip layers (`4, 2, 1` on `517 × 19`; `2, 1` on `19 × 260`). Uncompressed tiles compare float32 values and NaN masks exactly; ZFP tiles request precision 20 (`carta-backend` may raise `compressionQuality` above 20 when the compression ratio is high, logged at test teardown, within `0.01 K` absolute tolerance) and compile `scientific_reference/decode_zfp.c` with `cc` using `ZFP_PREFIX` or `pkg-config --cflags --libs zfp` (failing with `"ZFP decoder unavailable"` if `libzfp` is missing).
 - **Polarization spectra and vector overlays:** NaN masks compare exactly, angles modulo 180° within `2e-5`°, and other values within `1e-10` absolute plus `2e-6` relative error. The `I` gate is enabled for `fractional` or when thresholding on `I`; otherwise PA is masked by the (possibly fractional/thresholded) linear polarization intensity. Partial-block averaging with finite pixels is covered by `mip=3` and `mip=4` (1-pixel-wide SSE right-edge block) on the synthetic 5 × 4 plane (`partialBlocks`, `partialBlocksMip4`), and synthetic spectral profiles use an asymmetric 3 × 2 rectangle (`x = 0..2, y = 0..1`). Zero intensity with non-zero polarization produces `±inf` in the backend and is disallowed in JSON fixtures.
 
-See the Sphinx test docs under `docs/source/` (`per_cube_histogram.rst`, `cursor_profiles.rst`, `moments_generator.rst`, `pv_generator.rst`, `region_statistics.rst`, `region_data.rst`, `region_spectral_profiles.rst`, `save_image.rst`, `image_fitting.rst`, `match_wcs_reference.rst`, `match_spectral.rst`, `vector_overlay.rst`, `multi_spectral_profile.rst`, `tile_data_request.rst`) for per-test message flows and checked fields.
+See the Sphinx test docs under `docs/source/` (`contour.rst`, `per_cube_histogram.rst`, `cursor_profiles.rst`, `moments_generator.rst`, `pv_generator.rst`, `region_statistics.rst`, `region_data.rst`, `region_spectral_profiles.rst`, `save_image.rst`, `image_fitting.rst`, `match_wcs_reference.rst`, `match_spectral.rst`, `vector_overlay.rst`, `multi_spectral_profile.rst`, `tile_data_request.rst`) for per-test message flows and checked fields.
 
 ### Complete moment maps, PV cuts and previews
 
@@ -165,6 +166,18 @@ A failing ICD check reports how many pixels differ and the coordinates of the fi
 - Some passing checks copy a backend bug on purpose, and fail when it is fixed: the `median_coord`
   maps (`CARTAvis/carta-backend#1740`, casacore's running sum and integer-channel index) and the
   previews rebinned in xy (`CARTAvis/carta-backend#1754`). Regenerate the fixture with the fix.
+
+### Synthetic contour references
+
+The contour stage uses five committed FITS images (`contour-ramp.fits`, `contour-masked.fits`, `contour-ramp-vertical.fits`, `contour-ramp-reversed.fits` at 20 × 16, and `contour-peak.fits` at 21 × 17), staged automatically via `openFixtureImage`:
+
+```shell
+npm test src/test/CONTOUR_REFERENCE.test.ts
+```
+
+Run `python scientific_reference/contours.py --write src/test/fixtures` to regenerate the images and JSON. The checker reads the FITS pixels with Astropy, verifies them against the analytic images, and recomputes crossings with NumPy. Pixel centers start at `(0.5, 0.5)`. A NaN band divides `masked` into two open paths that follow the finite edges of the mask, both before and after separable NaN-renormalizing `GaussianBlur` 3 and partial-block `BlockAverage` 2; tracing NaNs as `-FLT_MAX` along mask edges documents current backend behavior rather than an analytic contour. The odd-sized `peak` produces single simple closed loops at levels `(13.25, 32.35, 65)` (chosen to avoid exact grid ties) under `NoSmoothing`, `GaussianBlur` 3, and `BlockAverage` 2, 3, and 4 (covering incomplete edge blocks and vector block paths), with `peak_paths()` rejecting NaNs, exact grid ties, and disconnected/non-simple loops. `contour-ramp` (`3x + 2`, rising with x) starts its path on the top edge and the path of `masked` below its NaN band (rows 9–15) starts on the right edge; `contour-ramp-vertical.fits` (`3(15 - y) + 2`, falling with y) starts its path on the left edge; `contour-ramp-reversed.fits` (`3(19 - x) + 2`, falling with x) starts on the bottom edge and is isolated in `test.skip` until `CARTAvis/carta-backend#1753` (`Contouring.cc:54-56`, mirrored first vertex) is fixed.
+
+Paths may arrive in any order or direction, and loops may start at any vertex. Adjacent vertices must stay connected. Allow `1e-5` pixel for float32 arithmetic and at most half a grid step more for compressed coordinates at `1/4` or `1/8` pixel spacing. Builds with contour compression disabled use the float32 bound.
 
 ## Documentation
 
