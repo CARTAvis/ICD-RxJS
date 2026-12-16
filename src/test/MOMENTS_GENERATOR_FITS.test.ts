@@ -1,8 +1,14 @@
+import { assertMomentCoordinates, reopenFits, SAVED_IMAGE_FILE_ID } from './ScientificWcsHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
+import reference from './fixtures/moment-maps.json';
+import smallMap from './fixtures/small-moment-map.json';
+import { assertDispersionVariance, assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 import { execSync } from 'child_process';
+import { filter, firstValueFrom, timeout } from 'rxjs';
+import { spectralProfileValues } from './CursorHelpers';
 
 let testServerUrl = config.serverURL0;
 let testSubdirectory = config.path.QA;
@@ -31,7 +37,7 @@ let assertItem: AssertItem = {
     },
     openFile: {
         directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
+        file: reference.source.file,
         hdu: '',
         fileId: setFileId,
         renderMode: CARTA.RenderMode.RASTER,
@@ -41,10 +47,7 @@ let assertItem: AssertItem = {
         regionId: -1,
         regionInfo: {
             regionType: CARTA.RegionType.RECTANGLE,
-            controlPoints: [
-                { x: 218, y: 218.0 },
-                { x: 200.0, y: 200.0 },
-            ],
+            controlPoints: [reference.center, reference.size],
             rotation: 0,
         },
     },
@@ -59,9 +62,9 @@ let assertItem: AssertItem = {
         axis: CARTA.MomentAxis.SPECTRAL,
         mask: CARTA.MomentMask.Include,
         moments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        pixelRange: { min: 0.1, max: 1.0 },
-        spectralRange: { min: 73, max: 114 },
-        restFreq: 230538000000,
+        pixelRange: reference.pixelRange,
+        spectralRange: reference.spectralRange,
+        restFreq: reference.restFrequency,
     },
     imageDataLength: [72560, 72480, 59320, 67560, 74128, 32720, 68424, 72080, 70576, 67496, 32752, 76904, 61848],
     imageDataLength_ubuntu: [72553, 72476, 59320, 67554, 74127, 32719, 68420, 72076, 70573, 67495, 32746, 76902, 61846],
@@ -142,15 +145,35 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
             );
 
             test(
-                `Set region`,
+                'Set region and compare its complete spectral sum with the FITS reference',
                 async () => {
-                    let SetRegionAck = await msgController.setRegion(
+                    const region = await msgController.setRegion(
                         assertItem.setRegion.fileId,
                         assertItem.setRegion.regionId,
                         assertItem.setRegion.regionInfo
                     );
+                    expect(region.success).toBe(true);
+                    expect(region.regionId).toEqual(assertItem.setSpectralRequirements.regionId);
+                    const completedProfile = firstValueFrom(
+                        msgController.spectralProfileStream.pipe(
+                            filter(
+                                (data) =>
+                                    data.fileId === setFileId &&
+                                    data.regionId === region.regionId &&
+                                    data.progress === 1
+                            ),
+                            timeout(regionTimeout * 10)
+                        )
+                    );
                     msgController.setSpectralRequirements(assertItem.setSpectralRequirements);
-                    let spectralProfileDataResponse = await Stream(CARTA.SpectralProfileData, 1);
+                    const data = await completedProfile;
+                    expect(data.profiles).toHaveLength(1);
+                    expect(data.profiles[0]).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.Sum });
+                    const values = spectralProfileValues(data.profiles[0]);
+                    expect(values).toHaveLength(reference.regionSum.length);
+                    reference.regionSum.forEach((expected, channel) => {
+                        assertReferencePixel(values[channel], expected, `Region spectral sum at channel ${channel}`);
+                    });
                 },
                 regionTimeout * 10
             );
@@ -296,6 +319,101 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
                 });
             });
         });
+
+        test.each(
+            assertItem.momentRequest.moments.map((moment, index) => ({ moment, index, name: momentName[index] }))
+        )(
+            'Moment map pixels agree with the FITS reference ($name)',
+            async ({ index, moment, name }) => {
+                const { width, height, values } = await readReferenceTile(
+                    msgController,
+                    momentResponse.openFileAcks[index].fileId
+                );
+                expect(width).toEqual(reference.size.x + 1);
+                expect(height).toEqual(reference.size.y + 1);
+                for (const sample of reference.samples) {
+                    if (moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
+                        if (sample.singleChannel) continue;
+                        assertDispersionVariance(
+                            values[sample.y * width + sample.x],
+                            sample.values[moment],
+                            sample.values[CARTA.Moment.INTENSITY_WEIGHTED_COORD],
+                            `Moment ${name} at (${sample.x}, ${sample.y})`
+                        );
+                        continue;
+                    }
+                    assertReferencePixel(
+                        values[sample.y * width + sample.x],
+                        sample.values[moment],
+                        `Moment ${name} at (${sample.x}, ${sample.y})`
+                    );
+                }
+            },
+            readFileTimeout
+        );
+
+        // CARTAvis/carta-backend#1740: single-channel spectra return a small finite dispersion instead of NaN.
+        test.skip(
+            'Weighted dispersion masks single-channel pixels (CARTAvis/carta-backend#1740)',
+            async () => {
+                const index = assertItem.momentRequest.moments.indexOf(
+                    CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD
+                );
+                const { width, values } = await readReferenceTile(
+                    msgController,
+                    momentResponse.openFileAcks[index].fileId
+                );
+                for (const sample of reference.samples.filter((entry) => entry.singleChannel)) {
+                    assertReferencePixel(
+                        values[sample.y * width + sample.x],
+                        null,
+                        `Moment weighted_dispersion_coord at (${sample.x}, ${sample.y})`
+                    );
+                }
+            },
+            readFileTimeout
+        );
+
+        test.each([
+            { name: 'include', mask: CARTA.MomentMask.Include, rows: smallMap.rows },
+            { name: 'exclude', mask: CARTA.MomentMask.Exclude, rows: smallMap.excludedRows },
+            { name: 'no mask', mask: CARTA.MomentMask.None, rows: smallMap.unmaskedRows },
+        ])(
+            'The complete integrated moment map agrees with FITS ($name)',
+            async ({ mask, rows }) => {
+                const region = await msgController.setRegion(setFileId, -1, {
+                    regionType: CARTA.RegionType.RECTANGLE,
+                    controlPoints: [smallMap.center, smallMap.size],
+                });
+                expect(region.success).toBe(true);
+                const result = await msgController.requestMoment({
+                    ...assertItem.momentRequest,
+                    mask,
+                    regionId: region.regionId,
+                    moments: [CARTA.Moment.INTEGRATED_OF_THE_SPECTRUM],
+                    spectralRange: smallMap.spectralRange,
+                    pixelRange: smallMap.pixelRange,
+                    restFreq: smallMap.restFrequency,
+                });
+                expect(result.success).toBe(true);
+                expect(result.openFileAcks).toHaveLength(1);
+                const ack = result.openFileAcks[0];
+                await assertMomentCoordinates(ack, smallMap.coordinates);
+                if (mask === CARTA.MomentMask.Include) {
+                    const saved = await reopenFits(ack, 'small-moment-map', SAVED_IMAGE_FILE_ID);
+                    await assertMomentCoordinates(saved, smallMap.coordinates);
+                }
+                const { width, height, values } = await readReferenceTile(msgController, result.openFileAcks[0].fileId);
+                expect(height).toEqual(rows.length);
+                expect(width).toEqual(rows[0].length);
+                rows.forEach((row, y) =>
+                    row.forEach((expected, x) =>
+                        assertReferencePixel(values[y * width + x], expected, `Integrated moment at (${x}, ${y})`)
+                    )
+                );
+            },
+            momentTimeout
+        );
 
         afterAll(() => msgController.closeConnection());
     });

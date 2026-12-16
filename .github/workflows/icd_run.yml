@@ -31,6 +31,7 @@ jobs:
     outputs:
       stages: ${{ steps.plan.outputs.stages }}
       platforms: ${{ steps.plan.outputs.platforms }}
+      reference_platform: ${{ steps.plan.outputs.reference_platform }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -38,6 +39,7 @@ jobs:
           sparse-checkout: |
             .github
             ICD_test_stages
+            scientific_reference
 
       - name: Pick stages and platforms
         id: plan
@@ -62,6 +64,7 @@ jobs:
     uses: ./.github/workflows/icd_platform.yml
     with:
       platform: ${{ toJSON(matrix.platform) }}
+      verify_references: ${{ matrix.platform.os_version == needs.plan.outputs.reference_platform }}
       stages: ${{ needs.plan.outputs.stages }}
       carta_backend_branch: ${{ inputs.carta_backend_branch }}
 
@@ -89,4 +92,5 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           STAGES: ${{ needs.plan.outputs.stages }}
           PLATFORMS: ${{ needs.plan.outputs.platforms }}
+          REFERENCE_PLATFORM: ${{ needs.plan.outputs.reference_platform }}
         run: bash .github/scripts/summarize_icd_run.sh

@@ -26,6 +26,7 @@ ICD Test Cases
    match_spatial
    match_spectral
    match_stats
+   match_wcs_reference
    moments_generator
    multi_spectral_profile
    open_file

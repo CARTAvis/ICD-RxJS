@@ -231,7 +231,7 @@ See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CUR
 This test verifies cursor spectral profiles of the same 640 x 800 x 25 cube in two formats,
 ``M17_SWex.image`` and ``M17_SWex.hdf5``. The backend reads a CASA image channel by channel, but an
 HDF5 file from the dataset the converter stores with the spectral axis first, so the two are separate
-paths which have to give the same profile. The expected values were read from ``M17_SWex.fits``.
+paths which have to give the same profile. The expected values are read from ``src/test/fixtures/cursor-profiles.json``, generated from ``M17_SWex.fits``.
 
 Each file is opened in turn, as file 0 after **CLOSE_FILE**, and goes through these steps:
 
@@ -307,3 +307,16 @@ Each file is opened in turn, as file 0 after **CLOSE_FILE**, and goes through th
        z:  [NaN, NaN, -0.00118628004565835, -0.0067349644377827644, 0.006951151881366968]
        Qz: [NaN, NaN, 0.003923092968761921, 0.00012125656940042973, -0.004181644879281521]
        Uz: [NaN, NaN, 3.524100247886963e-05, -0.008856683038175106, -0.007101964205503464]
+
+CURSOR_SPATIAL_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CURSOR_SPATIAL_REFERENCE.test.ts>`__.
+
+This test verifies cursor and line/polyline spatial profiles on the synthetic 517 × 19 gradient image (``src/test/fixtures/spatial-raster.fits``) against NumPy references in ``src/test/fixtures/spatial-raster.json``.
+
+1. Frontend opens ``spatial-raster.fits`` via ``openFixtureImage`` (checking shape ``517 × 19``) and reconnects cleanly for each case.
+2. For nine cursor cases (mips ``1, 2, 4``; full profiles from ``start = 0``, plus partial slices ``x: 3..514``, ``y: 3..16`` at mip 2 and ``x: 5..300``, ``y: 2..15`` at mip 1), Frontend sends **SET_CURSOR** and **SET_SPATIAL_REQUIREMENTS** and compares the returned ``x``/``y`` profiles (including ``2*mip`` min/max decimation and all-NaN blocks) byte-for-byte with NaN matching.
+3. For line and polyline cuts (horizontal widths 1/3/5, oblique widths 1/3/5, vertical widths 1/3, polyline widths 1/3), Frontend creates the region via **SET_REGION** and requests **SET_SPATIAL_REQUIREMENTS** (`coordinate = "x"`).
+
+:red-text:`Check 1:` all cursor profiles match ``spatial-raster.json`` exactly, and all line/polyline cuts return matching ``start``, ``end``, ``lineAxis``, and sample count; the 4 unaffected cuts match their samples exactly, and exact sample comparisons on the 6 cuts affected by ``CARTAvis/carta-backend#1750`` are isolated into ``test.skip``.

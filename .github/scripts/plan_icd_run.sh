@@ -5,7 +5,8 @@
 # Reads STAGES and PLATFORMS from the environment: names separated by spaces or commas, or "all".
 # A stage is a file ICD_test_stages/<name>.tests, and a platform an os_version in
 # .github/icd_platforms.json. Run from the root of ICD-RxJS. Writes `stages` (a JSON array of
-# names) and `platforms` (a JSON array of icd_platforms.json entries) to $GITHUB_OUTPUT, and a
+# names), `platforms` (selected entries), and `reference_platform` (first Linux platform or empty)
+# to $GITHUB_OUTPUT, and a
 # summary to $GITHUB_STEP_SUMMARY, when they are set. Exits non-zero on an unknown or empty choice.
 
 set -euo pipefail
@@ -64,6 +65,13 @@ echo "Platforms: $(jq -c '[.[].os_version]' <<< "$platforms_json")"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "stages=$stages_json" >> "$GITHUB_OUTPUT"
     echo "platforms=$platforms_json" >> "$GITHUB_OUTPUT"
+    # Each Linux host can read the same QA images. Select one in dispatch order only when
+    # at least one selected stage has scientific reference checks.
+    reference_platform=""
+    if bash scientific_reference/verify_stage_references.sh --has-stage "$stages_json"; then
+        reference_platform=$(jq -r 'first(.[] | select(.os == "linux") | .os_version) // ""' <<< "$platforms_json")
+    fi
+    echo "reference_platform=$reference_platform" >> "$GITHUB_OUTPUT"
 fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {

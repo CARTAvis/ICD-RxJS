@@ -1,3 +1,6 @@
+import { assertPvCoordinates, reopenFits, SAVED_IMAGE_FILE_ID } from './ScientificWcsHelpers';
+import reference from './fixtures/vertical-pv.json';
+import { assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, requestTilePair, Stream } from './MyClient';
@@ -215,6 +218,66 @@ describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) =
                 expect(SpatialProfileDataResponse2[0].value).toEqual(-0.0035615740343928337);
             });
         });
+
+        test.each([{ aperture: 1 }, { aperture: 3 }])(
+            'Vertical PV cut of width $aperture preserves the channel-dependent NaN boundary',
+            async ({ aperture }) => {
+                const fileId = openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: reference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({ fileId, regionId: region.regionId, width: aperture });
+                expect(response.success).toBe(true);
+                const { width, height, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                assertPvCoordinates(response.openFileAck, reference.coordinates, false);
+                if (aperture === 1 && openFile.file === reference.source.file) {
+                    const saved = await reopenFits(response.openFileAck, 'vertical-pv', SAVED_IMAGE_FILE_ID);
+                    assertPvCoordinates(saved, reference.coordinates, false);
+                }
+                expect(height).toEqual(reference.rows.length);
+                expect(width).toEqual(reference.rows[0].length);
+                if (aperture === 1) {
+                    for (const [channel, row] of reference.rows.entries()) {
+                        for (const [offset, expected] of row.entries()) {
+                            assertReferencePixel(
+                                values[channel * width + offset],
+                                expected,
+                                `Vertical PV at (${offset}, ${channel})`
+                            );
+                        }
+                    }
+                }
+            },
+            PVTimeout
+        );
+
+        // CARTAvis/carta-backend#1750: the averaging width runs along the vertical cut rather than across it.
+        test.skip(
+            'Vertical PV cut of width 3 averages across the cut (CARTAvis/carta-backend#1750)',
+            async () => {
+                const fileId = openFile.fileId;
+                const region = await msgController.setRegion(fileId, -1, {
+                    regionType: CARTA.RegionType.LINE,
+                    controlPoints: reference.points,
+                });
+                expect(region.success).toBe(true);
+                const response = await msgController.requestPV({ fileId, regionId: region.regionId, width: 3 });
+                expect(response.success).toBe(true);
+                const { width, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
+                for (const [channel, row] of reference.wideRows.entries()) {
+                    for (const [offset, expected] of row.entries()) {
+                        assertReferencePixel(
+                            values[channel * width + offset],
+                            expected,
+                            `Vertical PV (width 3) at (${offset}, ${channel})`
+                        );
+                    }
+                }
+            },
+            PVTimeout
+        );
 
         afterAll(() => msgController.closeConnection());
     });

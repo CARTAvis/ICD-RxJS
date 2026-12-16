@@ -238,3 +238,15 @@ tiles at the new position when they are requested later.
    Check 6 is asserted per file_id rather than by order of arrival. The backend currently handles
    the two messages one after the other, but that is not part of the interface, so the test only
    requires that each image ends up with a complete and correctly tagged tile group.
+
+RASTER_TILE_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/RASTER_TILE_REFERENCE.test.ts>`__.
+
+This test verifies block-mean tile downsampling across all mip layers of two synthetic gradients, ``src/test/fixtures/spatial-raster.fits`` (517 × 19; mips ``4, 2, 1``, with tiles at ``x = 0..2``) and ``src/test/fixtures/spatial-raster-tall.fits`` (19 × 260; mips ``2, 1``, with tiles at ``y = 0`` and ``y = 1``, the latter a 19 × 4 partial bottom edge), nine tiles in all, for both uncompressed (`NONE`) and ZFP (`ZFP`, precision 20) tile compression against ``src/test/fixtures/spatial-raster.json``.
+
+1. For `ZFP`, ``beforeAll`` compiles ``scientific_reference/decode_zfp.c`` against ``libzfp`` in a temporary directory.
+2. Frontend opens ``spatial-raster.fits`` as file 0 and ``spatial-raster-tall.fits`` as file 1 via ``openFixtureImage`` (checking shapes ``517 × 19`` and ``19 × 260``), then requests each tile in `reference.tiles` (file 0) and `reference.tallTiles` (file 1) via **ADD_REQUIRED_TILES** (``tiles = [(layer << 24) | (y << 12) | x]``).
+
+:red-text:`Check 1:` start/end ``RASTER_TILE_DATA`` sync markers, tile dimensions, and NaN masks match; uncompressed tiles match the float32 NumPy reference exactly, and ZFP-decoded tiles match within ``0.01 K`` (measured max error ``0.0088 K``).

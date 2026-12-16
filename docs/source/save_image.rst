@@ -274,3 +274,20 @@ overwrite_confirmation_required = True, and the image still has RESTFRQ = 8.6754
 
 :red-text:`Check 6:` SAVE_FILE_ACK has success = True and no message, and the image now has
 RESTFRQ = 8.600000000000E+10
+
+SAVE_IMAGE_FITS_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/SAVE_IMAGE_FITS_REFERENCE.test.ts>`__.
+
+This test verifies a cropped FITS save against an independent NumPy/Astropy fixture (``src/test/fixtures/saved-crop.json``).
+
+1. Frontend sends: **OPEN_FILE** for ``set_QA/M17_SWex.fits`` as file 0
+
+2. Frontend sends: **SET_REGION** for an 11 x 11 rectangle at (210, 145) crossing the NaN boundary, then **SAVE_FILE** with ``channels = [2, 6, 1]`` and ``rest_freq = 86e9`` as FITS, and opens the saved image as file 1
+
+:red-text:`Check 1:` uncompressed ``RASTER_TILE_DATA`` for every selected channel (read in reverse channel order) preserves the axis order, shape, every pixel, and the NaN mask exactly.
+
+:red-text:`Check 2:` the saved FITS headers keep ``CUNIT3 = Hz`` and uncoupled spectral axes, store negative ``CDELT3``, match the Astropy descending frequencies within 0.2 Hz, and report the expected radio velocity range at 86 GHz.
+
+:red-text:`Check 3:` **SET_REGION** (point) and **EXPORT_REGION** (DS9 world ICRS) at the four corners and center match the Astropy sky coordinates from the source cube.
