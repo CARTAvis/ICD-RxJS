@@ -110,6 +110,20 @@ Use `--write` to regenerate a fixture after an intentional reference or input ch
 
 See the Sphinx test docs under `docs/source/` (`per_cube_histogram.rst`, `cursor_profiles.rst`, `moments_generator.rst`, `pv_generator.rst`, `region_statistics.rst`, `save_image.rst`) for per-test message flows and checked fields.
 
+### Synthetic region and saved-image references
+
+The region manipulation and save image stages use three committed FITS images, `export-ref-cube.fits`, `export-ref-gal.fits` and `export-ref-skew.fits`. `openFixtureImage` copies them into `path.save` when `CARTA_IMAGES_DIR`, an absolute `$BASE` or `/images` is writable, and CI copies them with `scripts/prepare_save_folder.sh`:
+
+```shell
+CARTA_IMAGES_DIR=/path/to/backend/root npm test src/test/REGION_EXPORT_REFERENCE.test.ts src/test/SAVE_IMAGE_EXPORT_REFERENCE.test.ts
+```
+
+Run `python scientific_reference/exports.py --write src/test/fixtures` to regenerate the images and `exports.json`.
+
+- **World regions:** Astropy projects the region centre and a point on its rotated axis into the sky on an ICRS TAN cube with a 30° PC rotation and on a Galactic SIN image. Angles compare modulo 180° within 0.001° for local projection curvature, and DS9 ellipse angles add 90° because DS9 measures them from the x axis. Sizes allow one unit in the last printed place. On the rotated cube every export prints the pixel angle (23°, or 113° for the DS9 ellipse) under `CARTAvis/carta-backend#1752`: a test pins these values and the Astropy angle tests are skipped until the fix. Each export is also imported back and must return the drawn centre, size and rotation, which a fix of #1752 must keep, since the importers read the world angle as the pixel rotation.
+- **Saved crops:** the rectangle's centre and size give the pixel crop. The cases cover Q and U, Q alone, a single U plane, one channel with Q and U, a Stokes stride (I and U) and `keepDegenerate: true`. The reopened FITS images compare with NumPy slices in every pixel, the mask, the beam of every output plane, the axis order, and the frequencies and Stokes codes of the retained axes; dropped axes leave no coordinate. A channel stride is saved as the whole channel range today (`Frame::ValidateChannelStokes` reads only the Stokes stride, and the frontend always sends a channel stride of 1); the test pins this and skips the strided expectation.
+- **Flux density:** for Jy/beam data, multiply the finite pixel sum by the projected pixel area `|det CD|` and divide by the Gaussian beam area `π × BMAJ × BMIN / (4 ln 2)`, in square arcseconds. CARTA takes the pixel area from casacore's increments, `|CDELT1 CDELT2|` times the lengths of the two PC rows, which is the same for the rotated cube. `export-ref-skew.fits` has sheared pixels (`PC = [[1.2, 0.3], [0.1, 0.9]]`), where CARTA's area is 6.7% larger: a test pins CARTA's value and the `|det CD|` test is skipped.
+
 ## Documentation
 
 The test documentation is built with [Sphinx](https://www.sphinx-doc.org/) using the Read the Docs theme. A hosted copy is available at <https://carta.asiaa.sinica.edu.tw/icd-test-docs/index.html>.
@@ -143,29 +157,3 @@ xdg-open docs/build/html/index.html  # Linux
 ## Design documents
 
 The original design documents for all tests are available on [Google Drive](https://drive.google.com/drive/folders/1SxE1qw_6UlleKBkoXZRmpv4-LYWwU97Y?usp=sharing) (access permission may be required).
-
-### Region and saved FITS exports
-
-The region manipulation and save image stages use two committed FITS images.
-CI copies them to each backend's save directory. For local testing, adjust the
-destination to the configured save directory under the backend root.
-
-```sh
-cp src/test/fixtures/export-ref-*.fits /path/to/set_QA/tmp/
-npm test -- src/test/REGION_EXPORT_REFERENCE.test.ts src/test/SAVE_IMAGE_EXPORT_REFERENCE.test.ts
-```
-
-Run `python scientific_reference/exports.py --write src/test/fixtures` to regenerate
-the inputs and JSON. Astropy projects the region centre and a point on its rotated
-axis into the sky on an ICRS TAN cube with a 30° PC rotation and a Galactic SIN
-image. Compare angles modulo 180° within 0.001° for local projection curvature.
-DS9 measures ellipse angles from the x axis, so add 90° to the position angle.
-Centres and sizes are separate tests from angles. The four angles on the rotated ICRS
-cube are expected failures until CARTAvis/carta-backend#1752 is fixed. Remove their
-`.fails` marker when they start failing.
-
-The saved crops select Q and U, Q alone, or a single U channel. Check the reopened
-4D, 3D and 2D FITS images against NumPy slices, including the mask and the beam
-for every output plane. For Jy/beam data, multiply the finite pixel sum by the
-projected pixel area and divide by the Gaussian beam area
-`π × BMAJ × BMIN / (4 ln 2)`, using square arcseconds for both areas.
