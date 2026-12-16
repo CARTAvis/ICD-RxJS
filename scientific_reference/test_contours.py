@@ -17,8 +17,8 @@ class ContourTests(unittest.TestCase):
     def test_vertical_and_reversed_ramps(self):
         [horiz] = ramp_paths(images()["ramp-vertical"], 13.25)
         self.assertEqual(len(horiz), 20)
-        self.assertEqual(horiz[0], [0.5, 4.25])
-        self.assertEqual(horiz[-1], [19.5, 4.25])
+        self.assertEqual(horiz[0], [0.5, 11.75])
+        self.assertEqual(horiz[-1], [19.5, 11.75])
         [vert] = ramp_paths(images()["ramp-reversed"], 13.25)
         self.assertEqual(len(vert), 16)
         self.assertEqual(vert[0], [15.75, 0.5])

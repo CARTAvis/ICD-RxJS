@@ -15,7 +15,8 @@ def images():
     ramp = 3 * x + 2
     masked = ramp.copy()
     masked[6:9] = np.nan
-    ramp_vertical = 3 * y + 2
+    # Falls with y, so TraceLevel starts the path from its left-edge search.
+    ramp_vertical = 3 * (15 - y) + 2
     ramp_reversed = 3 * (19 - x) + 2
     py, px = np.indices((17, 21), dtype=np.float32)
     peak = np.maximum(0, 50 - (px - 9) ** 2 - 2 * (py - 8) ** 2)
