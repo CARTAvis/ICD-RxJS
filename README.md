@@ -93,6 +93,7 @@ source /tmp/icd-reference-venv/bin/activate
 python -m pip install -r scientific_reference/requirements.txt
 python -m unittest discover -s scientific_reference
 python scientific_reference/contours.py --check src/test/fixtures
+python scientific_reference/exports.py --check src/test/fixtures
 python scientific_reference/cube_histogram.py --check \
   /path/to/set_QA/supermosaic.10.fits src/test/fixtures/supermosaic-cube-histogram.json
 for product in cursor-profiles moment-maps small-moment-map pv-diagram wide-pv-diagram vertical-pv region-statistics region-profiles saved-crop; do
@@ -178,6 +179,20 @@ npm test src/test/CONTOUR_REFERENCE.test.ts
 Run `python scientific_reference/contours.py --write src/test/fixtures` to regenerate the images and JSON. The checker reads the FITS pixels with Astropy, verifies them against the analytic images, and recomputes crossings with NumPy. Pixel centers start at `(0.5, 0.5)`. A NaN band divides `masked` into two open paths that follow the finite edges of the mask, both before and after separable NaN-renormalizing `GaussianBlur` 3 and partial-block `BlockAverage` 2; tracing NaNs as `-FLT_MAX` along mask edges documents current backend behavior rather than an analytic contour. The odd-sized `peak` produces single simple closed loops at levels `(13.25, 32.35, 65)` (chosen to avoid exact grid ties) under `NoSmoothing`, `GaussianBlur` 3, and `BlockAverage` 2, 3, and 4 (covering incomplete edge blocks and vector block paths), with `peak_paths()` rejecting NaNs, exact grid ties, and disconnected/non-simple loops. `contour-ramp` (`3x + 2`, rising with x) starts its path on the top edge and the path of `masked` below its NaN band (rows 9–15) starts on the right edge; `contour-ramp-vertical.fits` (`3(15 - y) + 2`, falling with y) starts its path on the left edge; `contour-ramp-reversed.fits` (`3(19 - x) + 2`, falling with x) starts on the bottom edge and is isolated in `test.skip` until `CARTAvis/carta-backend#1753` (`Contouring.cc:54-56`, mirrored first vertex) is fixed.
 
 Paths may arrive in any order or direction, and loops may start at any vertex. Adjacent vertices must stay connected. Allow `1e-5` pixel for float32 arithmetic and at most half a grid step more for compressed coordinates at `1/4` or `1/8` pixel spacing. Builds with contour compression disabled use the float32 bound.
+
+### Synthetic region and saved-image references
+
+The region manipulation and save image stages use three committed FITS images, `export-ref-cube.fits`, `export-ref-gal.fits` and `export-ref-skew.fits`. `openFixtureImage` copies them into `path.save` when `CARTA_IMAGES_DIR`, an absolute `$BASE` or `/images` is writable, and CI copies them with `scripts/prepare_save_folder.sh`:
+
+```shell
+CARTA_IMAGES_DIR=/path/to/backend/root npm test src/test/REGION_EXPORT_REFERENCE.test.ts src/test/SAVE_IMAGE_EXPORT_REFERENCE.test.ts
+```
+
+Run `python scientific_reference/exports.py --write src/test/fixtures` to regenerate the images and `exports.json`.
+
+- **World regions:** Astropy projects the region centre and a point on its rotated axis into the sky on an ICRS TAN cube with a 30° PC rotation and on a Galactic SIN image. Angles compare modulo 180° within 0.001° for local projection curvature, and DS9 ellipse angles add 90° because DS9 measures them from the x axis. Sizes allow one unit in the last printed place. On the rotated cube every export prints the pixel angle (23°, or 113° for the DS9 ellipse) under `CARTAvis/carta-backend#1752`: a test pins these values and the Astropy angle tests are skipped until the fix. Each export is also imported back and must return the drawn centre, size and rotation, which a fix of #1752 must keep, since the importers read the world angle as the pixel rotation.
+- **Saved crops:** the rectangle's centre and size give the pixel crop. The cases cover Q and U, Q alone, a single U plane, one channel with Q and U, a Stokes stride (I and U) and `keepDegenerate: true`. The reopened FITS images compare with NumPy slices in every pixel, the mask, the beam of every output plane, the axis order, and the frequencies and Stokes codes of the retained axes; dropped axes leave no coordinate. A channel stride is saved as the whole channel range today (`Frame::ValidateChannelStokes` reads only the Stokes stride, and the frontend always sends a channel stride of 1); the test pins this and skips the strided expectation.
+- **Flux density:** for Jy/beam data, multiply the finite pixel sum by the projected pixel area `|det CD|` and divide by the Gaussian beam area `π × BMAJ × BMIN / (4 ln 2)`, in square arcseconds. CARTA takes the pixel area from casacore's increments, `|CDELT1 CDELT2|` times the lengths of the two PC rows, which is the same for the rotated cube. `export-ref-skew.fits` has sheared pixels (`PC = [[1.2, 0.3], [0.1, 0.9]]`), where CARTA's area is 6.7% larger: a test pins CARTA's value and the `|det CD|` test is skipped.
 
 ## Documentation
 

@@ -90,6 +90,12 @@ try {
     plan(subsetNames.join(','), output, 'catalog');
     const [, , catalogReferencePlatform] = readFileSync(output, 'utf8').trimEnd().split('\n');
     assert.equal(catalogReferencePlatform, 'reference_platform=');
+    plan(subsetNames.join(','), output, 'region_manipulation');
+    const [, , regionReferencePlatform] = readFileSync(output, 'utf8').trimEnd().split('\n');
+    assert.equal(
+        regionReferencePlatform,
+        `reference_platform=${subset.find((platform) => platform.os === 'linux')?.os_version ?? ''}`
+    );
 
     assert.throws(() => plan('macos-15', output), {
         status: 1,

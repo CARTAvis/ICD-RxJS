@@ -18,6 +18,7 @@ VERIFIED_STAGES=(
     moment
     pv_generator
     raster_tiles
+    region_manipulation
     region_statistics
     save_image
     vector_overlay
@@ -116,6 +117,9 @@ for stage in $stages; do
                 checked_spatial_raster=true
             fi
             ;;
+        region_manipulation)
+            python scientific_reference/exports.py --check "$fixtures_dir"
+            ;;
         region_statistics)
             python scientific_reference/image_products.py --check region-statistics "$qa_dir" "$fixtures_dir"
             python scientific_reference/image_products.py --check region-profiles "$qa_dir" "$fixtures_dir"
@@ -123,6 +127,7 @@ for stage in $stages; do
             ;;
         save_image)
             python scientific_reference/image_products.py --check saved-crop "$qa_dir" "$fixtures_dir"
+            python scientific_reference/exports.py --check "$fixtures_dir"
             ;;
         vector_overlay)
             run_polarization
