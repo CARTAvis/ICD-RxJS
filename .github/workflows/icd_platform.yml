@@ -23,6 +23,11 @@ on:
         description: 'carta-backend branch to use'
         required: true
         type: string
+      icd_rxjs_ref:
+        description: 'ICD-RxJS branch or ref to use for test scripts and actions'
+        required: false
+        default: 'dev'
+        type: string
 
 permissions:
   contents: read
@@ -142,6 +147,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          repository: CARTAvis/ICD-RxJS
+          ref: ${{ inputs.icd_rxjs_ref }}
           path: ICD-RxJS
 
       - name: Check every test belongs to exactly one stage

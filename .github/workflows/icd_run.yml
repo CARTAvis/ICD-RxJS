@@ -10,6 +10,11 @@ on:
         description: 'carta-backend branch to use'
         required: true
         type: string
+      icd_rxjs_ref:
+        description: 'ICD-RxJS branch or ref to use for workflow scripts and test stages'
+        required: false
+        default: 'dev'
+        type: string
       stages:
         description: 'Stages to run, separated by spaces or commas, or "all". A stage is a file ICD_test_stages/<name>.tests'
         required: true
@@ -35,6 +40,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          repository: CARTAvis/ICD-RxJS
+          ref: ${{ inputs.icd_rxjs_ref }}
           sparse-checkout: |
             .github
             ICD_test_stages
@@ -64,6 +71,7 @@ jobs:
       platform: ${{ toJSON(matrix.platform) }}
       stages: ${{ needs.plan.outputs.stages }}
       carta_backend_branch: ${{ inputs.carta_backend_branch }}
+      icd_rxjs_ref: ${{ inputs.icd_rxjs_ref }}
 
   summary:
     name: Summary
@@ -79,6 +87,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          repository: CARTAvis/ICD-RxJS
+          ref: ${{ inputs.icd_rxjs_ref }}
           sparse-checkout: .github/scripts
 
       - name: Summarize results
