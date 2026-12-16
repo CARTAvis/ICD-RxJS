@@ -234,6 +234,35 @@ and REGION_HISTOGRAM_DATA arrives
 :red-text:`Check 3:` IMPORT_REGION_ACK.success = True with no message, and regions and region_styles hold
 regions 1 to 16: the failed imports set no region
 
+DS9_REGION_IMPORT_OUT_OF_RANGE
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/DS9_REGION_IMPORT_OUT_OF_RANGE.test.ts>`__.
+
+This test verifies that a DS9 region with a number out of the range of a double, or a text angle which
+is not a number, is rejected with a message, and that the backend keeps running
+(`carta-backend#1722 <https://github.com/CARTAvis/carta-backend/issues/1722>`__). The regions are sent
+as the contents of the file, not as a file name.
+
+1. Frontend sends: **CLOSE_FILE** (``file_id = -1``) and **OPEN_FILE** for ``set_QA/M17_SWex.image``
+
+:red-text:`Check 1:` OPEN_FILE_ACK.success = True, and REGION_HISTOGRAM_DATA arrives
+
+2. Frontend sends: **IMPORT_REGION** with ``type = DS9_REG``, ``group_id = 0`` and each of these contents
+
+:red-text:`Check 2:` each IMPORT_REGION_ACK arrives within 500 ms with success = False and this message:
+
+   .. code-block:: text
+
+     "image\ncircle(10,10,1e999)\n":                    "ellipse invalid parameter 1e999, out of range.\nInvalid DS9 region syntax: circle\n"
+     "image\nellipse(20,20,1e-999,3)\n":                "ellipse invalid parameter 1e-999, out of range.\nInvalid DS9 region syntax: ellipse\n"
+     "image\n# text(10,10) textangle=abc text={a}\n":   "text invalid parameter textangle=abc.\nInvalid DS9 region syntax: text\n"
+
+3. Frontend sends: **IMPORT_REGION** with the contents ``"image\ncircle(10,10,1e999)\ncircle(20,20,5)\n"``
+
+:red-text:`Check 3:` IMPORT_REGION_ACK.success = True with the message of the first circle, and regions
+holds one ELLIPSE region with radii (5, 5)
+
 DS9_REGION_IMPORT_EXPORT
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
