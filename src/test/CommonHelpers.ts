@@ -43,6 +43,7 @@ export const SET_REGION_TIMEOUT: number = config.timeout.region;
 export const SPATIAL_PROFILE_TIMEOUT: number = config.timeout.spatralProfile;
 // Also used for REGION_STATS_DATA, which is computed over the same pixels as a region's spectral profile
 export const SPECTRAL_PROFILE_TIMEOUT: number = config.timeout.spectralProfile;
+export const VECTOR_OVERLAY_TIMEOUT: number = config.timeout.vectorOverlay;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
