@@ -113,6 +113,55 @@ Use `--write` to regenerate a fixture after an intentional reference or input ch
 
 See the Sphinx test docs under `docs/source/` (`per_cube_histogram.rst`, `cursor_profiles.rst`, `moments_generator.rst`, `pv_generator.rst`, `region_statistics.rst`, `region_data.rst`, `region_spectral_profiles.rst`, `save_image.rst`, `image_fitting.rst`, `vector_overlay.rst`, `multi_spectral_profile.rst`) for per-test message flows and checked fields.
 
+### Complete moment maps, PV cuts and previews
+
+`scientific_reference/moment_pv_products.py` calculates every pixel of small products from
+`HD163296_CO_2_1.fits` and `HD163296_13CO_2-1.fits`. Check or regenerate its fixtures with
+
+```shell
+for product in moment-products pv-cuts pv-previews; do
+  python scientific_reference/moment_pv_products.py --check "$product" /path/to/set_QA src/test/fixtures
+done
+```
+
+A failing ICD check reports how many pixels differ and the coordinates of the first ten.
+
+- `MOMENTS_GENERATOR_REFERENCE` compares `BUNIT` and every pixel of all 13 moment maps of a 17 × 13 region, channels
+  73–114, with the intensity range 0.1–0.15 Jy/beam included and excluded, plus a shifted `restFreq` check (`RESTFRQ + 1 MHz`) on `average`, `integrated`, and `weighted_coord`. The region has
+  empty, single-channel and two-channel spectra, and both bounds clip pixels (NaN pixel handling and finite averaging are verified via unit tests and `PV_GENERATOR_NaN`, as this QA region has no NaNs). Both masks keep
+  pixels equal to a bound, as casacore compares float32 values. The median coordinate matches
+  casacore's running sum (which adds each value to the absolute sum before it, making negative exclude-mask spectra non-monotonic; tracked in `CARTAvis/carta-backend#1740`) and integer-channel index. The weighted dispersion takes the absolute weighted variance, is
+  masked when zero, and is checked in variance (`σ²`) via `assertDispersionVariance`.
+- `PV_GENERATOR_REFERENCE` compares a 52.85° cut with widths 1 to 4, a horizontal cut with
+  width 2, a polyline, the 52.85° cut applied to the same-grid 13CO cube through the region on the CO
+  cube, and previews rebinned by 1 × 1, 2 × 3, 3 × 2, and 2 × 4 in xy and channels. It also checks
+  every offset or polyline distance, every frequency and the radio velocities of each header.
+  Each PV value is the mean of the finite pixels whose centers lie in a box. The width spans
+  the direction across the cut. Along the cut, a box is one pixel long on an axis-aligned cut
+  and three pixels long otherwise. An axis-aligned box includes pixel centers on its edges.
+  For a rotated box, the generator refuses a pixel center within 0.001 pixels of an edge, whose
+  selection would depend on float32 rounding. It also refuses a box where casacore's polygon fill
+  would select a pixel outside the box, which happens when crossings left of the box's first
+  column are truncated toward zero.
+- A polyline places one box per pixel from its first point and skips a box that repeats a
+  vertex. Its header offset increment comes from its last segment (`LineBoxRegions::CheckLinearOffsets`).
+  A preview averages the finite pixels of each xy block, including partial blocks at the edges,
+  then averages complete groups of channels and leaves any trailing partial channel group as an
+  all-NaN row (`PvPreviewCube`), while one NaN plane makes its group NaN. The cut moves into the
+  preview grid by subtracting the preview region's corner and dividing by the xy factor. The
+  preview WCS gives each rebinned pixel the center of its block, so a preview rebinned in xy
+  samples (factor − 1) / 2 source pixels away from the drawn cut. The reference copies this
+  backend bug, `CARTAvis/carta-backend#1754`: the 2 × 3, 3 × 2 and 2 × 4 previews fail when it is
+  fixed, and `pv-previews` needs regenerating then.
+- Known backend bugs isolate only the affected pixel comparisons into `test.skip` while keeping all
+  passing shapes, WCS checks, and unaffected pixels active: `CARTAvis/carta-backend#1740` (the
+  include-mask weighted dispersion is finite at single-channel pixels) and
+  `CARTAvis/carta-backend#1750` (the averaging width runs along the cut, so widths 1, 2, and 4 on
+  the angled cut and width 2 on the horizontal cut differ).
+- Some passing checks copy a backend bug on purpose, and fail when it is fixed: the `median_coord`
+  maps (`CARTAvis/carta-backend#1740`, casacore's running sum and integer-channel index) and the
+  previews rebinned in xy (`CARTAvis/carta-backend#1754`). Regenerate the fixture with the fix.
+
 ## Documentation
 
 The test documentation is built with [Sphinx](https://www.sphinx-doc.org/) using the Read the Docs theme. A hosted copy is available at <https://carta.asiaa.sinica.edu.tw/icd-test-docs/index.html>.

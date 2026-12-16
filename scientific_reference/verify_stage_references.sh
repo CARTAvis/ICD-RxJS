@@ -87,11 +87,14 @@ for stage in $stages; do
         moment)
             python scientific_reference/image_products.py --check moment-maps "$qa_dir" "$fixtures_dir"
             python scientific_reference/image_products.py --check small-moment-map "$qa_dir" "$fixtures_dir"
+            python scientific_reference/moment_pv_products.py --check moment-products "$qa_dir" "$fixtures_dir"
             ;;
         pv_generator)
             python scientific_reference/image_products.py --check pv-diagram "$qa_dir" "$fixtures_dir"
             python scientific_reference/image_products.py --check wide-pv-diagram "$qa_dir" "$fixtures_dir"
             python scientific_reference/image_products.py --check vertical-pv "$qa_dir" "$fixtures_dir"
+            python scientific_reference/moment_pv_products.py --check pv-cuts "$qa_dir" "$fixtures_dir"
+            python scientific_reference/moment_pv_products.py --check pv-previews "$qa_dir" "$fixtures_dir"
             ;;
         region_statistics)
             python scientific_reference/image_products.py --check region-statistics "$qa_dir" "$fixtures_dir"

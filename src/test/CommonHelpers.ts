@@ -33,6 +33,8 @@ export const CONTOUR_TIMEOUT: number = config.timeout.contour;
 // For an image as large as h_m51_b_s05_drz_sci.fits (8600 x 12200), where one level takes CI's
 // sanitizer build 20-40 s to trace
 export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
+export const MOMENT_TIMEOUT: number = config.timeout.moment;
+export const PV_TIMEOUT: number = config.timeout.pvRequest;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
 export const SAVE_FILE_TIMEOUT: number = config.timeout.saveFile;
 // For the profiles which one SET_CURSOR, or one change of profile requirements, draws
