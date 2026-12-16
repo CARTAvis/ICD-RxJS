@@ -53,9 +53,9 @@ REGION_SPECTRAL_PROFILE_RECTANGLE
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_SPECTRAL_PROFILE_RECTANGLE.test.ts>`__.
 
-This test verifies that spectral profiles are computed correctly for rectangle regions, comparing results across CASA IMAGE and HDF5 formats.
+This test verifies that spectral profiles are computed correctly for rectangle regions against a NumPy/Astropy fixture (``src/test/fixtures/region-profiles.json``), comparing results across FITS, CASA IMAGE, and HDF5 formats (``M17_SWex.fits``, ``M17_SWex.image``, ``M17_SWex.hdf5``).
 
-**For each file format (M17_SWex.image and M17_SWex.hdf5):**
+**For each file format (M17_SWex.fits, M17_SWex.image, and M17_SWex.hdf5):**
 
 1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
 
@@ -147,22 +147,20 @@ This test verifies that spectral profiles are computed correctly for rectangle r
 
    - Should arrive within 5000 ms
 
-   - Cases 1-3: progress = 1, with valid rawValuesFp64 values at indices [0, 50, 100, 150, 199] matching expected byte arrays for each stats type
+   - Cases 1-3: ``progress = 1``, all 25 channels of all 10 statistics match the NumPy/Astropy fixture (``NumPixels``, ``Min``, ``Max``, ``Extrema`` exact; derived statistics within 1e-10 relative / 1e-14 absolute, or 6e-8 relative for HDF5 ``RMS``/``SumSq``).
 
-   - Case 3 (sub-pixel region): profile length = 25, Sigma values = [0, 0, 0, 0, 0] (single pixel)
+   - Case 3 (sub-pixel single pixel): ``NumPixels = 1`` and ``Sigma = 0`` across all 25 channels.
 
-   - Case 4 (out-of-bounds): all stats return NaN values
-
-   - Results should be consistent between CASA IMAGE and HDF5 formats (minor differences allowed for RMS and SumSq)
+   - Case 4 (all-NaN region): ``NumPixels`` is ``NaN`` for FITS/CASA and ``0`` for HDF5; all other statistics are ``NaN``. See ``README.md`` for tolerance details.
 
 REGION_SPECTRAL_PROFILE_ELLIPSE
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_SPECTRAL_PROFILE_ELLIPSE.test.ts>`__.
 
-This test verifies that spectral profiles are computed correctly for ellipse regions, comparing results across CASA IMAGE and HDF5 formats.
+This test verifies that spectral profiles are computed correctly for ellipse regions against a NumPy/Astropy fixture (``src/test/fixtures/region-profiles.json``), comparing results across FITS, CASA IMAGE, and HDF5 formats.
 
-**For each file format (M17_SWex.image and M17_SWex.hdf5):**
+**For each file format (M17_SWex.fits, M17_SWex.image, and M17_SWex.hdf5):**
 
 1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
 
@@ -234,20 +232,18 @@ This test verifies that spectral profiles are computed correctly for ellipse reg
 
    - Should arrive within 5000 ms
 
-   - Case 1: progress = 1, profile length = 25, with valid rawValuesFp64 values at indices [0, 50, 100, 150, 199] matching expected byte arrays for each stats type
+   - Case 1: ``progress = 1``, all 25 channels of all 10 statistics match the NumPy/Astropy fixture within the tolerances documented in ``README.md``.
 
-   - Case 2 (out-of-bounds): all stats return NaN values
-
-   - Results should be consistent between CASA IMAGE and HDF5 formats (minor differences allowed for RMS and SumSq)
+   - Case 2 (all-NaN region): ``NumPixels`` is ``NaN`` for FITS/CASA and ``0`` for HDF5; all other statistics are ``NaN``.
 
 REGION_SPECTRAL_PROFILE_POLYGON
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_SPECTRAL_PROFILE_POLYGON.test.ts>`__.
 
-This test verifies that spectral profiles are computed correctly for polygon regions, comparing results across CASA IMAGE and HDF5 formats.
+This test verifies that spectral profiles are computed correctly for polygon regions against a NumPy/Astropy fixture (``src/test/fixtures/region-profiles.json``), comparing results across FITS, CASA IMAGE, and HDF5 formats.
 
-**For each file format (M17_SWex.image and M17_SWex.hdf5):**
+**For each file format (M17_SWex.fits, M17_SWex.image, and M17_SWex.hdf5):**
 
 1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
 
@@ -319,11 +315,9 @@ This test verifies that spectral profiles are computed correctly for polygon reg
 
    - Should arrive within 5000 ms
 
-   - Case 1: progress = 1, profile length = 25, with valid rawValuesFp64 values at indices [0, 50, 100, 150, 199] matching expected byte arrays for each stats type
+   - Case 1: ``progress = 1``, all 25 channels of all 10 statistics match the NumPy/Astropy fixture within the tolerances documented in ``README.md``.
 
-   - Case 2 (out-of-bounds): all stats return NaN values
-
-   - Results should be consistent between CASA IMAGE and HDF5 formats (minor differences allowed for RMS and SumSq)
+   - Case 2 (all-NaN region): ``NumPixels`` is ``NaN`` for FITS/CASA and ``0`` for HDF5; all other statistics are ``NaN``.
 
 REGION_SPECTRAL_PROFILE_STOKES
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

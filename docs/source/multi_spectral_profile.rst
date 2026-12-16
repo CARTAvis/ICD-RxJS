@@ -147,11 +147,7 @@ This test verifies plotting multiple Stokes polarization components (I, Q, U) wi
      coordinates = ["Uz", "Qz", "Iz"]
      stats_types = [Mean, Mean, Mean]
 
-:red-text:`Check 2:` the raw spectral profile values at indices [0, 5, 10, 15, 20, 25, 30, 35, 39]:
-
-   - Iz: [202, 58, 229, 63, 220, 156, 70, 189, 63]
-   - Qz: [10, 1, 168, 190, 232, 120, 204, 28, 190]
-   - Uz: [211, 167, 75, 62, 249, 74, 233, 192, 63]
+:red-text:`Check 2:` the completed ``Mean`` spectral profile values for ``Iz``, ``Qz``, ``Uz``, ``Plinearz``, ``PFlinearz``, and ``Panglez`` match the NumPy/Astropy fixture (``src/test/fixtures/polarization.json``) across ``HH211_IQU.fits``, ``HH211_IQU.image``, and ``HH211_IQU.hdf5`` (angles modulo 180° within 2e-5°, other profiles within 1e-10 absolute plus 2e-6 relative error).
 
 MULTI_SPECTRAL_PROFILE_REGION
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

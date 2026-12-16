@@ -149,119 +149,36 @@ REGION_HISTOGRAM
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_HISTOGRAM.test.ts>`__.
 
-This test verifies that region histograms are computed correctly for rectangle regions with different rotations, comparing results across CASA IMAGE and HDF5 formats.
+This test verifies that region histograms are computed correctly across five regions (rectangles, a rotated ellipse, and a polygon) against a NumPy/Astropy fixture (``src/test/fixtures/region-profiles.json``), comparing results across FITS, CASA IMAGE, and HDF5 formats (``M17_SWex.fits``, ``M17_SWex.image``, ``M17_SWex.hdf5``).
 
-**For each file format (M17_SWex.image and M17_SWex.hdf5):**
-
-1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``)
-
-   .. code-block:: protobuf
-
-     directory = "set_QA"
-     file = "M17_SWex.image" / "M17_SWex.hdf5"
-     hdu = ""
-     file_id = 0
-     render_mode = RASTER
+1. Frontend sends: **CLOSE_FILE** (``CloseFile``) and **OPEN_FILE** (``OpenFile``) for each format as file 0
 
 2. Backend returns: **OPEN_FILE_ACK** (``OpenFileAck``) and **REGION_HISTOGRAM_DATA**
 
-:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy:
+:red-text:`Check 1:` the OPEN_FILE_ACK should satisfy ``OPEN_FILE_ACK.success = True``.
 
-   - OPEN_FILE_ACK.success = True
+3. Frontend sends: **ADD_REQUIRED_TILES** and **SET_CURSOR** at ``{x: 1.0, y: 1.0}``
 
-3. Frontend sends: **ADD_REQUIRED_TILES** and **SET_CURSOR**
+4. Frontend sends: **SET_REGION** (``SetRegion``) for 5 regions from ``src/test/fixtures/region-profiles.json``:
 
-   .. code-block:: protobuf
-
-     file_id = 0
-     tiles = [0]
-     point = {x: 1.0, y: 1.0}
-
-4. Frontend sends: **SET_REGION** (``SetRegion``) for 3 rectangle regions
-
-   Region 1 (no rotation):
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = -1
-     region_type = RECTANGLE
-     control_points = [{x: 98, y: 541}, {x: 7, y: 7}]
-     rotation = 0
-
-   Region 2 (90 degree rotation):
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = -1
-     region_type = RECTANGLE
-     control_points = [{x: 98, y: 541}, {x: 7, y: 7}]
-     rotation = 90
-
-   Region 3 (out-of-bounds, 45 degree rotation):
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = -1
-     region_type = RECTANGLE
-     control_points = [{x: 0, y: 524}, {x: 7, y: 7}]
-     rotation = 45
+   - Region 1: rectangle at (98, 541), size 7 x 7, rotation 0°
+   - Region 2: rectangle at (98, 541), size 7 x 7, rotation 90°
+   - Region 3: all-NaN rectangle at (0, 524), size 7 x 7, rotation 45°
+   - Region 4: ellipse at (89, 516), radii (5, 3), rotation 30°
+   - Region 5: polygon with vertices (547, 284), (543, 279), (551, 275)
 
 5. Backend returns: **SET_REGION_ACK** (``SetRegionAck``) for each region
 
-:red-text:`Check 2:` the SET_REGION_ACK should satisfy:
+:red-text:`Check 2:` all ``SET_REGION_ACK.success = True`` with sequential ``region_id`` values 1 through 5.
 
-   - All SET_REGION_ACK.success = True
-   - region_id = 1, 2, 3 respectively
-
-6. Frontend sends: **SET_HISTOGRAM_REQUIREMENTS** (``SetHistogramRequirements``) for each region
-
-   .. code-block:: protobuf
-
-     file_id = 0
-     region_id = <1-3>
-     histograms = [{channel: -1, num_bins: -1}]
+6. Frontend sends: **SET_HISTOGRAM_REQUIREMENTS** (``SetHistogramRequirements``) for each region (automatic bounds and bin counts for Regions 1–3; fixed ``numBins = 8`` with bounds ``[-0.0078125, 0.0078125]`` for Region 4; fixed ``numBins = 6`` with bounds ``[-0.015625, 0.03125]`` for Region 5)
 
 7. Backend returns: **REGION_HISTOGRAM_DATA** (``RegionHistogramData``) for each region
 
-:red-text:`Check 3:` the REGION_HISTOGRAM_DATA should satisfy:
+:red-text:`Check 3:` each ``REGION_HISTOGRAM_DATA`` arrives within 5000 ms with ``progress = 1`` and matches the NumPy/Astropy fixture across FITS, CASA IMAGE, and HDF5:
 
-   - Should arrive within 5000 ms
-
-   - Region 1 (no rotation):
-
-     .. code-block:: protobuf
-
-       region_id = 1
-       progress = 1
-       numBins = 7
-       binWidth = 0.003347359
-       firstBinCenter = -0.007536160
-       bins = [5, 2, 1, 0, 4, 1, 3]
-
-   - Region 2 (90 degree rotation): same histogram data as Region 1 (symmetric region)
-
-     .. code-block:: protobuf
-
-       region_id = 2
-       progress = 1
-       numBins = 7
-       binWidth = 0.003347359
-       firstBinCenter = -0.007536160
-       bins = [5, 2, 1, 0, 4, 1, 3]
-
-   - Region 3 (out-of-bounds): empty histogram
-
-     .. code-block:: protobuf
-
-       region_id = 3
-       progress = 1
-       numBins = 1
-       bins = [0]
-
-   - Results should be consistent between CASA IMAGE and HDF5 formats
+   - Exact bin arrays (``bins``), ``numBins``, ``binWidth``, and ``firstBinCenter`` (``[0]`` for the all-NaN Region 3; fixed bounds exclude outliers from bins while retaining all finite region pixels in ``mean`` and ``stdDev``)
+   - ``mean`` and ``stdDev`` match within 1e-10 relative (1e-14 absolute floor; ``NaN`` for the all-NaN region). See ``README.md`` for tolerance and bounding-box conventions.
 
 REGION_HISTOGRAM_ITERATION
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
