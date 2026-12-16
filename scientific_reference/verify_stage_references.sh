@@ -13,6 +13,7 @@ VERIFIED_STAGES=(
     cube_histogram
     cursor
     image_fitting
+    match
     moment
     pv_generator
     region_statistics
@@ -83,6 +84,9 @@ for stage in $stages; do
             ;;
         image_fitting)
             python scientific_reference/image_fitting.py --check "$fixtures_dir"
+            ;;
+        match)
+            python scientific_reference/matching.py --check "$qa_dir" "$fixtures_dir"
             ;;
         moment)
             python scientific_reference/image_products.py --check moment-maps "$qa_dir" "$fixtures_dir"
