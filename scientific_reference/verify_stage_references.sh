@@ -16,6 +16,7 @@ VERIFIED_STAGES=(
     match
     moment
     pv_generator
+    raster_tiles
     region_statistics
     save_image
     vector_overlay
@@ -63,6 +64,7 @@ fixtures_dir=${3:?fixture_directory required}
 
 python -m unittest discover -s scientific_reference
 
+checked_spatial_raster=false
 ran_polarization=false
 run_polarization() {
     if [ "$ran_polarization" = false ]; then
@@ -81,6 +83,10 @@ for stage in $stages; do
             ;;
         cursor)
             python scientific_reference/image_products.py --check cursor-profiles "$qa_dir" "$fixtures_dir"
+            if [ "$checked_spatial_raster" = false ]; then
+                python scientific_reference/spatial_raster.py --check "$fixtures_dir"
+                checked_spatial_raster=true
+            fi
             ;;
         image_fitting)
             python scientific_reference/image_fitting.py --check "$fixtures_dir"
@@ -99,6 +105,12 @@ for stage in $stages; do
             python scientific_reference/image_products.py --check vertical-pv "$qa_dir" "$fixtures_dir"
             python scientific_reference/moment_pv_products.py --check pv-cuts "$qa_dir" "$fixtures_dir"
             python scientific_reference/moment_pv_products.py --check pv-previews "$qa_dir" "$fixtures_dir"
+            ;;
+        raster_tiles)
+            if [ "$checked_spatial_raster" = false ]; then
+                python scientific_reference/spatial_raster.py --check "$fixtures_dir"
+                checked_spatial_raster=true
+            fi
             ;;
         region_statistics)
             python scientific_reference/image_products.py --check region-statistics "$qa_dir" "$fixtures_dir"

@@ -39,7 +39,7 @@ on:
         required: false
         type: boolean
       scientific_reference_icd_tests:
-        description: 'Scientific references (Cube-Histogram, Cursor, Image-Fitting, Match, Moment, PV-Generator, Region-Statistics, Save-Image and Vector-Overlay)'
+        description: 'Scientific references (Cube-Histogram, Cursor, Image-Fitting, Match, Moment, PV-Generator, Raster-Tiles, Region-Statistics, Save-Image and Vector-Overlay)'
         required: false
         type: boolean
       platforms:
@@ -70,5 +70,5 @@ jobs:
         inputs.close_files_image_fitting_icd_tests && 'close_file image_fitting' || '',
         inputs.vector_overlay_resume_icd_tests && 'vector_overlay resume' || '',
         inputs.save_image_icd_tests && 'save_image' || '',
-        inputs.scientific_reference_icd_tests && 'cube_histogram cursor image_fitting match moment pv_generator region_statistics save_image vector_overlay' || '') }}
+        inputs.scientific_reference_icd_tests && 'cube_histogram cursor image_fitting match moment pv_generator raster_tiles region_statistics save_image vector_overlay' || '') }}
       platforms: ${{ inputs.platforms }}
