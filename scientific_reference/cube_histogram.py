@@ -29,6 +29,13 @@ def valid_planes(hdu):
             yield valid
 
 
+def bin_counts(pixels, lower, bin_width, num_bins):
+    """Bin in-range float32 pixels. Interior edges go right, the maximum stays in the last bin."""
+    indices = ((pixels - lower) / bin_width).astype(np.intp)
+    np.minimum(indices, num_bins - 1, out=indices)
+    return np.bincount(indices, minlength=num_bins)
+
+
 def calculate(hdu):
     """Calculate automatic bounds, bin counts and sample statistics."""
     planes = [
@@ -51,11 +58,7 @@ def calculate(hdu):
     bins = np.zeros(num_bins, dtype=np.int64)
     squared_deviations = []
     for plane in valid_planes(hdu):
-        # Normalize in float32. Exact interior edges enter the bin on their right,
-        # and clipping includes the upper endpoint in the final bin.
-        indices = ((plane - lower) / bin_width).astype(np.intp)
-        np.minimum(indices, num_bins - 1, out=indices)
-        bins += np.bincount(indices, minlength=num_bins)
+        bins += bin_counts(plane, lower, bin_width, num_bins)
         deviations = plane.astype(np.float64) - mean
         squared_deviations.append(float(np.sum(np.square(deviations))))
 

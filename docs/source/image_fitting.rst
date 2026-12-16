@@ -539,3 +539,51 @@ This test verifies that an in-progress image fitting request can be cancelled vi
 
     The region used here is larger than the one in IMAGE_FITTING_FITS, so the flux error falls
     between the whole-image and field-of-view values of that test.
+
+IMAGE_FITTING_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/IMAGE_FITTING_REFERENCE.test.ts>`__.
+
+This test fits three synthetic 32 x 32 FITS images (``fitting-single.fits``, ``fitting-blend.fits`` and ``fitting-zero-background.fits``, staged into ``path.save``) with known Gaussian components, white noise (σ = 0.01 Jy/beam), a background, and four masked pixels, and compares the backend response against independent SciPy least-squares fits (``src/test/fixtures/image-fitting.json``). ``single`` and ``zero-background`` hold the same source; the background is 1.5 Jy/beam in ``single`` and ``blend`` and 0 in ``zero-background``.
+
+.. note::
+
+   ``ImageFitter::FuncF`` computes residuals in float32 with a forward-difference Jacobian
+   (``CARTAvis/carta-backend#1751``), so GSL stops early, at a point that depends strongly on where it
+   started: about 2 white-noise σ from the truth on ``single`` and 8σ on ``blend``. Moving every start
+   value by a relative 1e-12 takes the ``blend`` parameters past 3 Condon errors in about 2 fits of 5,
+   so their comparison with the truth and with SciPy is skipped for ``blend`` until #1751 is fixed.
+   Starting the background at 0, as the frontend does, makes the reported background uncertainty range
+   from 0.08 to 22 times SciPy's on ``zero-background``.
+
+**Case 1: Fit with every parameter free**
+
+1. Frontend sends: **OPEN_FILE** for each image and **FITTING_REQUEST** with perturbed initial values in reversed component order and a free background, starting from 1.6 Jy/beam (0 for ``zero-background``), requesting model and residual images
+
+2. Backend returns: **FITTING_RESPONSE**, then the frontend reads uncompressed **RASTER_TILE_DATA** for the input, model, and residual images
+
+:red-text:`Check 1:` on every image, the fit converges (``message`` is empty and the log has no exceeded-iterations message), each component uncertainty agrees with the Condon (1997) error within 5%, and the background uncertainty is finite and not negative.
+
+:red-text:`Check 2:` on ``single`` and ``zero-background``, the fitted parameters, the integrated flux, and the background match the injected truth and the SciPy fit within 3 Condon standard errors, and sampled model and residual pixels agree with SciPy within 0.03 Jy/beam. Skipped for ``blend`` under ``#1751``.
+
+:red-text:`Check 3:` on ``single`` and ``blend``, the background uncertainty lies within [0.1, 5] times SciPy's, an order-of-magnitude regression band. Skipped for ``zero-background`` under ``#1751``.
+
+:red-text:`Check 4:` on every image, masked pixels remain ``NaN`` in the model and residual, and every finite pixel reconstructs the returned Gaussian model, the residual, and their sum with the input within 1e-6.
+
+Skipped for every image under ``#1751``: the background uncertainty within 5% of the SciPy covariance, and the parameters within 3 white-noise standard errors of the truth and 0.1 of SciPy, with sampled pixels within 1e-3 Jy/beam.
+
+**Case 2: Fit with fixed parameters**
+
+3. Frontend sends: **OPEN_FILE** for ``fitting-single.fits`` and **FITTING_REQUEST** with the component center at the truth and the background at 1.5 Jy/beam, both fixed
+
+   .. code-block:: protobuf
+
+     fixed_params = [true, true, false, false, false, false, true]
+     offset = 1.5
+     create_model_image = false
+     create_residual_image = false
+
+4. Backend returns: **FITTING_RESPONSE**
+
+:red-text:`Check 5:` the fit converges; the center and the background come back unchanged with zero uncertainty; the free amplitude, FWHMs and PA, and the integrated flux, lie within 3 Condon standard errors of the truth, each with a finite, non-zero uncertainty.

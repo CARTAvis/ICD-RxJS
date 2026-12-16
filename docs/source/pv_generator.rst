@@ -477,3 +477,16 @@ This test verifies cancellation of PV preview requests.
 
    - PV request throws error containing "PV image preview cancelled"
    - pvProgressData[0].progress < 1 (cancelled before completion)
+
+PV_GENERATOR_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/PV_GENERATOR_REFERENCE.test.ts>`__.
+
+This test verifies every pixel, WCS offset, frequency, and radio velocity of PV cuts and rebinned PV previews against NumPy/Astropy reference fixtures (``src/test/fixtures/pv-cuts.json`` and ``src/test/fixtures/pv-previews.json``).
+
+1. Frontend sends: **CLOSE_FILE** (``CloseFile``) with ``file_id = -1``, then **OPEN_FILE** (``OpenFile``) for ``HD163296_CO_2_1.fits`` (``file_id = 0``) and ``HD163296_13CO_2-1.fits`` (``file_id = 1``).
+2. For each cut case (angled widths 1–4, horizontal width 2, polyline width 1, and matched-cube width 3), Frontend creates the ``LINE`` or ``POLYLINE`` region via **SET_REGION** and sends **PV_REQUEST** (``PvRequest``), then reads uncompressed tile 0 via **ADD_REQUIRED_TILES**.
+3. For each preview case (rebinning factors ``1×1``, ``2×3``, ``3×2``, and ``2×4``), Frontend creates the preview bounding rectangle and line cut, sends **PV_REQUEST** with ``previewSettings`` (``compressionType = NONE``), and closes the preview via **CLOSE_PV_PREVIEW**.
+
+:red-text:`Check 1:` all PV cut and preview responses succeed with matching WCS headers (``CTYPE``, ``CRPIX``, ``CDELT``, offset grid, frequencies, radio velocities) and dimensions, and all unaffected cut pixels and all preview pixels (including the trailing all-NaN row on ``2×4``) match the fixtures; across-cut pixel comparisons for widths affected by ``CARTAvis/carta-backend#1750`` are isolated in ``test.skip``. The preview fixture copies the preview cut offset of ``CARTAvis/carta-backend#1754`` (the cut is sampled ``(rebinXy - 1) / 2`` source pixels away from the drawn cut), so the ``2×3``, ``3×2``, and ``2×4`` previews fail when it is fixed and ``pv-previews.json`` must be regenerated.
