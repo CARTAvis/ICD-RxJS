@@ -97,7 +97,7 @@ Stokes 0, with a mean, sum, and pixel count for each channel of its image:
 
    - the pixel count is 40401 (201 x 201, the edges being on pixel centres) in every channel
    - the means are finite
-   - every channel sum matches the Astropy FITS projection in ``src/test/fixtures/matching.json`` within ``5e-8`` (``toBeCloseTo(..., 7)``)
+   - every channel sum matches the Astropy FITS projection in ``src/test/fixtures/matching.json`` within ``max(1e-7, 1e-10 * |expected|)``, and is NaN where the projection is ``null`` (a channel of only NaN pixels)
    - region 1 on file 103 has the means of region 1 on file 100, to 1 part in 10\ :sup:`12`
    - region 1 on files 101 and 102 has the means of regions 2 and 3 on them, to 1 part in 10\ :sup:`12`
 

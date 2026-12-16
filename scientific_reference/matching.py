@@ -32,26 +32,33 @@ def grid(target):
     return hdu
 
 
+# casacore's LCPolygon decides whether a pixel centre is on an edge with float near() at a
+# relative tolerance of about 1e-5, so the band around an edge grows with the pixel coordinate:
+# about 3.4e-3 px at x = 336, the farthest corner of the 30-degree HD163296 rectangle. A centre
+# inside the rectangle is counted either way, but one just outside it may be counted by the
+# backend and not here. NEAR_BAND covers coordinates up to MAX_COORDINATE.
+NEAR_BAND = 4e-3
+MAX_COORDINATE = 400
+
+
 def rectangle(source, target, center, size, angle=0):
     # Project each target pixel centre back into the source rectangle. The
     # target array bounds naturally clip regions with partial sky coverage.
-    # The 1e-7 px margin is chosen for these geometries; casacore's LCPolygon
-    # uses float relative near() (~1e-5, ~3e-3 px near x=300), and these
-    # test regions stay well clear of that band except on exact boundary hits.
+    # Centres within 1e-7 px of an edge are on it, and inside.
     y, x = np.indices(target.array_shape)
     sx, sy = pixel_to_pixel(target, source, x, y)
     dx, dy = sx - center[0], sy - center[1]
     c, s = np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))
-    # casacore's LCPolygon uses float relative near() (~1e-5, up to ~2e-3 px near x=200);
-    # HD163296 at 30 deg has minimum non-zero edge gap 2.58e-3 px, so reject (1e-7, 2e-3).
     ax, ay = np.abs(c * dx + s * dy), np.abs(c * dy - s * dx)
     hx, hy = size[0] / 2, size[1] / 2
-    ambiguous = (((ax - hx > 1e-7) & (ax - hx < 2e-3) | (hx - ax > 1e-7) & (hx - ax < 2e-3)) & (ay <= hy + 2e-3)) | (
-        ((ay - hy > 1e-7) & (ay - hy < 2e-3) | (hy - ay > 1e-7) & (hy - ay < 2e-3)) & (ax <= hx + 2e-3)
-    )
-    if np.any(ambiguous):
-        raise ValueError(f"Pixel center within casacore near() tolerance of rectangle edge (center={center}, angle={angle})")
-    return (ax <= hx + 1e-7) & (ay <= hy + 1e-7)
+    inside = (ax <= hx + 1e-7) & (ay <= hy + 1e-7)
+    near = (ax <= hx + NEAR_BAND) & (ay <= hy + NEAR_BAND)
+    if np.abs(np.concatenate([sx[near], sy[near]])).max(initial=0) > MAX_COORDINATE:
+        raise ValueError(f"Rectangle reaches beyond {MAX_COORDINATE} px, where casacore's near() band exceeds {NEAR_BAND} px")
+    # For HD163296 at 30 degrees, the closest centre outside is 4.5e-3 px from an edge.
+    if np.any(near & ~inside):
+        raise ValueError(f"Pixel center outside the rectangle within casacore's near() band of an edge (center={center}, angle={angle})")
+    return inside
 
 
 def region(cube, mask):
