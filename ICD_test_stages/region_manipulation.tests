@@ -14,3 +14,4 @@ src/test/IMPORT_MULTIPLE_REGION.test.ts
 src/test/REGION_REGISTER.test.ts
 src/test/SET_REGION_ANNOTATION_EXPORT_IMPORT_CASA_PIXEL.test.ts
 src/test/REGION_EXPORT_REFERENCE.test.ts
+src/test/REGION_STATE_CHECKS.test.ts
