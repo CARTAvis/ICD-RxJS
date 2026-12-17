@@ -18,8 +18,22 @@ if [ -z "${JOBS_FILE:-}" ]; then
     JOBS_FILE=$(mktemp)
     trap 'rm -f "$JOBS_FILE"' EXIT
     # By default the API lists the latest attempt of each job, so a re-run job counts once.
-    gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" -q '.jobs[]' |
-        jq -s . > "$JOBS_FILE"
+    # Keep pages small and retry transient API errors on large ICD matrices.
+    fetched=false
+    for attempt in 1 2 3; do
+        if gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=30" -q '.jobs[]' |
+            jq -s . > "$JOBS_FILE"; then
+            fetched=true
+            break
+        fi
+        if [ "$attempt" -lt 3 ]; then
+            sleep "$attempt"
+        fi
+    done
+    if [ "$fetched" != true ]; then
+        echo "Failed to retrieve workflow jobs after 3 attempts" >&2
+        exit 1
+    fi
 fi
 
 summary=$(jq -r \
