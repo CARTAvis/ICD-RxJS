@@ -15,6 +15,10 @@ on:
         description: 'One entry of .github/icd_platforms.json, as JSON'
         required: true
         type: string
+      verify_references:
+        description: Run the shared FITS checks on this platform
+        type: boolean
+        required: true
       stages:
         description: 'JSON array of stage names, each a file ICD_test_stages/<name>.tests'
         required: true
@@ -209,6 +213,32 @@ jobs:
       - name: Record prepared workspace
         shell: bash
         run: printf '%s\n' "$GITHUB_RUN_ID" > "$GITHUB_WORKSPACE/$BUILD_DIRECTORY/.icd-prepare-run"
+
+  verify_scientific_references:
+    name: Verify scientific FITS references
+    if: inputs.verify_references
+    runs-on: ${{ fromJSON(inputs.platform).runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ICD-RxJS-scientific-references
+          sparse-checkout: |
+            scientific_reference
+            src/test/fixtures
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Recompute the references from the QA images
+        env:
+          STAGES: ${{ inputs.stages }}
+        working-directory: ICD-RxJS-scientific-references
+        shell: bash
+        run: |
+          uv venv --python 3.13 --managed-python "$RUNNER_TEMP/icd-scientific-reference-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          source "$RUNNER_TEMP/icd-scientific-reference-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/bin/activate"
+          uv pip install -r scientific_reference/requirements.txt
+          bash scientific_reference/verify_stage_references.sh "$STAGES" /images/set_QA src/test/fixtures
 
   stage:
     name: ${{ matrix.stage }}

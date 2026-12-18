@@ -38,6 +38,10 @@ on:
         description: 'Save-Image'
         required: false
         type: boolean
+      scientific_reference_icd_tests:
+        description: 'Scientific references (Contour, Cube-Histogram, Cursor, Image-Fitting, Match, Moment, PV-Generator, Raster-Tiles, Region-Manipulation, Region-Statistics, Save-Image and Vector-Overlay)'
+        required: false
+        type: boolean
       platforms:
         description: 'Platform names from .github/icd_platforms.json, separated by spaces or commas (for example, "macOS-15 rhel-9"), or "all"'
         type: string
@@ -57,7 +61,7 @@ jobs:
       carta_backend_branch: ${{ inputs.carta_backend_branch }}
       # The stages of each ticked box. Ticking none fails the Plan job with "No stage was chosen".
       stages: >-
-        ${{ format('{0} {1} {2} {3} {4} {5} {6} {7}',
+        ${{ format('{0} {1} {2} {3} {4} {5} {6} {7} {8}',
         inputs.file_browser_animator_icd_tests && 'file_browser file_list animator contour cursor' || '',
         inputs.region_statistics_manipulation_icd_tests && 'region_statistics region_manipulation' || '',
         inputs.cube_histogram_pv_generator_icd_tests && 'cube_histogram pv_generator' || '',
@@ -65,5 +69,6 @@ jobs:
         inputs.moment_match_icd_tests && 'moment match' || '',
         inputs.close_files_image_fitting_icd_tests && 'close_file image_fitting' || '',
         inputs.vector_overlay_resume_icd_tests && 'vector_overlay resume' || '',
-        inputs.save_image_icd_tests && 'save_image' || '') }}
+        inputs.save_image_icd_tests && 'save_image' || '',
+        inputs.scientific_reference_icd_tests && 'contour cube_histogram cursor image_fitting match moment pv_generator raster_tiles region_manipulation region_statistics save_image vector_overlay' || '') }}
       platforms: ${{ inputs.platforms }}

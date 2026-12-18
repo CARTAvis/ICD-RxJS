@@ -285,19 +285,31 @@ export function assertVerticesWithinBounds(decoded: DecodedContourSet, imageBoun
  * before sending SET_CONTOUR_PARAMETERS: the stream has to be subscribed first or the messages of a
  * small image arrive before anything is listening.
  */
-export function streamContourImageData(levelCount: number): Promise<CARTA.IContourImageData[]> {
+export function streamContourImageData(levelCount: number, timeoutMs?: number): Promise<CARTA.IContourImageData[]> {
     const messages: CARTA.IContourImageData[] = [];
     let completed = 0;
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const subscription = MessageController.Instance.contourStream.subscribe({
             next: (contourImageData: CARTA.ContourImageData) => {
                 messages.push(contourImageData);
                 if (contourImageData.progress === 1 && ++completed === levelCount) {
+                    if (timer) clearTimeout(timer);
                     subscription.unsubscribe();
                     resolve(messages);
                 }
             },
         });
+        if (timeoutMs !== undefined) {
+            timer = setTimeout(() => {
+                subscription.unsubscribe();
+                reject(
+                    new Error(
+                        `Timed out after ${timeoutMs} ms waiting for ${levelCount} completed contour levels (received ${completed})`
+                    )
+                );
+            }, timeoutMs);
+        }
     });
 }
 

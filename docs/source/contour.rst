@@ -655,3 +655,14 @@ be the work of the factor being varied. Both groups contour level 0.6 of the sam
      smoothing factor, unlike the decimation factor, is an input to the tracing: it is the width of
      the Gaussian kernel ``ContourImage`` convolves the image with before looking for the level, and
      a wider kernel flattens the small structure the contour would otherwise have followed
+
+CONTOUR_REFERENCE
+~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CONTOUR_REFERENCE.test.ts>`__.
+
+This test verifies decoded contour vertices and connectivity on five analytic FITS images (``contour-ramp.fits``, ``contour-masked.fits``, ``contour-ramp-vertical.fits``, ``contour-ramp-reversed.fits`` at 20 × 16, and ``contour-peak.fits`` at 21 × 17) across ``compressionLevel = 0 / decimationFactor = 1`` and ``compressionLevel = 8 / decimationFactor = 4, 8`` against NumPy references in ``src/test/fixtures/contours.json``.
+
+1. Frontend opens each fixture via ``openFixtureImage`` and sends **SET_CONTOUR_PARAMETERS** for levels ``[13.25, 32.35, 65]`` with ``NoSmoothing`` for every image, plus separable NaN-renormalizing ``GaussianBlur`` 3 and partial-block ``BlockAverage`` 2 for ``masked`` and ``peak``, and ``BlockAverage`` 3 and 4 for ``peak``. The four ramps start their paths on each of the four image edges: ``contour-ramp.fits`` on the top, ``contour-masked.fits`` on the right, ``contour-ramp-reversed.fits`` on the bottom, and ``contour-ramp-vertical.fits`` on the left.
+
+:red-text:`Check 1:` all decoded polylines and closed loops match ``contours.json`` in connectivity and coordinates within ``1e-5`` px (plus ``0.5 / decimationFactor`` when compressed), ignoring path order, direction, and loop starting vertex; ``contour-ramp-reversed.fits`` is isolated in ``test.skip`` because ``Contouring.cc:54-56`` offsets its first bottom-edge vertex by ``0.5 px``.
