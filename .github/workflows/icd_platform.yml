@@ -222,6 +222,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          repository: CARTAvis/ICD-RxJS
+          ref: ${{ inputs.icd_rxjs_ref }}
           path: ICD-RxJS-scientific-references
           sparse-checkout: |
             scientific_reference
