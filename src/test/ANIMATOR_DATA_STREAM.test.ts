@@ -163,10 +163,14 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_DATA_STREAM ($file)', (openFil
                                 lastRegionHistogramData.push(data);
                             },
                         });
-                        msgController.statsStream.pipe(take(1)).subscribe({
-                            next: (data) => {
-                                lastRegionStatsData.push(data);
-                            },
+                        // The backend calculates statistics in a task of their own, so they can arrive after the raster tiles.
+                        let statsReceived = new Promise<void>((resolve) => {
+                            msgController.statsStream.pipe(take(1)).subscribe({
+                                next: (data) => {
+                                    lastRegionStatsData.push(data);
+                                    resolve();
+                                },
+                            });
                         });
                         msgController.spatialProfileStream.pipe(take(1)).subscribe({
                             next: (data) => {
@@ -174,6 +178,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_DATA_STREAM ($file)', (openFil
                             },
                         });
                         lastRasterTileData = await Stream(CARTA.RasterTileData, 3);
+                        await statsReceived;
                     },
                     changeChannelTimeout
                 );
