@@ -254,9 +254,9 @@ as the contents of the file, not as a file name.
 
    .. code-block:: text
 
-     "image\ncircle(10,10,1e999)\n":                    "ellipse invalid parameter 1e999, out of range.\nInvalid DS9 region syntax: circle\n"
-     "image\nellipse(20,20,1e-999,3)\n":                "ellipse invalid parameter 1e-999, out of range.\nInvalid DS9 region syntax: ellipse\n"
-     "image\n# text(10,10) textangle=abc text={a}\n":   "text invalid parameter textangle=abc.\nInvalid DS9 region syntax: text\n"
+     "image\ncircle(10,10,1e999)\n":                    "ellipse invalid parameter 1e999, out of range.\n"
+     "image\nellipse(20,20,1e-999,3)\n":                "ellipse invalid parameter 1e-999, out of range.\n"
+     "image\n# text(10,10) textangle=abc text={a}\n":   "text invalid parameter textangle=abc.\n"
 
 3. Frontend sends: **IMPORT_REGION** with the contents ``"image\ncircle(10,10,1e999)\ncircle(20,20,5)\n"``
 

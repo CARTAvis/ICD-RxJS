@@ -40,21 +40,21 @@ let assertItem: AssertItem = {
         {
             description: 'a circle with a radius above the range of a double',
             contents: ['image\n', 'circle(10,10,1e999)\n'],
-            message: 'ellipse invalid parameter 1e999, out of range.\nInvalid DS9 region syntax: circle\n',
+            message: 'ellipse invalid parameter 1e999, out of range.\n',
         },
         {
             description: 'an ellipse with a radius below the range of a double',
             contents: ['image\n', 'ellipse(20,20,1e-999,3)\n'],
-            message: 'ellipse invalid parameter 1e-999, out of range.\nInvalid DS9 region syntax: ellipse\n',
+            message: 'ellipse invalid parameter 1e-999, out of range.\n',
         },
         {
             description: 'a text whose angle is not a number',
             contents: ['image\n', '# text(10,10) textangle=abc text={a}\n'],
-            message: 'text invalid parameter textangle=abc.\nInvalid DS9 region syntax: text\n',
+            message: 'text invalid parameter textangle=abc.\n',
         },
     ],
     partialImport: ['image\n', 'circle(10,10,1e999)\n', 'circle(20,20,5)\n'],
-    partialMessage: 'ellipse invalid parameter 1e999, out of range.\nInvalid DS9 region syntax: circle\n',
+    partialMessage: 'ellipse invalid parameter 1e999, out of range.\n',
 };
 
 describe('DS9_REGION_IMPORT_OUT_OF_RANGE: Testing that DS9 region numbers out of range are rejected and the backend keeps running', () => {
