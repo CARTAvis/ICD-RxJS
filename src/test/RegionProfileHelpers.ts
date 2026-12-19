@@ -22,6 +22,7 @@ type Profiles = Record<string, (number | null)[]>;
 
 export function assertRegionProfiles(data: CARTA.ISpectralProfileData, expected: Profiles, file: string) {
     const hdf5 = file.endsWith('.hdf5');
+    const float64Squares = !file.endsWith('.image');
     expect(data.profiles).toHaveLength(statistics.length);
     for (const statsType of statistics) {
         const name = CARTA.StatsType[statsType];
@@ -39,10 +40,12 @@ export function assertRegionProfiles(data: CARTA.ISpectralProfileData, expected:
             } else if (sample === null) {
                 if (Number.isNaN(value)) return;
             } else {
-                // HDF5 accumulates squares in double precision (RMSFloat64/SumSqFloat64);
-                // FITS and CASA use float32 products.
+                // The HDF5 and FITS loaders square the pixels as doubles.
+                // casacore, for a CASA image, squares them as floats.
                 const target =
-                    hdf5 && (name === 'RMS' || name === 'SumSq') ? expected[`${name}Float64`][channel]! : sample;
+                    float64Squares && (name === 'RMS' || name === 'SumSq')
+                        ? expected[`${name}Float64`][channel]!
+                        : sample;
                 const exact = ['NumPixels', 'Min', 'Max', 'Extrema'].includes(name);
                 const tolerance = exact ? 0 : Math.max(1e-14, Math.abs(target) * 1e-10);
                 if (Math.abs(value - target) <= tolerance) return;
