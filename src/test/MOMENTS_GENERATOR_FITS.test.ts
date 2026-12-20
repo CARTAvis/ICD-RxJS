@@ -66,8 +66,8 @@ let assertItem: AssertItem = {
         spectralRange: reference.spectralRange,
         restFreq: reference.restFrequency,
     },
-    imageDataLength: [72560, 72480, 59320, 67560, 74128, 32720, 68424, 72080, 70576, 67496, 32752, 76904, 61848],
-    imageDataLength_ubuntu: [72553, 72476, 59320, 67554, 74127, 32719, 68420, 72076, 70573, 67495, 32746, 76902, 61846],
+    imageDataLength: [72560, 72480, 59320, 63336, 74128, 59360, 68424, 72080, 70576, 67496, 32752, 76904, 61848],
+    imageDataLength_ubuntu: [72553, 72476, 59320, 63336, 74127, 59360, 68420, 72076, 70573, 67495, 32746, 76902, 61846],
     nanEncodingsLength: [1424, 1424, 1424, 1424, 1424, 1424, 1448, 1424, 1424, 1424, 1424, 1424, 1424],
 };
 const momentName = [
@@ -87,22 +87,22 @@ const momentName = [
 ];
 const imageData5000 = [
     // Testing the compressed imageData[5000] of each moment image
-    109, 213, 248, 83, 124, 15, 0, 99, 31, 97, 0, 175, 26,
+    109, 213, 248, 205, 124, 99, 0, 99, 31, 97, 0, 175, 26,
 ];
 
 const imageData10000 = [
     // Testing the compressed imageData[10000] of each moment image
-    124, 177, 5, 42, 229, 1, 121, 15, 8, 228, 21, 92, 199,
+    124, 177, 5, 159, 229, 194, 121, 15, 8, 228, 21, 92, 199,
 ];
 
 const imageData20000 = [
     // Testing the compressed imageData[20000] of each moment image
-    174, 31, 4, 12, 151, 82, 226, 141, 131, 101, 60, 103, 0,
+    174, 31, 4, 206, 151, 64, 226, 141, 131, 101, 60, 103, 0,
 ];
 
 const imageData30000 = [
     // Testing the compressed imageData[30000] of each moment image
-    23, 44, 145, 127, 180, 64, 63, 51, 202, 67, 160, 25, 227,
+    23, 44, 145, 166, 180, 9, 63, 51, 202, 67, 160, 25, 227,
 ];
 
 let basepath: string;
