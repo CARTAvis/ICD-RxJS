@@ -33,6 +33,12 @@ export function assertRegionProfiles(data: CARTA.ISpectralProfileData, expected:
         expect(values).toHaveLength(samples.length);
         samples.forEach((sample, channel) => {
             const value = values[channel];
+            // The HDF5 and FITS loaders square the pixels as doubles.
+            // casacore, for a CASA image, squares them as floats.
+            const target =
+                sample !== null && float64Squares && (name === 'RMS' || name === 'SumSq')
+                    ? expected[`${name}Float64`][channel]
+                    : sample;
             // On empty channels/regions, casacore (FITS/CASA) currently returns NaN for NumPixels,
             // whereas Hdf5Loader returns 0. Accept 0 or NaN on FITS/CASA until the mismatch is resolved.
             if (name === 'NumPixels' && sample === 0) {
@@ -40,18 +46,12 @@ export function assertRegionProfiles(data: CARTA.ISpectralProfileData, expected:
             } else if (sample === null) {
                 if (Number.isNaN(value)) return;
             } else {
-                // The HDF5 and FITS loaders square the pixels as doubles.
-                // casacore, for a CASA image, squares them as floats.
-                const target =
-                    float64Squares && (name === 'RMS' || name === 'SumSq')
-                        ? expected[`${name}Float64`][channel]!
-                        : sample;
                 const exact = ['NumPixels', 'Min', 'Max', 'Extrema'].includes(name);
-                const tolerance = exact ? 0 : Math.max(1e-14, Math.abs(target) * 1e-10);
-                if (Math.abs(value - target) <= tolerance) return;
+                const tolerance = exact ? 0 : Math.max(1e-14, Math.abs(target!) * 1e-10);
+                if (Math.abs(value - target!) <= tolerance) return;
             }
             throw new Error(
-                `${file} region ${data.regionId}, ${name} channel ${channel}: expected ${sample ?? 'NaN'}, received ${value}`
+                `${file} region ${data.regionId}, ${name} channel ${channel}: expected ${target ?? 'NaN'}, received ${value}`
             );
         });
     }
