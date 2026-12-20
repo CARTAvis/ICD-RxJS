@@ -11,12 +11,7 @@ import { MessageController } from './MessageController';
 import { checkConnection, Stream } from './MyClient';
 import reference from './fixtures/moment-products.json';
 import { headerEntry } from './SaveImageHelpers';
-import {
-    assertDispersionVariance,
-    assertReferencePixel,
-    assertReferenceRows,
-    readReferenceTile,
-} from './ScientificReferenceHelpers';
+import { assertReferenceRows, readReferenceTile } from './ScientificReferenceHelpers';
 
 const FILE_ID = 0;
 const MOMENTS: { name: string; unit: string }[] = [
@@ -25,8 +20,6 @@ const MOMENTS: { name: string; unit: string }[] = [
     { name: 'weighted_coord', unit: 'km/s' },
     { name: 'weighted_dispersion_coord', unit: 'km/s' },
     { name: 'median', unit: 'Jy/beam' },
-    // CARTAvis/carta-backend#1740: the reference copies casacore's running sum and integer-channel index, so
-    // these median_coord checks fail when #1740 is fixed: then regenerate moment-products.json.
     { name: 'median_coord', unit: 'km/s' },
     { name: 'standard_deviation', unit: 'Jy/beam' },
     { name: 'rms', unit: 'Jy/beam' },
@@ -117,65 +110,11 @@ describe('MOMENTS_GENERATOR_REFERENCE: every pixel of all 13 moment maps agrees 
         const checkMap = async ({ moment, index }: { moment: string; index: number }) => {
             const { width, height, values } = await readReferenceTile(msgController, acks[index].fileId);
             expect([width, height]).toEqual([reference.size.x + 1, reference.size.y + 1]);
-            if (index === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
-                const failures: string[] = [];
-                maps[index].forEach((row, y) =>
-                    row.forEach((expected, x) => {
-                        if (name === 'include' && reference.singleChannelMask[y][x]) return;
-                        try {
-                            assertDispersionVariance(
-                                values[y * width + x],
-                                expected,
-                                maps[CARTA.Moment.INTENSITY_WEIGHTED_COORD][y][x],
-                                `Moment ${moment} (${name}) at (${x}, ${y})`
-                            );
-                        } catch (error) {
-                            failures.push((error as Error).message);
-                        }
-                    })
-                );
-                if (failures.length) {
-                    throw new Error(
-                        `${failures.length} pixels exceed variance tolerance:\n${failures.slice(0, 10).join('\n')}`
-                    );
-                }
-                return;
-            }
             assertReferenceRows(values, maps[index], (x, y) => `Moment ${moment} (${name}) at (${x}, ${y})`);
         };
         const cases = MOMENTS.map(({ name: moment }, index) => ({ moment, index }));
         test.each(cases)(title, checkMap, MOMENT_TIMEOUT);
         if (name === 'include') {
-            // CARTAvis/carta-backend#1740: the include-mask weighted dispersion is finite at single-channel pixels.
-            test.skip(
-                'Include-mask weighted dispersion masks single-channel pixels (CARTAvis/carta-backend#1740)',
-                async () => {
-                    const index = CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD;
-                    const { width, values } = await readReferenceTile(msgController, acks[index].fileId);
-                    const failures: string[] = [];
-                    maps[index].forEach((row, y) =>
-                        row.forEach((expected, x) => {
-                            if (!reference.singleChannelMask[y][x]) return;
-                            try {
-                                assertReferencePixel(
-                                    values[y * width + x],
-                                    expected,
-                                    `Moment weighted_dispersion_coord (include) at (${x}, ${y})`
-                                );
-                            } catch (error) {
-                                failures.push((error as Error).message);
-                            }
-                        })
-                    );
-                    if (failures.length) {
-                        throw new Error(
-                            `${failures.length} single-channel pixels differ:\n${failures.slice(0, 10).join('\n')}`
-                        );
-                    }
-                },
-                MOMENT_TIMEOUT
-            );
-
             test(
                 'Shifted restFreq updates velocity moments consistently with Astropy',
                 async () => {

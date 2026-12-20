@@ -117,32 +117,3 @@ export function assertReferenceRows(
         throw new Error(`${failures.length} of ${values.length} pixels differ:\n${shown}`);
     }
 }
-
-/**
- * Compare weighted velocity dispersion against the float32 second-moment error bound:
- * MomentCalcBase.tcc:663-676 squares the weighted mean in float32, leaving variance error
- * bounded by 4 * 2^-23 * (v_mean^2 + sigma^2) with a 1e-6 (km/s)^2 floor.
- */
-export function assertDispersionVariance(
-    actual: number,
-    expectedSigma: number | null,
-    expectedCoord: number | null,
-    location: string
-) {
-    if (expectedSigma === null) {
-        if (Number.isNaN(actual)) {
-            return;
-        }
-        throw new Error(`${location}: expected NaN, received ${actual}`);
-    }
-    const coord = expectedCoord ?? 0;
-    const expectedVar = expectedSigma * expectedSigma;
-    const actualVar = actual * actual;
-    const varTolerance = Math.max(1e-6, 4 * Math.pow(2, -23) * (coord * coord + expectedVar));
-    if (Number.isFinite(actual) && Math.abs(actualVar - expectedVar) <= varTolerance) {
-        return;
-    }
-    throw new Error(
-        `${location}: sigma=${actual} (sigma^2=${actualVar}) differs from expected ${expectedSigma} (sigma^2=${expectedVar}) beyond variance tolerance ${varTolerance}`
-    );
-}

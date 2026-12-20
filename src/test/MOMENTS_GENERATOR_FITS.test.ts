@@ -5,7 +5,7 @@ import { MessageController } from './MessageController';
 import config from './config.json';
 import reference from './fixtures/moment-maps.json';
 import smallMap from './fixtures/small-moment-map.json';
-import { assertDispersionVariance, assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
+import { assertReferencePixel, readReferenceTile } from './ScientificReferenceHelpers';
 import { execSync } from 'child_process';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 import { spectralProfileValues } from './CursorHelpers';
@@ -332,42 +332,10 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
                 expect(width).toEqual(reference.size.x + 1);
                 expect(height).toEqual(reference.size.y + 1);
                 for (const sample of reference.samples) {
-                    if (moment === CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD) {
-                        if (sample.singleChannel) continue;
-                        assertDispersionVariance(
-                            values[sample.y * width + sample.x],
-                            sample.values[moment],
-                            sample.values[CARTA.Moment.INTENSITY_WEIGHTED_COORD],
-                            `Moment ${name} at (${sample.x}, ${sample.y})`
-                        );
-                        continue;
-                    }
                     assertReferencePixel(
                         values[sample.y * width + sample.x],
                         sample.values[moment],
                         `Moment ${name} at (${sample.x}, ${sample.y})`
-                    );
-                }
-            },
-            readFileTimeout
-        );
-
-        // CARTAvis/carta-backend#1740: single-channel spectra return a small finite dispersion instead of NaN.
-        test.skip(
-            'Weighted dispersion masks single-channel pixels (CARTAvis/carta-backend#1740)',
-            async () => {
-                const index = assertItem.momentRequest.moments.indexOf(
-                    CARTA.Moment.INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD
-                );
-                const { width, values } = await readReferenceTile(
-                    msgController,
-                    momentResponse.openFileAcks[index].fileId
-                );
-                for (const sample of reference.samples.filter((entry) => entry.singleChannel)) {
-                    assertReferencePixel(
-                        values[sample.y * width + sample.x],
-                        null,
-                        `Moment weighted_dispersion_coord at (${sample.x}, ${sample.y})`
                     );
                 }
             },
