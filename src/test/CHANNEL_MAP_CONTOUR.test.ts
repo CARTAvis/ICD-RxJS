@@ -65,7 +65,7 @@ describe('Channel map contours', () => {
             expect((await initial).channel).toBe(0);
 
             const rejection = firstValueFrom(client.channelMapFlowControlStream);
-            expect(client.setContourParameters({ ...parameters, channel: -1, stokes: 0, levels: [0.75] })).toBe(true);
+            expect(client.setContourParameters({ ...parameters, channelMapTarget: { channel: -1, stokes: 0 }, levels: [0.75] })).toBe(true);
             expect(await rejection).toMatchObject({
                 fileId,
                 completedChannel: -1,
