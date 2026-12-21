@@ -5,6 +5,7 @@ BASE="src/test"
 
 TESTS=(
   CHANNEL_MAP.test.ts
+  CHANNEL_MAP_CONTOUR.test.ts
 )
 
 for test in "${TESTS[@]}"; do

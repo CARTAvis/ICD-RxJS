@@ -163,3 +163,108 @@ This test verifies that channel map tile data is generated correctly for multipl
    - Each tile should have the same properties as Check 3 (layer, x, y, width, height)
    - CHANNEL_MAP_FLOW_CONTROL.completed_channel = 4
    - CHANNEL_MAP_FLOW_CONTROL.status = COMPLETED
+
+CHANNEL_MAP_CONTOUR
+~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CHANNEL_MAP_CONTOUR.test.ts>`__.
+
+This test checks how the backend rejects a channel map request that it cannot serve, and that a
+channel map channel change sends no contours. It opens HD163296_CO_2_1.fits, which has no Stokes
+axis.
+
+.. note::
+
+   Since ICD version 31.0.0 the frontend requests the contours of each channel map channel with its
+   own **SET_CONTOUR_PARAMETERS**, whose ``channel_map_target`` (``ChannelMapTarget``) holds the
+   channel and Stokes. The backend answers each with the contours of that channel and a
+   **CHANNEL_MAP_FLOW_CONTROL**. A request without ``channel_map_target`` is for the current channel.
+   The former ``channel_range`` field of ``SetContourParameters`` was removed.
+
+**Computed Stokes that the image does not have**
+
+1. Frontend sends: **SET_IMAGE_CHANNELS** (``SetImageChannels``)
+
+   .. code-block:: protobuf
+
+     file_id = 1
+     channel = 1
+     stokes = Plinear
+     required_tiles = {file_id: 1, tiles: [0]}
+     channel_map_enabled = true
+
+2. Backend returns: **CHANNEL_MAP_FLOW_CONTROL** (``ChannelMapFlowControl``)
+
+:red-text:`Check 1:` CHANNEL_MAP_FLOW_CONTROL.status = REJECTED, and no RASTER_TILE_SYNC arrives.
+
+**A rejected channel map contour request keeps the contour levels**
+
+3. Frontend sends: **SET_CONTOUR_PARAMETERS** (``SetContourParameters``) for the current channel
+
+   .. code-block:: protobuf
+
+     file_id = 1
+     reference_file_id = 1
+     levels = [0.5]
+     smoothing_mode = NoSmoothing
+     smoothing_factor = 1
+     decimation_factor = 1
+
+4. Backend returns: **CONTOUR_IMAGE_DATA** (``ContourImageData``)
+
+:red-text:`Check 2:` CONTOUR_IMAGE_DATA.channel = 0
+
+5. Frontend sends: **SET_CONTOUR_PARAMETERS** (``SetContourParameters``) for a channel that the
+   image does not have, with new levels
+
+   .. code-block:: protobuf
+
+     file_id = 1
+     reference_file_id = 1
+     levels = [0.75]
+     channel_map_target = {channel: -1, stokes: 0}
+
+6. Backend returns: **CHANNEL_MAP_FLOW_CONTROL** (``ChannelMapFlowControl``)
+
+:red-text:`Check 3:` CHANNEL_MAP_FLOW_CONTROL should satisfy:
+
+   - CHANNEL_MAP_FLOW_CONTROL.file_id = 1
+   - CHANNEL_MAP_FLOW_CONTROL.completed_channel = -1
+   - CHANNEL_MAP_FLOW_CONTROL.status = REJECTED
+
+7. Frontend sends: **SET_IMAGE_CHANNELS** (``SetImageChannels``) with channel = 1 and stokes = 0
+
+8. Backend returns: **CONTOUR_IMAGE_DATA** (``ContourImageData``)
+
+:red-text:`Check 4:` the contours of channel 1 still use the earlier levels:
+
+   - CONTOUR_IMAGE_DATA.file_id = 1
+   - CONTOUR_IMAGE_DATA.channel = 1
+   - CONTOUR_IMAGE_DATA.contour_sets = [{level: 0.5}]
+
+**A channel map channel change sends no contours**
+
+9. Frontend sends: **SET_IMAGE_CHANNELS** (``SetImageChannels``), as when the user clicks a channel
+   map panel
+
+   .. code-block:: protobuf
+
+     file_id = 1
+     channel = 2
+     stokes = 0
+     channel_map_enabled = true
+
+10. Backend returns: **CHANNEL_MAP_FLOW_CONTROL** (``ChannelMapFlowControl``)
+
+:red-text:`Check 5:` CHANNEL_MAP_FLOW_CONTROL should satisfy:
+
+   - CHANNEL_MAP_FLOW_CONTROL.file_id = 1
+   - CHANNEL_MAP_FLOW_CONTROL.completed_channel = 2
+   - CHANNEL_MAP_FLOW_CONTROL.status = COMPLETED
+   - no CONTOUR_IMAGE_DATA arrives: the channel map requests the contours of each channel itself
+
+11. Frontend sends: **SET_IMAGE_CHANNELS** (``SetImageChannels``) with channel = 3 and stokes = 0
+
+12. Backend returns: **CONTOUR_IMAGE_DATA** (``ContourImageData``)
+
+:red-text:`Check 6:` CONTOUR_IMAGE_DATA.channel = 3 and CONTOUR_IMAGE_DATA.contour_sets = [{level: 0.5}]
