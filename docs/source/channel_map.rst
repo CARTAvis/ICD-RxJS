@@ -169,8 +169,9 @@ CHANNEL_MAP_CONTOUR
 
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CHANNEL_MAP_CONTOUR.test.ts>`__.
 
-This test checks how the backend rejects a channel map request that it cannot serve. It opens
-HD163296_CO_2_1.fits, which has no Stokes axis.
+This test checks how the backend rejects a channel map request that it cannot serve, and that a
+channel map channel change sends no contours. It opens HD163296_CO_2_1.fits, which has no Stokes
+axis.
 
 .. note::
 
@@ -240,3 +241,30 @@ HD163296_CO_2_1.fits, which has no Stokes axis.
    - CONTOUR_IMAGE_DATA.file_id = 1
    - CONTOUR_IMAGE_DATA.channel = 1
    - CONTOUR_IMAGE_DATA.contour_sets = [{level: 0.5}]
+
+**A channel map channel change sends no contours**
+
+9. Frontend sends: **SET_IMAGE_CHANNELS** (``SetImageChannels``), as when the user clicks a channel
+   map panel
+
+   .. code-block:: protobuf
+
+     file_id = 1
+     channel = 2
+     stokes = 0
+     channel_map_enabled = true
+
+10. Backend returns: **CHANNEL_MAP_FLOW_CONTROL** (``ChannelMapFlowControl``)
+
+:red-text:`Check 5:` CHANNEL_MAP_FLOW_CONTROL should satisfy:
+
+   - CHANNEL_MAP_FLOW_CONTROL.file_id = 1
+   - CHANNEL_MAP_FLOW_CONTROL.completed_channel = 2
+   - CHANNEL_MAP_FLOW_CONTROL.status = COMPLETED
+   - no CONTOUR_IMAGE_DATA arrives: the channel map requests the contours of each channel itself
+
+11. Frontend sends: **SET_IMAGE_CHANNELS** (``SetImageChannels``) with channel = 3 and stokes = 0
+
+12. Backend returns: **CONTOUR_IMAGE_DATA** (``ContourImageData``)
+
+:red-text:`Check 6:` CONTOUR_IMAGE_DATA.channel = 3 and CONTOUR_IMAGE_DATA.contour_sets = [{level: 0.5}]
