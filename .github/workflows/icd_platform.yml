@@ -27,6 +27,11 @@ on:
         description: 'carta-backend branch to use'
         required: true
         type: string
+      icd_rxjs_ref:
+        description: 'ICD-RxJS branch or ref to use. Empty uses this run branch in ICD-RxJS or the default branch from another repository.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -146,6 +151,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          repository: CARTAvis/ICD-RxJS
+          ref: ${{ inputs.icd_rxjs_ref }}
           path: ICD-RxJS
 
       - name: Check every test belongs to exactly one stage
@@ -215,6 +222,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          repository: CARTAvis/ICD-RxJS
+          ref: ${{ inputs.icd_rxjs_ref }}
           path: ICD-RxJS-scientific-references
           sparse-checkout: |
             scientific_reference

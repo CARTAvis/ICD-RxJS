@@ -23,6 +23,25 @@ function plan(selection, output, plannedStages = 'all') {
     });
 }
 
+for (const name of ['icd_run', 'icd_platform']) {
+    const input = workflow(name).on.workflow_call.inputs.icd_rxjs_ref;
+    assert.equal(input.default, '', `${name} should default to the current or default repository branch`);
+}
+console.log('Verified ICD-RxJS ref defaults for reusable workflows');
+
+for (const name of ['icd_run', 'icd_platform']) {
+    const checkouts = Object.values(workflow(name).jobs)
+        .flatMap((job) => job.steps ?? [])
+        .filter((step) => step.uses?.startsWith('actions/checkout@'))
+        .filter((step) => step.with?.repository !== 'CARTAvis/carta-backend');
+    assert.ok(checkouts.length > 0, `${name} must check out ICD-RxJS at least once`);
+    for (const { with: options } of checkouts) {
+        assert.equal(options?.repository, 'CARTAvis/ICD-RxJS', `${name} must check out ICD-RxJS`);
+        assert.equal(options?.ref, '${{ inputs.icd_rxjs_ref }}', `${name} must use icd_rxjs_ref`);
+    }
+}
+console.log('Verified every ICD-RxJS checkout uses icd_rxjs_ref');
+
 const stages = readdirSync('ICD_test_stages')
     .filter((file) => file.endsWith('.tests'))
     .map((file) => file.slice(0, -'.tests'.length))
