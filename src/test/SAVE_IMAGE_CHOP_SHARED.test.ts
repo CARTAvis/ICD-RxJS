@@ -7,36 +7,20 @@ import {
     OPEN_FILE_TIMEOUT,
     SET_REGION_TIMEOUT,
     TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
+    imageFormats,
 } from './CommonHelpers';
 import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
 /**
  * Save of the part of an image inside a region, as the frontend does when a region is chosen in the
- * save dialog. The regions are drawn on M17_SWex.fits (file 0) and the image saved is M17_SWex.image
- * (file 1), the same cube in CASA format: the backend has to carry each region over to file 1.
+ * save dialog. The regions are drawn on M17_SWex.fits (file 0) and the image saved is a second copy
+ * (file 1), the same cube in each format: the backend has to carry each region over to file 1.
  *
  * The rectangle centred on (200, 600) with size 350 x 350 covers pixels 25 to 375 in x and 425 to 775
  * in y, so the saved image is 351 x 351. The polygon has the same corners. The spatial reference
  * pixels move by the corner, from (321, 401) to (321 - 25, 401 - 425) = (296, -24), so each pixel keeps
  * its world coordinates, and the pixels have to be those of the box in the source image.
  */
-const sourceFiles: CARTA.IOpenFile[] = [
-    {
-        directory: TEST_SUBDIRECTORY,
-        file: 'M17_SWex.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
-    {
-        directory: TEST_SUBDIRECTORY,
-        file: 'M17_SWex.image',
-        hdu: '',
-        fileId: 1,
-        renderMode: CARTA.RenderMode.RASTER,
-    },
-];
 
 const regions: CARTA.IRegionInfo[] = [
     {
@@ -130,7 +114,11 @@ const saveCases: SaveCase[] = [
     },
 ];
 
-describe('SAVE_IMAGE_CHOP_SHARED: Testing save of the part of an image inside a region, drawn on another image', () => {
+describe.each(imageFormats('M17_SWex'))('SAVE_IMAGE_CHOP_SHARED ($file)', (sourceFile) => {
+    const sourceFiles = [
+        { ...sourceFile, file: 'M17_SWex.fits' },
+        { ...sourceFile, fileId: 1 },
+    ];
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);

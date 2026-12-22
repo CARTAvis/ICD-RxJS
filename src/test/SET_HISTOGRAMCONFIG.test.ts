@@ -1,3 +1,4 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
@@ -10,7 +11,6 @@ let connectTimeout = config.timeout.connection;
 let openFileTimeout = config.timeout.openFile;
 
 interface AssertItem {
-    openFile: CARTA.IOpenFile;
     addTilesRequire: CARTA.IAddRequiredTiles;
     precisionDigits: number;
     setHistogramRequirements: CARTA.ISetHistogramRequirements[];
@@ -19,13 +19,6 @@ interface AssertItem {
 }
 
 let assertItem: AssertItem = {
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HH211_IQU.fits',
-        fileId: 0,
-        hdu: '0',
-        renderMode: CARTA.RenderMode.RASTER,
-    },
     addTilesRequire: {
         tiles: [0],
         fileId: 0,
@@ -167,7 +160,9 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('Testing set region ICD message to all annotation RegionTypes and export and import for CASA pixel format', () => {
+describe.each(imageFormats('HH211_IQU'))('SET_HISTOGRAMCONFIG ($file)', (openFile) => {
+    // HDF5 serves precomputed full-plane statistics for the default histogram.
+    const precomputed = openFile.file.endsWith('.hdf5');
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -180,17 +175,17 @@ describe('Testing set region ICD message to all annotation RegionTypes and expor
         test(`Get basepath`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
-        describe(`Go to "${testSubdirectory}" folder and open image "${assertItem.openFile.file}"`, () => {
+        describe(`Go to "${testSubdirectory}" folder and open image "${openFile.file}"`, () => {
             test(
                 `Preparation: Open image`,
                 async () => {
                     msgController.closeFile(-1);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     expect(OpenFileResponse.success).toEqual(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                     let RegionHistrogramDataResponse = await Stream(CARTA.RegionHistogramData, 1);
 
                     msgController.addRequiredTiles(assertItem.addTilesRequire);
@@ -228,7 +223,9 @@ describe('Testing set region ICD message to all annotation RegionTypes and expor
                         assertItem.precisionDigits
                     );
                     expect(RegionHistogramDataReponse[0].histograms.stdDev).toBeCloseTo(
-                        assertItem.ResponseRegionHistogramData[0].histograms.stdDev,
+                        precomputed
+                            ? 0.014456610096577697
+                            : assertItem.ResponseRegionHistogramData[0].histograms.stdDev,
                         assertItem.precisionDigits
                     );
                 },
@@ -376,7 +373,7 @@ describe('Testing set region ICD message to all annotation RegionTypes and expor
                     assertItem.precisionDigits
                 );
                 expect(secondRegionHistogramData[0].histograms.stdDev).toBeCloseTo(
-                    assertItem.ResponseRegionHistogramData[3].histograms.stdDev,
+                    precomputed ? 0.0020962049358862413 : assertItem.ResponseRegionHistogramData[3].histograms.stdDev,
                     assertItem.precisionDigits
                 );
                 expect(secondRegionHistogramData[0].histograms.bins.length).toEqual(
@@ -419,7 +416,7 @@ describe('Testing set region ICD message to all annotation RegionTypes and expor
                     assertItem.precisionDigits
                 );
                 expect(RegionHistogramData[0].histograms.stdDev).toBeCloseTo(
-                    assertItem.ResponseRegionHistogramData[3].histograms.stdDev,
+                    precomputed ? 0.0020962049358862413 : assertItem.ResponseRegionHistogramData[3].histograms.stdDev,
                     assertItem.precisionDigits
                 );
                 expect(RegionHistogramData[0].histograms.bins.length).toEqual(

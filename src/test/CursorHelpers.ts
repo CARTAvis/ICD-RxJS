@@ -1,3 +1,4 @@
+import { filter, firstValueFrom } from 'rxjs';
 import { CARTA } from 'carta-protobuf';
 import { ConnectionStatus, MessageController } from './MessageController';
 import { QUIET_TIME } from './CommonHelpers';
@@ -68,13 +69,22 @@ export function spatialProfile(message: CARTA.ISpatialProfileData, coordinate: s
  * full; and NaN where the image is NaN, which toEqual( ) alone would accept anywhere in a long array
  * only by luck of reporting.
  */
-export function assertSameValues(values: ArrayLike<number>, expected: ArrayLike<number>) {
+export function assertSameValues(
+    values: ArrayLike<number>,
+    expected: ArrayLike<number>,
+    tolerance = 0,
+    formatLocation: (index: number) => string | number = (index) => index
+) {
     expect(values.length).toEqual(expected.length);
-    const different: { index: number; value: number; expected: number }[] = [];
+    const different: { index: string | number; value: number; expected: number }[] = [];
     for (let i = 0; i < Math.min(values.length, expected.length); i++) {
-        const same = Number.isNaN(expected[i]) ? Number.isNaN(values[i]) : values[i] === expected[i];
+        const same = Number.isNaN(expected[i])
+            ? Number.isNaN(values[i])
+            : tolerance > 0
+              ? Math.abs(values[i] - expected[i]) <= tolerance
+              : values[i] === expected[i];
         if (!same) {
-            different.push({ index: i, value: values[i], expected: expected[i] });
+            different.push({ index: formatLocation(i), value: values[i], expected: expected[i] });
         }
     }
     expect(firstFew(different)).toEqual([]);
@@ -317,4 +327,13 @@ export async function assertNoResponse(send: () => boolean, quietTime: number) {
     await new Promise((resolve) => setTimeout(resolve, quietTime));
     expect(msgController.messageReceiving()).toEqual(countBefore);
     expect(ConnectionStatus[msgController.checkConnectionStatus()]).toEqual('ACTIVE');
+}
+
+/** Subscribe before the request so a cached response cannot arrive before the listener. */
+export function completeSpectralProfile({ fileId, regionId }: CARTA.ISetSpectralRequirements) {
+    return firstValueFrom(
+        MessageController.Instance.spectralProfileStream.pipe(
+            filter((data) => data.fileId === fileId && data.regionId === regionId && data.progress === 1)
+        )
+    );
 }

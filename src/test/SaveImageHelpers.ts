@@ -242,7 +242,7 @@ export function describeSavedImage(saveCase: SaveCase) {
             OPEN_FILE_TIMEOUT
         );
 
-        test(`its shape should be [${expected.shape.join(', ')}]`, () => {
+        test(`its shape should match the requested selection`, () => {
             expect(imageShape(openFileAck)).toEqual(expected.shape);
             expect(headerEntry(openFileAck, 'NAXIS')).toEqual(String(expected.shape.length));
         });

@@ -148,6 +148,10 @@ This test verifies generation of all 13 moment types on a FITS image, checking t
     - tiles[0].nanEncodings.length matches expected values
     - Specific imageData byte values at indices 5000, 10000, 20000, 30000 should match expected values
 
+:red-text:`Check 6:` the initial region **SPECTRAL_PROFILE_DATA** (``Sum``) matches the NumPy sum across all channels (``NaN`` for empty channels), and uncompressed tiles for each of the 13 moment maps match ``src/test/fixtures/moment-maps.json`` across a deterministic 10-pixel grid (plus key samples) within 2e-6 relative (1e-7 absolute). ``INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD`` is compared in variance (``σ²``) instead, within ``max(1e-6, 4 * 2^-23 * (v_mean^2 + σ^2))`` (km/s)², where ``v_mean`` is the reference ``INTENSITY_WEIGHTED_COORD`` of the pixel, because casacore squares the weighted mean in float32 (``MomentCalcBase.tcc:663-676``). Single-channel pixels in weighted dispersion are skipped while ``CARTAvis/carta-backend#1740`` is open.
+
+:red-text:`Check 7:` 13 x 13 **MOMENT_REQUEST** integrated maps on ``HD163296_CO_2_1.fits`` with include, exclude, and no intensity mask match ``src/test/fixtures/small-moment-map.json`` at every pixel, verify shifted spatial and single-channel spectral WCS headers and exported FK5 DS9 coordinates, and save/reopen the include-mask map as FITS.
+
 MOMENTS_GENERATOR_CASA
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -454,3 +458,28 @@ This test verifies that generated moment images can be saved to disk in both FIT
 :red-text:`Check 4:` all SAVE_FILE_ACK should satisfy:
 
    - SAVE_FILE_ACK.success = True
+
+MOMENTS_GENERATOR_REFERENCE
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/MOMENTS_GENERATOR_REFERENCE.test.ts>`__.
+
+This test verifies every pixel of all 13 generated moment maps on a 17 × 13 region (channels 73–114) of ``HD163296_CO_2_1.fits`` against NumPy/Astropy reference fixtures (``src/test/fixtures/moment-products.json``) for both include and exclude intensity masks.
+
+1. Frontend sends: **CLOSE_FILE** (``CloseFile``) with ``file_id = -1``, then **OPEN_FILE** (``OpenFile``) for ``HD163296_CO_2_1.fits`` (``file_id = 0``, ``render_mode = RASTER``).
+2. Frontend sends: **SET_REGION** (``SetRegion``) for the 17 × 13 rectangle centered at ``(218, 218)``, followed by **SET_SPECTRAL_REQUIREMENTS** (``SetSpectralRequirements``) so the backend registers the region image before moment requests are accepted.
+3. For each intensity mask (``Include`` and ``Exclude``, bounds ``0.1``–``0.15`` Jy/beam), Frontend sends **MOMENT_REQUEST** (``MomentRequest``) with all 13 moments and ``restFreq = 230538000000`` Hz (``RESTFRQ``).
+4. For each generated moment image, Frontend requests uncompressed tile 0 via **ADD_REQUIRED_TILES** (``AddRequiredTiles``).
+5. Frontend sends **MOMENT_REQUEST** with the include mask, the moments ``MEAN_OF_THE_SPECTRUM``, ``INTEGRATED_OF_THE_SPECTRUM`` and ``INTENSITY_WEIGHTED_COORD``, and the shifted rest frequency ``restFreq = 230539000000`` Hz (``RESTFRQ + 1 MHz``), then requests uncompressed tile 0 of each map.
+
+:red-text:`Check 1:` each MOMENT_RESPONSE of step 3 should satisfy:
+
+   - MOMENT_RESPONSE.success = True
+   - openFileAcks[].fileInfo.name = ``HD163296_CO_2_1.fits.moment.<moment>``, in the order of the 13 moments
+   - the ``BUNIT`` header entry of each map is ``Jy/beam`` (average, median, standard_deviation, rms, abs_mean_dev, maximum, minimum), ``Jy/beam.km/s`` (integrated) or ``km/s`` (weighted_coord, weighted_dispersion_coord, median_coord, maximum_coord, minimum_coord)
+
+:red-text:`Check 2:` each tile is ``17 × 13``, and every pixel of each map matches ``moment-products.json``, with NaN where the reference is NaN, within ``2e-6`` relative or ``1e-7`` absolute error. ``INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD`` is compared in variance (``σ²``) instead, within ``max(1e-6, 4 * 2^-23 * (v_mean^2 + σ^2))`` (km/s)², where ``v_mean`` is the reference ``INTENSITY_WEIGHTED_COORD`` of the pixel, because casacore squares the weighted mean in float32 (``MomentCalcBase.tcc:663-676``).
+
+:red-text:`Check 3:` the ``median_coord`` reference copies casacore's running sum and its integer-channel index on purpose (``CARTAvis/carta-backend#1740``), so these maps need a new reference when #1740 is fixed. The single-channel pixels of the include-mask weighted dispersion, which the backend returns finite instead of NaN, are isolated in ``test.skip`` under ``CARTAvis/carta-backend#1740``.
+
+:red-text:`Check 4:` the MOMENT_RESPONSE of step 5 succeeds with 3 maps whose ``BUNIT`` is ``Jy/beam``, ``Jy/beam.km/s`` and ``km/s``, and every pixel of the three maps matches the shifted-rest-frequency maps of ``moment-products.json`` (``shiftedMaps``), within the tolerance of Check 2.

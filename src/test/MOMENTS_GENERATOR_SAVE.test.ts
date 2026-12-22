@@ -1,10 +1,10 @@
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
 let testServerUrl = config.serverURL0;
-let testSubdirectory = config.path.QA;
 let saveSubdirectory = config.path.save;
 let connectTimeout = config.timeout.connection;
 let readFileTimeout = config.timeout.readFile;
@@ -14,23 +14,15 @@ let momentTimeout = config.timeout.moment;
 interface AssertItem {
     precisionDigit: number;
     registerViewer: CARTA.IRegisterViewer;
-    openFile: CARTA.IOpenFile;
     momentRequest: CARTA.IMomentRequest;
     saveFile: CARTA.ISaveFile[][];
 }
 
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigit: 4,
     registerViewer: {
         sessionId: 0,
         clientFeatureFlags: 5,
-    },
-    openFile: {
-        directory: testSubdirectory,
-        file: 'HD163296_CO_2_1.fits',
-        hdu: '',
-        fileId: 0,
-        renderMode: CARTA.RenderMode.RASTER,
     },
     momentRequest: {
         fileId: 0,
@@ -46,24 +38,24 @@ let assertItem: AssertItem = {
         [
             {
                 outputFileDirectory: saveSubdirectory,
-                outputFileName: 'HD163296_CO_2_1.fits.moment.average.fits',
+                outputFileName: 'moment.average.fits',
                 outputFileType: CARTA.FileType.FITS,
             },
             {
                 outputFileDirectory: saveSubdirectory,
-                outputFileName: 'HD163296_CO_2_1.fits.moment.integrated.fits',
+                outputFileName: 'moment.integrated.fits',
                 outputFileType: CARTA.FileType.FITS,
             },
         ],
         [
             {
                 outputFileDirectory: saveSubdirectory,
-                outputFileName: 'HD163296_CO_2_1.fits.moment.average.image',
+                outputFileName: 'moment.average.image',
                 outputFileType: CARTA.FileType.CASA,
             },
             {
                 outputFileDirectory: saveSubdirectory,
-                outputFileName: 'HD163296_CO_2_1.fits.moment.integrated.image',
+                outputFileName: 'moment.integrated.image',
                 outputFileType: CARTA.FileType.CASA,
             },
         ],
@@ -71,7 +63,16 @@ let assertItem: AssertItem = {
 };
 
 let basepath: string;
-describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region on a fits image', () => {
+describe.each(imageFormats('HD163296_CO_2_1'))('MOMENTS_GENERATOR_SAVE ($file)', (openFile) => {
+    const assertItem = {
+        ...template,
+        saveFile: template.saveFile.map((group) =>
+            group.map((request) => ({
+                ...request,
+                outputFileName: `${openFile.file}.${request.outputFileName}`,
+            }))
+        ),
+    };
     function sleep(ms) {
         return new Promise((resolve) => setTimeout(resolve, ms));
     }
@@ -85,7 +86,7 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
         test(`Get basepath and modify the directory path`, async () => {
             let fileListResponse = await msgController.getFileList('$BASE', 0);
             basepath = fileListResponse.directory;
-            assertItem.openFile.directory = basepath + '/' + assertItem.openFile.directory;
+            openFile.directory = basepath + '/' + openFile.directory;
         });
 
         describe(`Preparation`, () => {
@@ -93,11 +94,11 @@ describe('MOMENTS_GENERATOR_FITS: Testing moments generator for a given region o
                 `Open image`,
                 async () => {
                     msgController.closeFile(-1);
-                    let OpenFileResponse = await msgController.loadFile(assertItem.openFile);
+                    let OpenFileResponse = await msgController.loadFile(openFile);
                     let RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
 
                     expect(OpenFileResponse.success).toBe(true);
-                    expect(OpenFileResponse.fileInfo.name).toEqual(assertItem.openFile.file);
+                    expect(OpenFileResponse.fileInfo.name).toEqual(openFile.file);
                 },
                 readFileTimeout
             );

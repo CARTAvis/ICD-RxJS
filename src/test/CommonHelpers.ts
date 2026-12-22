@@ -1,3 +1,4 @@
+import { CARTA } from 'carta-protobuf';
 import { MessageController } from './MessageController';
 import config from './config.json';
 
@@ -32,6 +33,8 @@ export const CONTOUR_TIMEOUT: number = config.timeout.contour;
 // For an image as large as h_m51_b_s05_drz_sci.fits (8600 x 12200), where one level takes CI's
 // sanitizer build 20-40 s to trace
 export const CONTOUR_LARGE_TIMEOUT: number = config.timeout.contourLarge;
+export const MOMENT_TIMEOUT: number = config.timeout.moment;
+export const PV_TIMEOUT: number = config.timeout.pvRequest;
 export const PLAY_IMAGES_TIMEOUT: number = config.timeout.playImages;
 export const SAVE_FILE_TIMEOUT: number = config.timeout.saveFile;
 // For the profiles which one SET_CURSOR, or one change of profile requirements, draws
@@ -39,9 +42,14 @@ export const CURSOR_TIMEOUT: number = config.timeout.mouseEvent;
 export const IMPORT_REGION_TIMEOUT: number = config.timeout.import;
 export const EXPORT_REGION_TIMEOUT: number = config.timeout.export;
 export const SET_REGION_TIMEOUT: number = config.timeout.region;
+export const SPATIAL_PROFILE_TIMEOUT: number = config.timeout.spatralProfile;
+// Also used for REGION_STATS_DATA, which is computed over the same pixels as a region's spectral profile
+export const SPECTRAL_PROFILE_TIMEOUT: number = config.timeout.spectralProfile;
+export const VECTOR_OVERLAY_TIMEOUT: number = config.timeout.vectorOverlay;
 // How long silence is waited for, where a request draws no acknowledgement of its own and the
 // only thing which can be observed after it is that nothing arrives.
 export const QUIET_TIME: number = config.timeout.messageEvent;
+export const IMAGE_FITTING_TIMEOUT: number = config.timeout.imageFitting;
 
 /** Unique to this test file's run: the time it started and its process id */
 const RUN_ID = `${Date.now().toString(36)}_${process.pid.toString(36)}`;
@@ -67,4 +75,17 @@ export async function assertBasePath(requests: { directory?: string }[]) {
     requests.forEach((request) => {
         request.directory = basepath + '/' + request.directory;
     });
+}
+
+/** Each case gets its own request because assertBasePath updates the directory in place. */
+export function imageFormats(
+    name: 'M17_SWex' | 'HH211_IQU' | 'HD163296_CO_2_1' | 'M17_SWex-channel0-addOneGaussian'
+): CARTA.IOpenFile[] {
+    return ['fits', 'image', 'hdf5'].map((extension) => ({
+        directory: TEST_SUBDIRECTORY,
+        file: `${name}.${extension}`,
+        fileId: 0,
+        hdu: '0',
+        renderMode: CARTA.RenderMode.RASTER,
+    }));
 }

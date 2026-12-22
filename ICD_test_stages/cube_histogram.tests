@@ -1,2 +1,5 @@
 src/test/PER_CUBE_HISTOGRAM.test.ts
 src/test/PER_CUBE_HISTOGRAM_HDF5.test.ts
+src/test/PER_CUBE_HISTOGRAM_CANCELLATION.test.ts
+src/test/SET_HISTOGRAMCONFIG.test.ts
+src/test/SET_HISTOGRAMCONFIG_QUEUE.test.ts

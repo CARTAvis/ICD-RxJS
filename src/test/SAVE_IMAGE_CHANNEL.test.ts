@@ -1,13 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection } from './MyClient';
 import { MessageController } from './MessageController';
-import {
-    assertBasePath,
-    CONNECTION_TIMEOUT,
-    OPEN_FILE_TIMEOUT,
-    TEST_SERVER_URL,
-    TEST_SUBDIRECTORY,
-} from './CommonHelpers';
+import { assertBasePath, CONNECTION_TIMEOUT, OPEN_FILE_TIMEOUT, TEST_SERVER_URL, imageFormats } from './CommonHelpers';
 import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCase } from './SaveImageHelpers';
 
 /**
@@ -15,13 +9,6 @@ import { describeSavedImage, M17_SPECTRAL_HEADER, openImage, PlaneStats, SaveCas
  * so the saved cube has 16 channels, and its channel 0 is channel 5 of the source. The spectral
  * reference pixel moves with it, from 1 to 1 - 5 = -4, so each channel keeps its frequency.
  */
-const sourceFile: CARTA.IOpenFile = {
-    directory: TEST_SUBDIRECTORY,
-    file: 'M17_SWex.fits',
-    hdu: '',
-    fileId: 0,
-    renderMode: CARTA.RenderMode.RASTER,
-};
 
 /** Channels 5 and 20 of M17_SWex.fits, computed from the file, as channels 0 and 15 of the saved cube */
 const SAVED_CHANNEL_0: PlaneStats = {
@@ -76,7 +63,7 @@ const saveCases: SaveCase[] = [
     },
 ];
 
-describe('SAVE_IMAGE_CHANNEL: Testing save of a range of channels of an image cube', () => {
+describe.each(imageFormats('M17_SWex'))('SAVE_IMAGE_CHANNEL ($file)', (sourceFile) => {
     const msgController = MessageController.Instance;
     beforeAll(async () => {
         await msgController.connect(TEST_SERVER_URL);

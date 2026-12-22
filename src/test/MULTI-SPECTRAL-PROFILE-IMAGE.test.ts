@@ -1,8 +1,9 @@
+import { completeSpectralProfile, spectralProfileValues } from './CursorHelpers';
+import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
-import { take } from 'rxjs/operators';
 
 let testServerUrl = config.serverURL0;
 let testSubdirectory = config.path.QA;
@@ -19,11 +20,8 @@ interface AssertItem {
     setImageChannel: CARTA.ISetImageChannels[];
     setRegion: CARTA.ISetRegion;
     setSpectralRequirements: CARTA.ISetSpectralRequirements[];
-    ReturnSpectralProfileRawValuesFp64Index: number[];
-    ReturnSpectralProfileRawValuesFp64NumberFirst: Number[];
-    ReturnSpectralProfileRawValuesFp64NumberSecond: Number[];
 }
-let assertItem: AssertItem = {
+const template: AssertItem = {
     precisionDigits: 7,
     registerViewer: {
         sessionId: 0,
@@ -142,13 +140,11 @@ let assertItem: AssertItem = {
             ],
         },
     ],
-    ReturnSpectralProfileRawValuesFp64Index: [0, 100, 200, 300, 400, 500, 600, 700, 800],
-    ReturnSpectralProfileRawValuesFp64NumberFirst: [101, 95, 225, 189, 117, 237, 74, 88, 52],
-    ReturnSpectralProfileRawValuesFp64NumberSecond: [101, 95, 225, 189, 117, 237, 74, 88, 52],
 };
 
 let basepath: string;
-describe('MULTI-SPECTRAL-PROFILE-IMAGE: Test plotting the multi-spectral profiles with two matched images', () => {
+describe.each(imageFormats('HD163296_CO_2_1'))('MULTI-SPECTRAL-PROFILE-IMAGE ($file)', (sourceFile) => {
+    const assertItem = { ...template, openFile: [sourceFile, { ...template.openFile[1] }] };
     const msgController = MessageController.Instance;
     describe(`Register a session`, () => {
         beforeAll(async () => {
@@ -235,52 +231,25 @@ describe('MULTI-SPECTRAL-PROFILE-IMAGE: Test plotting the multi-spectral profile
                 });
             });
 
-            let regionHistogramData = [];
-            let SpatialProfileData = [];
-            test(`Match spatial and spectral of two images`, async () => {
-                let regionHistogramDataPromise = new Promise((resolve) => {
-                    msgController.histogramStream.pipe(take(1)).subscribe({
-                        next: (data) => {
-                            regionHistogramData.push(data);
-                            resolve(regionHistogramData);
-                        },
-                    });
+            test('Check both cursors and the channel change on the second image', async () => {
+                const cursors = Stream(CARTA.SpatialProfileData, 2);
+                for (const { fileId, point } of assertItem.setCursor) {
+                    msgController.setCursor(fileId, point.x, point.y);
+                }
+                const messages = await cursors;
+                assertItem.SpatialProfileData.forEach(({ value }, fileId) => {
+                    expect(messages.find((data) => data.fileId === fileId).value).toBeCloseTo(value, 8);
                 });
 
-                let SpatialProfileDataPromise = new Promise((resolve) => {
-                    msgController.spatialProfileStream.pipe(take(1)).subscribe({
-                        next: (data) => {
-                            SpatialProfileData.push(data);
-                            resolve(SpatialProfileData);
-                        },
-                    });
-                });
-                msgController.setCursor(
-                    assertItem.setCursor[0].fileId,
-                    assertItem.setCursor[0].point.x,
-                    assertItem.setCursor[0].point.y
-                );
-                msgController.setCursor(
-                    assertItem.setCursor[1].fileId,
-                    assertItem.setCursor[1].point.x,
-                    assertItem.setCursor[1].point.y
-                );
-
-                let spectralProfileDataResponse = await Stream(CARTA.SpatialProfileData, 2);
-                let receiveValue = [spectralProfileDataResponse[0].value, spectralProfileDataResponse[1].value];
-                expect(receiveValue).toContain(assertItem.SpatialProfileData[0].value);
-                expect(receiveValue).toContain(assertItem.SpatialProfileData[1].value);
-
-                msgController.setChannels(assertItem.setImageChannel[0]);
-                let RasterTileDataResponse5 = await Stream(
-                    CARTA.RasterTileData,
-                    assertItem.addTilesReq[3].tiles.length + 2
-                );
-                let RegionHistogramData5 = await regionHistogramDataPromise;
-                let spectralProfileDataResponse5 = await SpatialProfileDataPromise;
-                let total5Count =
-                    RegionHistogramData5.length + spectralProfileDataResponse5.length + RasterTileDataResponse5.length;
-                expect(total5Count).toEqual(5);
+                const request = assertItem.setImageChannel[0];
+                const histogram = Stream(CARTA.RegionHistogramData, 1);
+                const spatial = Stream(CARTA.SpatialProfileData, 1);
+                const tiles = Stream(CARTA.RasterTileData, request.requiredTiles.tiles.length + 2);
+                msgController.setChannels(request);
+                const expected = { fileId: request.fileId, channel: request.channel };
+                expect((await histogram)[0]).toMatchObject(expected);
+                expect((await spatial)[0]).toMatchObject(expected);
+                expect((await tiles)[1]).toMatchObject(expected);
             });
 
             test(`Set a Region in one of the images`, async () => {
@@ -293,52 +262,35 @@ describe('MULTI-SPECTRAL-PROFILE-IMAGE: Test plotting the multi-spectral profile
                 expect(setRegionAckResponse.success).toEqual(true);
             });
 
-            test(`Plot two images' spectral profiles and check the values`, async () => {
-                let spectralProfileProgressArray = [];
-                let spectralProfileProgressPromise = new Promise((resolve) => {
-                    msgController.spectralProfileStream.subscribe({
-                        next: (data) => {
-                            spectralProfileProgressArray.push(data);
-                            if (Math.round(data.progress) > 0.99) {
-                                resolve(spectralProfileProgressArray);
-                            }
-                        },
-                    });
-                });
-
-                let spectralProfileProgressArray2 = [];
-                let spectralProfileProgressPromise2 = new Promise((resolve) => {
-                    msgController.spectralProfileStream.subscribe({
-                        next: (data) => {
-                            spectralProfileProgressArray2.push(data);
-                            if (Math.round(data.progress) > 0.99) {
-                                resolve(spectralProfileProgressArray2);
-                            }
-                        },
-                    });
-                });
-
-                msgController.setSpectralRequirements(assertItem.setSpectralRequirements[0]);
-                let spectralProfileProgressReponse: any = await spectralProfileProgressPromise;
-                msgController.setSpectralRequirements(assertItem.setSpectralRequirements[1]);
-                let spectralProfileProgressReponse2: any = await spectralProfileProgressPromise2;
-
-                let SecondImageSpectralProfile = spectralProfileProgressReponse.slice(-1)[0];
-                expect(SecondImageSpectralProfile.fileId).toEqual(1);
-                expect(SecondImageSpectralProfile.progress).toEqual(1);
-                assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                    expect(SecondImageSpectralProfile.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                        assertItem.ReturnSpectralProfileRawValuesFp64NumberSecond[index]
-                    );
-                });
-
-                let FirstImageSpectralProfile = spectralProfileProgressReponse2.slice(-1)[0];
-                expect(FirstImageSpectralProfile.progress).toEqual(1);
-                assertItem.ReturnSpectralProfileRawValuesFp64Index.map((inputIndex, index) => {
-                    expect(FirstImageSpectralProfile.profiles[0].rawValuesFp64[inputIndex]).toEqual(
-                        assertItem.ReturnSpectralProfileRawValuesFp64NumberFirst[index]
-                    );
-                });
+            // Channel means computed from finite FITS pixels in each rectangle.
+            const channels = [0, 12, 25, 37, 50, 62, 75, 87, 100];
+            test('Check the 13CO spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[0];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.Mean });
+                const values = spectralProfileValues(profile);
+                expect(values).toHaveLength(110);
+                const expected = [
+                    -0.00016075078396, -0.000966235761449, 0.0107164076775, 0.00217234677858, -0.000349973262606,
+                    -0.000518551700581, -0.000222545135578, -0.000257631840961, 0.00064504629177,
+                ];
+                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
+            });
+            test('Check the CO spectral profile', async () => {
+                const request = assertItem.setSpectralRequirements[1];
+                const response = completeSpectralProfile(request);
+                msgController.setSpectralRequirements(request);
+                const profile = (await response).profiles[0];
+                expect(profile).toMatchObject({ coordinate: 'z', statsType: CARTA.StatsType.Mean });
+                const values = spectralProfileValues(profile);
+                expect(values).toHaveLength(250);
+                const expected = [
+                    -0.00030303178791, -6.40949528775e-5, -0.00126471168966, -0.0083560473453, -0.00057933280311,
+                    -0.00237160247417, 0.00132875577543, 0.0529866655932, -0.0012891589702,
+                ];
+                channels.forEach((channel, i) => expect(values[channel]).toBeCloseTo(expected[i], 8));
             });
         });
 

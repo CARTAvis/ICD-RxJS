@@ -664,7 +664,7 @@ export class MessageController {
         file: string,
         type: CARTA.FileType,
         fileId: number,
-        contents: string[] = []
+        contents?: string[]
     ): Promise<CARTA.IImportRegionAck> {
         if (this.connectionStatus !== ConnectionStatus.ACTIVE) {
             throw new Error('Not connected');
