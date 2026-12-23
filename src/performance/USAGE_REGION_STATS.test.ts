@@ -58,6 +58,16 @@ function sleep(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Checks that each requested statistic arrived with a value. A backend that does not know a statistic returns
+// NaN for it, and a recording of it would then leave out that work. Only FluxDensity can be NaN: it needs a beam.
+function expectStats(data: CARTA.IRegionStatsData) {
+    expect(data.statistics.map((stat) => stat.statsType).sort()).toEqual([...statsTypes].sort());
+    const missing = data.statistics
+        .filter((stat) => stat.statsType !== CARTA.StatsType.FluxDensity && !Number.isFinite(stat.value))
+        .map((stat) => stat.statsType);
+    expect(missing, 'the types of the statistics without a value').toEqual([]);
+}
+
 // Marks the start and the end of a step, and pauses after it.
 async function step(label: string, work: () => Promise<void>) {
     mark(label);
@@ -68,16 +78,28 @@ async function step(label: string, work: () => Promise<void>) {
 
 describe('USAGE_REGION_STATS: statistics of a large image and of a large region', () => {
     const msgController = MessageController.Instance;
+    let imageOpen = false;
     let width = 0;
     let height = 0;
     let regionId = 0;
 
+    // Without the image or the region, the backend sends no statistics, and a test would wait until its timeout.
+    function requireImage() {
+        expect(imageOpen, 'the image is open').toBe(true);
+    }
+
+    function requireRegion() {
+        requireImage();
+        expect(regionId, 'the region is set').toBeGreaterThan(0);
+    }
+
+    // The region, moved by a fraction of the image's width and height.
     function rectangle(offset: number): CARTA.IRegionInfo {
         return {
             regionType: CARTA.RegionType.RECTANGLE,
             rotation: 0,
             controlPoints: [
-                { x: width / 2 + offset, y: height / 2 + offset },
+                { x: width / 2 + Math.round(width * offset), y: height / 2 + Math.round(height * offset) },
                 { x: width * regionFraction, y: height * regionFraction },
             ],
         };
@@ -103,6 +125,7 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
                     renderMode: CARTA.RenderMode.RASTER,
                 });
                 expect(ack.success).toEqual(true);
+                imageOpen = true;
                 width = ack.fileInfoExtended.width;
                 height = ack.fileInfoExtended.height;
                 await Stream(CARTA.RegionHistogramData, 1);
@@ -114,6 +137,7 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
     test(
         'statistics of the image',
         async () => {
+            requireImage();
             await step('image stats', async () => {
                 msgController.setStatsRequirements({
                     fileId: 0,
@@ -121,7 +145,7 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
                     statsConfigs: [{ coordinate: 'z', statsTypes }],
                 });
                 const data = (await Stream(CARTA.RegionStatsData, 1))[0];
-                expect(data.statistics.length).toEqual(statsTypes.length);
+                expectStats(data);
             });
         },
         stepTimeout
@@ -130,6 +154,7 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
     test(
         `statistics of a region over ${regionFraction * 100}% of each axis`,
         async () => {
+            requireImage();
             await step('region stats', async () => {
                 const ack = await msgController.setRegion(0, -1, rectangle(0));
                 expect(ack.success).toEqual(true);
@@ -141,6 +166,7 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
                 });
                 const data = (await Stream(CARTA.RegionStatsData, 1))[0];
                 expect(data.regionId).toEqual(regionId);
+                expectStats(data);
             });
         },
         stepTimeout
@@ -149,11 +175,13 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
     test(
         'statistics of the region moved',
         async () => {
+            requireRegion();
             await step('move region', async () => {
-                const ack = await msgController.setRegion(0, regionId, rectangle(Math.round(width * 0.02)));
+                const ack = await msgController.setRegion(0, regionId, rectangle(0.02));
                 expect(ack.success).toEqual(true);
                 const data = (await Stream(CARTA.RegionStatsData, 1))[0];
                 expect(data.regionId).toEqual(regionId);
+                expectStats(data);
             });
         },
         stepTimeout
@@ -162,6 +190,7 @@ describe('USAGE_REGION_STATS: statistics of a large image and of a large region'
     test(
         'remove the region and close the image',
         async () => {
+            requireRegion();
             await step('remove region', async () => {
                 msgController.removeRegion(regionId);
                 await sleep(noReplyMs);
