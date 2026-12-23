@@ -666,3 +666,39 @@ This test verifies decoded contour vertices and connectivity on five analytic FI
 1. Frontend opens each fixture via ``openFixtureImage`` and sends **SET_CONTOUR_PARAMETERS** for levels ``[13.25, 32.35, 65]`` with ``NoSmoothing`` for every image, plus separable NaN-renormalizing ``GaussianBlur`` 3 and partial-block ``BlockAverage`` 2 for ``masked`` and ``peak``, and ``BlockAverage`` 3 and 4 for ``peak``. The four ramps start their paths on each of the four image edges: ``contour-ramp.fits`` on the top, ``contour-masked.fits`` on the right, ``contour-ramp-reversed.fits`` on the bottom, and ``contour-ramp-vertical.fits`` on the left.
 
 :red-text:`Check 1:` all decoded polylines and closed loops match ``contours.json`` in connectivity and coordinates within ``1e-5`` px (plus ``0.5 / decimationFactor`` when compressed), ignoring path order, direction, and loop starting vertex; ``contour-ramp-reversed.fits`` is isolated in ``test.skip`` because ``Contouring.cc:54-56`` offsets its first bottom-edge vertex by ``0.5 px``.
+
+CONTOUR_SETTINGS_CHANGE
+~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CONTOUR_SETTINGS_CHANGE.test.ts>`__.
+
+This test verifies that new contour settings do not change a contour calculation that is still running.
+It runs twice: the second request has the same number of levels as the first one, and then more levels.
+
+1. Frontend opens ``M17_SWex.fits``
+
+2. Frontend sends: **SET_CONTOUR_PARAMETERS** (``SetContourParameters``) with 500 levels, many more
+   than the backend has threads. All levels are above the image maximum, so the replies have no
+   vertices
+
+   .. code-block:: protobuf
+
+     file_id = 0
+     reference_file_id = 0
+     image_bounds = {x_min: 0, x_max: 640, y_min: 0, y_max: 800}
+     levels = [1000, 1001, ..., 1499]
+     smoothing_mode = NoSmoothing
+     smoothing_factor = 1
+     decimation_factor = 4
+     compression_level = 8
+     contour_chunk_size = 100000
+
+3. Backend returns: the first **CONTOUR_IMAGE_DATA** (``ContourImageData``)
+
+4. Frontend sends: **SET_CONTOUR_PARAMETERS** with other levels, while the backend still calculates
+   the first ones: 500 levels from 11000, or 600 levels from 20000
+
+5. Backend returns: **CONTOUR_IMAGE_DATA** with progress = 1 for each level of both requests
+
+:red-text:`Check 1:` every level of both requests arrives once. If the first calculation reads the new
+settings, some of its levels are missing and some new levels arrive twice.
