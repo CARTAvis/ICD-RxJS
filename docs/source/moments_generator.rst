@@ -148,7 +148,7 @@ This test verifies generation of all 13 moment types on a FITS image, checking t
     - tiles[0].nanEncodings.length matches expected values
     - Specific imageData byte values at indices 5000, 10000, 20000, 30000 should match expected values
 
-:red-text:`Check 6:` the initial region **SPECTRAL_PROFILE_DATA** (``Sum``) matches the NumPy sum across all channels (``NaN`` for empty channels), and uncompressed tiles for each of the 13 moment maps match ``src/test/fixtures/moment-maps.json`` across a deterministic 10-pixel grid (plus key samples) within 2e-6 relative (1e-7 absolute). ``INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD`` is compared in variance (``σ²``) instead, within ``max(1e-6, 4 * 2^-23 * (v_mean^2 + σ^2))`` (km/s)², where ``v_mean`` is the reference ``INTENSITY_WEIGHTED_COORD`` of the pixel, because casacore squares the weighted mean in float32 (``MomentCalcBase.tcc:663-676``). Single-channel pixels in weighted dispersion are skipped while ``CARTAvis/carta-backend#1740`` is open.
+:red-text:`Check 6:` the initial region **SPECTRAL_PROFILE_DATA** (``Sum``) matches the NumPy sum across all channels (``NaN`` for empty channels), and uncompressed tiles for each of the 13 moment maps match ``src/test/fixtures/moment-maps.json`` across a deterministic 10-pixel grid (plus key samples) within 2e-6 relative (1e-7 absolute). The weighted dispersion of a single-channel pixel is NaN.
 
 :red-text:`Check 7:` 13 x 13 **MOMENT_REQUEST** integrated maps on ``HD163296_CO_2_1.fits`` with include, exclude, and no intensity mask match ``src/test/fixtures/small-moment-map.json`` at every pixel, verify shifted spatial and single-channel spectral WCS headers and exported FK5 DS9 coordinates, and save/reopen the include-mask map as FITS.
 
@@ -478,8 +478,8 @@ This test verifies every pixel of all 13 generated moment maps on a 17 × 13 reg
    - openFileAcks[].fileInfo.name = ``HD163296_CO_2_1.fits.moment.<moment>``, in the order of the 13 moments
    - the ``BUNIT`` header entry of each map is ``Jy/beam`` (average, median, standard_deviation, rms, abs_mean_dev, maximum, minimum), ``Jy/beam.km/s`` (integrated) or ``km/s`` (weighted_coord, weighted_dispersion_coord, median_coord, maximum_coord, minimum_coord)
 
-:red-text:`Check 2:` each tile is ``17 × 13``, and every pixel of each map matches ``moment-products.json``, with NaN where the reference is NaN, within ``2e-6`` relative or ``1e-7`` absolute error. ``INTENSITY_WEIGHTED_DISPERSION_OF_THE_COORD`` is compared in variance (``σ²``) instead, within ``max(1e-6, 4 * 2^-23 * (v_mean^2 + σ^2))`` (km/s)², where ``v_mean`` is the reference ``INTENSITY_WEIGHTED_COORD`` of the pixel, because casacore squares the weighted mean in float32 (``MomentCalcBase.tcc:663-676``).
+:red-text:`Check 2:` each tile is ``17 × 13``, and every pixel of each map matches ``moment-products.json``, with NaN where the reference is NaN, within ``2e-6`` relative or ``1e-7`` absolute error.
 
-:red-text:`Check 3:` the ``median_coord`` reference copies casacore's running sum and its integer-channel index on purpose (``CARTAvis/carta-backend#1740``), so these maps need a new reference when #1740 is fixed. The single-channel pixels of the include-mask weighted dispersion, which the backend returns finite instead of NaN, are isolated in ``test.skip`` under ``CARTAvis/carta-backend#1740``.
+:red-text:`Check 3:` the ``median_coord`` maps match the coordinate where the running sum of absolute values reaches half of the total, interpolated linearly between channel edges, and the ``weighted_dispersion_coord`` maps are NaN at the single-channel pixels (``CARTAvis/carta-backend#1740``).
 
 :red-text:`Check 4:` the MOMENT_RESPONSE of step 5 succeeds with 3 maps whose ``BUNIT`` is ``Jy/beam``, ``Jy/beam.km/s`` and ``km/s``, and every pixel of the three maps matches the shifted-rest-frequency maps of ``moment-products.json`` (``shiftedMaps``), within the tolerance of Check 2.

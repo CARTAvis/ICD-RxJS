@@ -7,10 +7,11 @@ import moment_pv_products as products
 
 class MomentTest(unittest.TestCase):
     def test_all_moments_by_hand(self):
-        # Intensities 1, 3 at 10 and 20 km/s: mean coordinate 17.5, variance 18.75.
+        # Intensities 1, 3 at 10 and 20 km/s: mean coordinate 17.5, variance 18.75. The running sums
+        # 1, 4 reach half of 4 a third of the way into the channel from 15 to 25 km/s.
         spectrum = np.array([1, 3], dtype=np.float32)
         moments = products.spectrum_moments(spectrum, np.array([True, True]), np.array([10.0, 20.0]), 10)
-        expected = [2, 40, 17.5, np.sqrt(18.75), 2, 20, np.sqrt(2), np.sqrt(5), 1, 3, 20, 1, 10]
+        expected = [2, 40, 17.5, np.sqrt(18.75), 2, 15 + 10 / 3, np.sqrt(2), np.sqrt(5), 1, 3, 20, 1, 10]
         np.testing.assert_allclose(moments, expected)
 
     def test_single_and_empty_spectra_mask_moments(self):
@@ -23,12 +24,23 @@ class MomentTest(unittest.TestCase):
         constant = products.spectrum_moments(np.array([2, 2, 2], dtype=np.float32), np.ones(3, bool), coords, 10)
         self.assertTrue(np.isnan(constant[6]))
 
-    def test_median_coordinate_follows_casacore_running_sum(self):
-        # Documents casacore MomentClip::getMomentCoord quirks tracked in CARTAvis/carta-backend#1740:
-        # running sums 1, |1| - 4 = -3, |-3| + 2 = 5 (half max first reached at channel 2).
+    def test_median_coordinate_interpolates_the_running_sum_of_absolute_values_between_channel_edges(self):
         coords = np.array([10.0, 20.0, 30.0])
-        self.assertEqual(products.median_coordinate(np.array([1, -4, 2], dtype=np.float32), coords), 30)
-        self.assertEqual(products.median_coordinate(np.array([4, 1, 1], dtype=np.float32), coords), 10)
+        # Running sums 1, 5, 7: half of 7 is reached 2.5 / 4 of the way into the channel from 15 to 25.
+        self.assertAlmostEqual(products.median_coordinate(np.array([1, -4, 2], dtype=np.float32), coords, 10), 21.25)
+        # Running sums 4, 5, 6: half of 6 is reached 3 / 4 of the way into the channel from 5 to 15.
+        self.assertAlmostEqual(products.median_coordinate(np.array([4, 1, 1], dtype=np.float32), coords, 10), 12.5)
+        # A symmetric spectrum has its median at its center.
+        self.assertAlmostEqual(products.median_coordinate(np.ones(4, dtype=np.float32), np.arange(4.0), 1), 1.5)
+        # The example of CARTAvis/carta-backend#1740 on a decreasing axis.
+        values = np.array([1, 3, 1, 1], dtype=np.float32)
+        self.assertAlmostEqual(products.median_coordinate(values, -np.arange(4.0), -1), -(0.5 + 2 / 3))
+
+    def test_dispersion_of_one_nonzero_value_is_masked(self):
+        coords = np.array([10.0, 20.0, 30.0])
+        moments = products.spectrum_moments(np.array([0, 3, 0], dtype=np.float32), np.ones(3, bool), coords, 10)
+        self.assertEqual(moments[2], 20)
+        self.assertTrue(np.isnan(moments[3]))
 
 
 class CutTest(unittest.TestCase):

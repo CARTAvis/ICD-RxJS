@@ -11,7 +11,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from fixture_checks import first_difference, fixture_json
-from image_products import json_values, spectral_coordinates
+from image_products import json_values, median_coordinate, spectral_coordinates
 
 CO_CUBE = "HD163296_CO_2_1.fits"
 MATCHED_CUBE = "HD163296_13CO_2-1.fits"
@@ -31,21 +31,6 @@ def velocities(wcs, channels, rest_frequency):
     return frequency.to_value(u.km / u.s, equivalencies=u.doppler_radio(rest_frequency * u.Hz))
 
 
-def median_coordinate(values, coords):
-    """casacore's median coordinate (see CARTAvis/carta-backend#1740): first channel whose
-    running sum reaches half its maximum.
-
-    casacore adds each value to the absolute running sum before it in single precision (so negative
-    values make the sum non-monotonic) and uses S[iVal] instead of halfMax when interpolating,
-    yielding a whole channel index.
-    """
-    running = np.empty(values.size, dtype=np.float32)
-    running[0] = abs(values[0])
-    for index in range(1, values.size):
-        running[index] = values[index] + abs(running[index - 1])
-    return coords[np.argmax(running >= running.max() / 2.0)]
-
-
 def spectrum_moments(spectrum, selected, coords, channel_width):
     """All 13 moments of the selected channels, with NaN where CARTA masks a moment."""
     moments = [np.nan] * 13
@@ -60,12 +45,13 @@ def spectrum_moments(spectrum, selected, coords, channel_width):
     if total != 0:
         weighted = np.sum(values * coord) / total
         moments[2] = weighted
-        # casacore takes the absolute weighted variance and masks only a zero variance.
+        # The backend takes the absolute weighted variance, and masks a zero variance and a
+        # spectrum with fewer than two nonzero values.
         variance = abs(np.sum(values * (coord - weighted) ** 2) / total)
-        if variance > 0 and count > 1:
+        if variance > 0 and np.count_nonzero(values) > 1:
             moments[3] = np.sqrt(variance)
     moments[4] = np.median(values)
-    moments[5] = median_coordinate(spectrum[selected], coord)
+    moments[5] = median_coordinate(spectrum[selected], coord, coords[1] - coords[0])
     if count > 1 and np.var(values) > 0:
         moments[6] = values.std(ddof=1)
     moments[7] = np.sqrt(np.mean(values**2))
@@ -124,7 +110,6 @@ def moment_products(hdu):
             "belowMinimum": int((finite & (data < low)).any(axis=0).sum()),
             "aboveMaximum": int((finite & (data > high)).any(axis=0).sum()),
         },
-        "singleChannelMask": (counts == 1).tolist(),
         "maps": maps,
         "shiftedMaps": {"average": shifted_maps[0], "integrated": shifted_maps[1], "weightedCoord": shifted_maps[2]},
     }

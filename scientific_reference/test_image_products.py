@@ -19,7 +19,7 @@ class ImageProductsTest(unittest.TestCase):
     def test_moments_and_empty_channel(self):
         # Two equal intensities at 4 and 2 km/s, separated by 2 km/s.
         moments = products.spectrum_moments(self.cube[:, 0, 1], np.array([4, 2, 0]), 1, 3)
-        self.assertEqual(moments, [2, 8, 3, 1, 2, 4, 0, 2, 0, 2, 4, 2, 4])
+        self.assertEqual(moments, [2, 8, 3, 1, 2, 3, 0, 2, 0, 2, 4, 2, 4])
         self.assertEqual(products.region_sums(self.cube), [35, 30, None])
 
     def test_single_included_channel_masks_dispersion(self):
@@ -28,9 +28,10 @@ class ImageProductsTest(unittest.TestCase):
         self.assertIsNone(moments[3])
         self.assertIsNone(moments[6])
 
-    def test_nonpositive_selected_intensity_raises_for_median_coordinate(self):
-        with self.assertRaises(ValueError):
-            products.spectrum_moments(self.cube[:, 1, 1], np.array([4, 2, 0]), -10, 10)
+    def test_median_coordinate_uses_absolute_values(self):
+        # Running sums of |1|, |-3|: 1, 4. Half of 4 is a third of the way into the channel from 3 to 1 km/s.
+        moments = products.spectrum_moments(np.array([1, -3, np.nan], dtype=np.float32), np.array([4, 2, 0]), -10, 10)
+        self.assertAlmostEqual(moments[5], 3 - 2 / 3)
 
     def test_line_offset_count_rounds_half_away_from_zero(self):
         self.assertEqual(products.line_offset_count(1), 1)

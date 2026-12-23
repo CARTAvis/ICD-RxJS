@@ -28,6 +28,24 @@ def cursor_profiles(hdu):
     }
 
 
+def median_coordinate(values, coords, step):
+    """The coordinate where the running sum of |value| reaches half of the total.
+
+    Each selected channel adds its |value| evenly from its lower edge to its upper edge, half a
+    channel step either side of its coordinate, as the backend does since
+    CARTAvis/carta-backend#1740. The coordinates are linear in the channel, so interpolating them
+    equals converting the interpolated channel.
+    """
+    weights = np.abs(values.astype(np.float64))
+    running = np.cumsum(weights)
+    half = running[-1] / 2
+    index = int(np.argmax(running >= half))
+    if weights[index] == 0:
+        return coords[index]
+    before = running[index - 1] if index > 0 else 0.0
+    return coords[index] + (-0.5 + (half - before) / weights[index]) * step
+
+
 def spectrum_moments(spectrum, velocity, minimum, maximum):
     channel_width = abs(velocity[1] - velocity[0])
     mask = np.isfinite(spectrum) & (spectrum >= minimum) & (spectrum <= maximum)
@@ -41,16 +59,10 @@ def spectrum_moments(spectrum, velocity, minimum, maximum):
         moments[1] = values.sum() * channel_width
         moments[2] = weighted
         variance = np.average((coords - weighted) ** 2, weights=values)
-        if values.size > 1 and variance > 0:
+        if np.count_nonzero(values) > 1 and variance > 0:
             moments[3] = np.sqrt(variance)
         moments[4] = np.median(values)
-        # Positive-only cumulative search matches casacore MomentClip::getMomentCoord on positive
-        # intensities (modulo its buggy S[iVal] interpolation factor which cancels out). For negative
-        # pixels casacore's running sum is non-monotonic (CARTAvis/carta-backend#1740).
-        if np.any(values <= 0):
-            raise ValueError("spectrum_moments requires positive selected intensities for cumulative median coordinate")
-        cumulative = np.cumsum(values)
-        moments[5] = coords[np.searchsorted(cumulative, cumulative[-1] / 2)]
+        moments[5] = median_coordinate(values, coords, velocity[1] - velocity[0])
         if values.size > 1:
             moments[6] = values.std(ddof=1)
         moments[7] = np.sqrt(np.mean(values ** 2))
@@ -87,11 +99,9 @@ def moment_maps(hdu):
     samples = []
     for x, y in sample_points:
         spectrum = hdu.section[0, start:end + 1, y, x]
-        selected_count = int((np.isfinite(spectrum) & (spectrum >= minimum) & (spectrum <= maximum)).sum())
         samples.append({
             "x": x - (center_x - half_size),
             "y": y - (center_y - half_size),
-            "singleChannel": selected_count == 1,
             "values": spectrum_moments(spectrum, velocity, minimum, maximum),
         })
 
