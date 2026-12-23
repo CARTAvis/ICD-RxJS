@@ -229,6 +229,17 @@ and REGION_HISTOGRAM_DATA arrives
      M17_SWex_regionSet_nonexistent.reg:   "Import region failed: File M17_SWex_regionSet_nonexistent.reg does not exist."
      "" (no file name):                    "Import region failed: cannot import by filename or contents."
 
+   It also sends these lines as IMPORT_REGION.contents, with no file name, and each ack has this message:
+
+   .. code-block:: text
+
+     annulus(20,20,2,8,n=3):        "Circular annulus syntax error: expected a center and exactly two radii; multiple rings and n= are not supported.\n"
+     ellipse(20,20,4,2,8,4,n=3):    "Elliptical annulus syntax error: expected a center, exactly four radii, and an optional angle; multiple rings and n= are not supported.\n"
+     # annulus(5,5,2,2):            "Invalid annulus geometry: axes must be positive and finite, with inner axes strictly inside outer axes and identical axis ratios.\n"
+
+   Each content starts with an ``image`` line. An annulus region holds one ring, so DS9 ``n=`` rings are
+   refused, and an annulus annotation whose radii are equal has the message of an annulus region.
+
 3. Frontend sends: **IMPORT_REGION** for ``M17_SWex_regionSet1_pix_v4.reg``, a valid file
 
 :red-text:`Check 3:` IMPORT_REGION_ACK.success = True with no message, and regions and region_styles hold

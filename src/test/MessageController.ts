@@ -669,6 +669,7 @@ export class MessageController {
         if (this.connectionStatus !== ConnectionStatus.ACTIVE) {
             throw new Error('Not connected');
         } else {
+            // With contents, the backend reads the region lines from the message instead of a file.
             const message = CARTA.ImportRegion.create({
                 directory,
                 file,
