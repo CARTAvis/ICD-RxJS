@@ -1,7 +1,8 @@
 import { CARTA } from 'carta-protobuf';
+import _ from 'lodash';
 import { MessageController } from './MessageController';
 import { checkConnection, Stream } from './MyClient';
-import { streamContourImageData } from './ContourHelpers';
+import { decodeContourSet, streamContourImageData } from './ContourHelpers';
 import {
     CONNECTION_TIMEOUT,
     CONTOUR_LARGE_TIMEOUT,
@@ -24,20 +25,20 @@ const openFile: CARTA.IOpenFile = {
  * one is sent once the first level of the first one has arrived.
  *
  * Many more levels than the backend has threads, so that most of them are still waiting when the
- * first one is sent. All are above the image maximum: only the levels are checked, so the replies
+ * first one is sent. These are above the image maximum: only the levels are checked, so the replies
  * need no vertices.
  */
 const levelCount = 500;
 const firstLevels = Array.from({ length: levelCount }, (_, i) => 1000 + i);
 
-function setContourParameters(levels: number[]): CARTA.ISetContourParameters {
+function setContourParameters(levels: number[], smoothingFactor: number = 1): CARTA.ISetContourParameters {
     return {
         fileId: 0,
         referenceFileId: 0,
         levels,
         imageBounds: { xMin: 0, xMax: 640, yMin: 0, yMax: 800 },
-        smoothingMode: CARTA.SmoothingMode.NoSmoothing,
-        smoothingFactor: 1,
+        smoothingMode: smoothingFactor > 1 ? CARTA.SmoothingMode.GaussianBlur : CARTA.SmoothingMode.NoSmoothing,
+        smoothingFactor,
         decimationFactor: 4,
         compressionLevel: 8,
         contourChunkSize: 100000,
@@ -85,6 +86,51 @@ describe('CONTOUR_SETTINGS_CHANGE: Testing new contour settings while contours a
                 const levels = new Set((await allReplies).map((message) => message.contourSets![0].level!));
                 expect(firstLevels.filter((level) => !levels.has(level))).toEqual([]);
                 expect(newLevels.filter((level) => !levels.has(level))).toEqual([]);
+            },
+            CONTOUR_LARGE_TIMEOUT
+        );
+    });
+
+    describe('SET_CONTOUR_PARAMETERS with other levels and another smoothing factor', () => {
+        // Levels inside the range of channel 0, so that the vertices show which smoothing was used
+        const smoothedLevels = Array.from({ length: levelCount }, (_, i) => 0.005 + i * 0.00002);
+        const unsmoothedLevels = smoothedLevels.map((level) => level + 0.00001);
+        const unsmoothedVertices = new Map<number, Float32Array>();
+
+        test(
+            `the contours without smoothing should arrive within ${CONTOUR_LARGE_TIMEOUT} ms, as a reference`,
+            async () => {
+                const replies = streamContourImageData(levelCount);
+                msgController.setContourParameters(setContourParameters(unsmoothedLevels));
+                (await replies).forEach((message) => {
+                    const { level, vertices } = decodeContourSet(message.contourSets![0]);
+                    expect(message.progress).toEqual(1);
+                    expect(vertices.length).toBeGreaterThan(0);
+                    unsmoothedVertices.set(level, vertices);
+                });
+                expect(unsmoothedVertices.size).toEqual(levelCount);
+            },
+            CONTOUR_LARGE_TIMEOUT
+        );
+
+        test(
+            `no contour of the new levels should come from the smoothed image, within ${CONTOUR_LARGE_TIMEOUT} ms`,
+            async () => {
+                expect(unsmoothedVertices.size).toEqual(levelCount);
+                const firstReply = streamContourImageData(1);
+                const allReplies = streamContourImageData(2 * levelCount);
+                msgController.setContourParameters(setContourParameters(smoothedLevels, 5));
+                await firstReply;
+                msgController.setContourParameters(setContourParameters(unsmoothedLevels));
+
+                const wrongLevels = (await allReplies)
+                    .map((message) => decodeContourSet(message.contourSets![0]))
+                    .filter(({ level, vertices }) => {
+                        const reference = unsmoothedVertices.get(level);
+                        return reference && !_.isEqual(vertices, reference);
+                    })
+                    .map(({ level }) => level);
+                expect(wrongLevels).toEqual([]);
             },
             CONTOUR_LARGE_TIMEOUT
         );

@@ -673,7 +673,8 @@ CONTOUR_SETTINGS_CHANGE
 See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CONTOUR_SETTINGS_CHANGE.test.ts>`__.
 
 This test verifies that new contour settings do not change a contour calculation that is still running.
-It runs twice: the second request has the same number of levels as the first one, and then more levels.
+Steps 2 to 5 run twice: the second request has the same number of levels as the first one, and then
+more levels.
 
 1. Frontend opens ``M17_SWex.fits``
 
@@ -702,3 +703,19 @@ It runs twice: the second request has the same number of levels as the first one
 
 :red-text:`Check 1:` every level of both requests arrives once. If the first calculation reads the new
 settings, some of its levels are missing and some new levels arrive twice.
+
+**Other levels and another smoothing factor**
+
+6. Frontend sends: **SET_CONTOUR_PARAMETERS** with 500 levels from 0.00501 to 0.01499 and
+   ``NoSmoothing``. The vertices of the replies are the reference
+
+7. Frontend sends: **SET_CONTOUR_PARAMETERS** with 500 levels from 0.005 to 0.01498,
+   ``GaussianBlur`` and smoothing_factor = 5
+
+8. Backend returns: the first **CONTOUR_IMAGE_DATA** of the smoothed image
+
+9. Frontend sends: the request of step 6 again
+
+:red-text:`Check 2:` every contour of a level of step 6 has the vertices of the reference. If the
+first calculation reads the new levels, it traces them on the smoothed image. The frontend cannot
+detect this, because **CONTOUR_IMAGE_DATA** does not say which smoothing was used.
