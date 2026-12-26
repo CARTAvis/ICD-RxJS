@@ -1,10 +1,10 @@
 import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import Long from 'long';
-import { checkConnection, Stream } from './MyClient';
+import { AnimationFrames, checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
-import { take } from 'rxjs/operators';
+import { filter, take } from 'rxjs/operators';
 
 let connectTimeout = config.timeout.connection;
 let testServerUrl: string = config.serverURL0;
@@ -189,32 +189,29 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR forward ($file)', (ope
                 );
             });
 
-            let regionHistogramData: CARTA.RegionHistogramData[] = [];
             let RasterTileSequence: number[] = [];
             let HistogramSequence: number[] = [];
             let ContourSequence: number[] = [];
             test(
                 `Image should return one after one and the last channel is correct:`,
                 async () => {
+                    // Data of the channel before the animation can still arrive.
+                    const isFrame = (data: { channel: number }) =>
+                        data.channel !== assertItem.setImageChannel[0].channel;
+                    const frames = new AnimationFrames(1);
+                    const histograms = msgController.histogramStream
+                        .pipe(filter(isFrame))
+                        .subscribe((data) => HistogramSequence.push(data.channel));
+                    const contours = msgController.contourStream
+                        .pipe(filter(isFrame))
+                        .subscribe((data) => ContourSequence.push(data.channel));
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation(assertItem.startAnimation[0]);
                     expect(StartAnimationResponse.success).toEqual(true);
 
                     for (let i = 0; i < assertItem.stopAnimation[0].endFrame.channel; i++) {
                         msgController.addRequiredTiles(assertItem.addTilesReq);
-                        let resRegionHistogramData = msgController.histogramStream.pipe(take(1)).subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                HistogramSequence.push(data.channel);
-                            },
-                        });
-                        let resContourImageData = msgController.contourStream.pipe(take(2)).subscribe({
-                            next: (data) => {
-                                ContourSequence.push(data.channel);
-                            },
-                        });
-
-                        let rasterTileDataResponse = await Stream(CARTA.RasterTileData, 3);
+                        let rasterTileDataResponse = await frames.next();
                         let currentChannel = rasterTileDataResponse[0].channel;
                         RasterTileSequence.push(currentChannel);
 
@@ -234,15 +231,18 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR forward ($file)', (ope
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel11.push(data);
                     });
-                    let RasterTileDataChannel11 = await Stream(CARTA.RasterTileData, 3);
+                    let RasterTileDataChannel11 = await frames.next();
 
                     let RegionHistogramDataChannel12: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel12.push(data);
                     });
-                    let RasterTileDataChannel12 = await Stream(CARTA.RasterTileData, 3);
+                    let RasterTileDataChannel12 = await frames.next();
 
                     // // Send StopAnimator
+                    frames.stop();
+                    histograms.unsubscribe();
+                    contours.unsubscribe();
                     msgController.stopAnimation(assertItem.stopAnimation[0]);
                     msgController.setChannels(assertItem.setImageChannel[0]);
 
@@ -356,13 +356,22 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR backward ($file)', (op
                 );
             });
 
-            let regionHistogramData: CARTA.RegionHistogramData[] = [];
             let RasterTileSequence: number[] = [];
             let HistogramSequence: number[] = [];
             let ContourSequence: number[] = [];
             test(
                 `Image should return one after one and the last channel is correct:`,
                 async () => {
+                    // Data of the channel before the animation can still arrive.
+                    const isFrame = (data: { channel: number }) =>
+                        data.channel !== assertItem.setImageChannel[1].channel;
+                    const frames = new AnimationFrames(1);
+                    const histograms = msgController.histogramStream
+                        .pipe(filter(isFrame))
+                        .subscribe((data) => HistogramSequence.push(data.channel));
+                    const contours = msgController.contourStream
+                        .pipe(filter(isFrame))
+                        .subscribe((data) => ContourSequence.push(data.channel));
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation(assertItem.startAnimation[1]);
                     expect(StartAnimationResponse.success).toEqual(true);
@@ -373,19 +382,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR backward ($file)', (op
                         i--
                     ) {
                         msgController.addRequiredTiles(assertItem.addTilesReq);
-                        let resRegionHistogramData = msgController.histogramStream.pipe(take(1)).subscribe({
-                            next: (data) => {
-                                regionHistogramData.push(data);
-                                HistogramSequence.push(data.channel);
-                            },
-                        });
-                        let resContourImageData = msgController.contourStream.pipe(take(2)).subscribe({
-                            next: (data) => {
-                                ContourSequence.push(data.channel);
-                            },
-                        });
-
-                        let rasterTileDataResponse = await Stream(CARTA.RasterTileData, 3);
+                        let rasterTileDataResponse = await frames.next();
                         let currentChannel = rasterTileDataResponse[0].channel;
                         RasterTileSequence.push(currentChannel);
 
@@ -405,15 +402,18 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_CONTOUR backward ($file)', (op
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel8.push(data);
                     });
-                    let RasterTileDataChannel8 = await Stream(CARTA.RasterTileData, 3);
+                    let RasterTileDataChannel8 = await frames.next();
 
                     let RegionHistogramDataChannel7: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel7.push(data);
                     });
-                    let RasterTileDataChannel7 = await Stream(CARTA.RasterTileData, 3);
+                    let RasterTileDataChannel7 = await frames.next();
 
                     // // Send StopAnimator
+                    frames.stop();
+                    histograms.unsubscribe();
+                    contours.unsubscribe();
                     msgController.stopAnimation(assertItem.stopAnimation[1]);
                     msgController.setChannels(assertItem.setImageChannel[1]);
 

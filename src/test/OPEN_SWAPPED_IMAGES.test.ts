@@ -790,10 +790,7 @@ describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axe
             test(
                 `(Step 1)"Open the first image: ${assertItem.fileOpen[4].file}" OPEN_FILE_ACK and REGION_HISTOGRAM_DATA should arrive within ${openFileTimeout} ms and check correctness`,
                 async () => {
-                    let RegionHistogramDataResponse: any = [];
-                    msgController.histogramStream.pipe(take(1)).subscribe((data) => {
-                        RegionHistogramDataResponse.push(data);
-                    });
+                    const histogram = Stream(CARTA.RegionHistogramData, 1);
                     msgController.closeFile(-1);
                     let OpenFileResponse = await msgController.loadFile(assertItem.fileOpen[4]);
 
@@ -831,6 +828,7 @@ describe('OPEN_SWAPPED_IMAGES test: Testing open swapped images in different axe
                     );
 
                     // Check REGION_HISTOGRAM_DATA
+                    const RegionHistogramDataResponse = await histogram;
                     expect(RegionHistogramDataResponse[0].histograms.numBins).toEqual(156);
                     expect(Number(RegionHistogramDataResponse[0].histograms.mean)).toEqual(48.078030775560556);
                 },

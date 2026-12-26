@@ -709,6 +709,7 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
             let RasterTileDataSyncChannel1: any;
             let ContourImageDataResponse: [];
             test(`(Step 4) Set Image (fileId = 1) Channel to 1 and Receive the three type ICD messages:`, async () => {
+                const histogram = Stream(CARTA.RegionHistogramData, 1);
                 msgController.setChannels(assertItem.setImageChannel[0]);
                 let VectorOverlayTileDataPromiseChannel1 = new Promise((resolve) => {
                     msgController.vectorTileStream.subscribe({
@@ -750,7 +751,7 @@ describe('VECTOR_OVERLAY_CONTOUR_CHANNEL: Testing the vector overlay ICD message
                 ContourImageDataResponse = await Stream(CARTA.ContourImageData, assertItem.setContour[0].levels.length);
 
                 VectorOverlayTileDataResponseChannel1 = await VectorOverlayTileDataPromiseChannel1;
-                RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
+                RegionHistogramData = await histogram;
 
                 RasterTileDataChannel1 = await RasterTileDataPromise;
                 RasterTileDataSyncChannel1 = await RasterTileDataSyncPromise;
