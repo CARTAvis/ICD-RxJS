@@ -2,8 +2,9 @@ import { imageFormats } from './CommonHelpers';
 import { CARTA } from 'carta-protobuf';
 import config from './config.json';
 import Long from 'long';
-import { take } from 'rxjs/operators';
-import { checkConnection, Stream } from './MyClient';
+import { firstValueFrom } from 'rxjs';
+import { take, toArray } from 'rxjs/operators';
+import { AnimationFrames, checkConnection, Stream } from './MyClient';
 import { MessageController, ConnectionStatus } from './MessageController';
 
 let testServerUrl: string = config.serverURL0;
@@ -334,6 +335,8 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `running animation flow and stop:`,
                 async () => {
+                    const frames = new AnimationFrames(12);
+                    const histograms = firstValueFrom(msgController.histogramStream.pipe(take(9), toArray()));
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation({
                         ...assertItem.startAnimation[0],
@@ -345,17 +348,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.addRequiredTiles(assertItem.addTilesReq[0]);
 
                     for (let i = 0; i < assertItem.stopAnimation[0].endFrame.channel - 1; i++) {
-                        let RegionHistogramData: CARTA.RegionHistogramData[] = [];
-                        msgController.histogramStream.pipe(take(1)).subscribe({
-                            next: (data) => {
-                                RegionHistogramData.push(data);
-                            },
-                            complete: () => {
-                                expect(RegionHistogramData[0].channel).toEqual(i + 1);
-                            },
-                        });
-
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
 
                         msgController.sendAnimationFlowControl({
@@ -368,19 +361,22 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                         });
                     }
 
+                    expect((await histograms).map((data) => data.channel)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
                     // Pick up the streaming messages
                     // Channel 10 & 11: RasterTileData + RasterTileSync(start & end) + RegionHistogramData
                     let RegionHistogramDataChannel10: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel10.push(data);
                     });
-                    let RasterTileDataChannel10 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel10 = await frames.next();
                     let RegionHistogramDataChannel11: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel11.push(data);
                     });
-                    let RasterTileDataChannel11 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel11 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[0]);
                     //Set Channel 10 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[0]);
@@ -408,6 +404,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `Image should return one after one`,
                 async () => {
+                    const frames = new AnimationFrames(12);
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation({
                         ...assertItem.startAnimation[1],
@@ -426,7 +423,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                             },
                         });
 
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
                         msgController.sendAnimationFlowControl({
                             ...assertItem.animationFlowControl[1],
@@ -444,13 +441,14 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel17.push(data);
                     });
-                    let RasterTileDataChannel17 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel17 = await frames.next();
                     let RegionHistogramDataChannel16: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel16.push(data);
                     });
-                    let RasterTileDataChannel16 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel16 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[1]);
                     //Set Channel 18 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[1]);
@@ -482,6 +480,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `Image should return one after one`,
                 async () => {
+                    const frames = new AnimationFrames(12);
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation({
                         ...assertItem.startAnimation[2],
@@ -500,7 +499,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                             },
                         });
 
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
                         let currentChannel = RasterTileData[0].channel;
                         msgController.sendAnimationFlowControl({
@@ -518,13 +517,14 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel11.push(data);
                     });
-                    let RasterTileDataChannel11 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel11 = await frames.next();
                     let RegionHistogramDataChannel12: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel12.push(data);
                     });
-                    let RasterTileDataChannel12 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel12 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[2]);
                     //Set Channel 10 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[2]);
@@ -555,6 +555,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `Image should return one after one`,
                 async () => {
+                    const frames = new AnimationFrames(12);
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation({
                         ...assertItem.startAnimation[0],
@@ -582,7 +583,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                             },
                         });
 
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
 
                         msgController.sendAnimationFlowControl({
@@ -601,8 +602,9 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel23.push(data);
                     });
-                    let RasterTileDataChannel23 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel23 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[3]);
                     //Set Channel 23 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[3]);
@@ -629,6 +631,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `Image should return one after one`,
                 async () => {
+                    const frames = new AnimationFrames(12);
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation(assertItem.reverseAnimation[0]);
                     expect(StartAnimationResponse.success).toEqual(true);
@@ -650,7 +653,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                             },
                         });
 
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
 
                         msgController.sendAnimationFlowControl({
@@ -669,13 +672,14 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel10.push(data);
                     });
-                    let RasterTileDataChannel10 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel10 = await frames.next();
                     let RegionHistogramDataChannel11: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel11.push(data);
                     });
-                    let RasterTileDataChannel11 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel11 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[0]);
                     //Set Channel 10 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[0]);
@@ -706,6 +710,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `Image should return one after one`,
                 async () => {
+                    const frames = new AnimationFrames(12);
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation(assertItem.reverseAnimation[1]);
                     expect(StartAnimationResponse.success).toEqual(true);
@@ -727,7 +732,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                             },
                         });
 
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
 
                         msgController.sendAnimationFlowControl({
@@ -746,14 +751,15 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel10.push(data);
                     });
-                    let RasterTileDataChannel10 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel10 = await frames.next();
 
                     let RegionHistogramDataChannel11: CARTA.RegionHistogramData[] = [];
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel11.push(data);
                     });
-                    let RasterTileDataChannel11 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel11 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[0]);
                     //Set Channel 10 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[0]);
@@ -783,6 +789,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
             test(
                 `Image should return one after one`,
                 async () => {
+                    const frames = new AnimationFrames(12);
                     let StartAnimationResponse: CARTA.IStartAnimationAck;
                     StartAnimationResponse = await msgController.startAnimation(assertItem.blinkAnimation);
                     expect(StartAnimationResponse.success).toEqual(true);
@@ -796,7 +803,7 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                             },
                         });
 
-                        let RasterTileData = await Stream(CARTA.RasterTileData, 14);
+                        let RasterTileData = await frames.next();
                         sequence.push(RasterTileData[0].channel);
 
                         msgController.sendAnimationFlowControl({
@@ -815,8 +822,9 @@ describe.each(imageFormats('M17_SWex'))('ANIMATOR_PLAYBACK ($file)', (openFile) 
                     msgController.histogramStream.pipe(take(1)).subscribe((data) => {
                         RegionHistogramDataChannel10.push(data);
                     });
-                    let RasterTileDataChannel10 = await Stream(CARTA.RasterTileData, 14);
+                    let RasterTileDataChannel10 = await frames.next();
 
+                    frames.stop();
                     msgController.stopAnimation(assertItem.stopAnimation[0]);
                     //Set Channel 10 as the stop channel
                     msgController.setChannels(assertItem.setImageChannel[0]);

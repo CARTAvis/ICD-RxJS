@@ -294,6 +294,7 @@ describe.each(imageFormats('HH211_IQU'))('VECTOR_OVERLAY_CHANNEL_STREAM ($file)'
             let RasterTileDataChannel1: any;
             let RasterTileDataSyncChannel1: any;
             test(`(Step 3) Set Image Channel to 1 and Receive the three type ICD messages:`, async () => {
+                const histogram = Stream(CARTA.RegionHistogramData, 1);
                 msgController.setChannels(assertItem.setImageChannel[0]);
                 let VectorOverlayTileDataPromiseChannel1 = new Promise((resolve) => {
                     msgController.vectorTileStream.subscribe({
@@ -332,7 +333,7 @@ describe.each(imageFormats('HH211_IQU'))('VECTOR_OVERLAY_CHANNEL_STREAM ($file)'
                 });
 
                 VectorOverlayTileDataResponseChannel1 = await VectorOverlayTileDataPromiseChannel1;
-                RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
+                RegionHistogramData = await histogram;
 
                 RasterTileDataChannel1 = await RasterTileDataPromise;
                 RasterTileDataSyncChannel1 = await RasterTileDataSyncPromise;

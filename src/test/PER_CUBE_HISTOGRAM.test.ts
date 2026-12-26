@@ -1,4 +1,6 @@
 import { CARTA } from 'carta-protobuf';
+import { firstValueFrom, ReplaySubject } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
@@ -108,37 +110,28 @@ describe('PER_CUBE_HISTOGRAM: Testing calculations of the per-cube histogram', (
             readFileTimeout
         );
 
+        // The first histogram of the cube can already be the complete one, so all of them stay here.
+        const cube = new ReplaySubject<CARTA.RegionHistogramData>();
         let ReceiveProgress: number;
         let RegionHistogramData: CARTA.RegionHistogramData;
-        let RegionHistogramDataTemp1 = [];
         describe(`Set histogram requirements:`, () => {
             test(`(Step1) "${assertItem.openFile.file}" REGION_HISTOGRAM_DATA should arrive completely within 3000 ms:`, async () => {
+                msgController.histogramStream
+                    .pipe(filter((data) => data.regionId === assertItem.regionHistogramData.regionId))
+                    .subscribe(cube);
                 msgController.setHistogramRequirements(assertItem.setHistogramRequirements);
-                RegionHistogramData = await Stream(CARTA.RegionHistogramData, 1);
-                ReceiveProgress = RegionHistogramData.progress;
+                RegionHistogramData = await firstValueFrom(cube);
             }, 3000);
 
             test(`(Step2) REGION_HISTOGRAM_DATA.progress > 0 and REGION_HISTOGRAM_DATA.region_id = ${assertItem.regionHistogramData.regionId}`, () => {
-                expect(RegionHistogramData[0].progress).toBeGreaterThan(0);
-                expect(RegionHistogramData[0].regionId).toEqual(assertItem.regionHistogramData.regionId);
+                expect(RegionHistogramData.progress).toBeGreaterThan(0);
+                expect(RegionHistogramData.regionId).toEqual(assertItem.regionHistogramData.regionId);
             });
 
             test(
                 '(Step3 & Step4) Assert and check REGION_HISTOGRAM_DATA as the progress be just greater than 0.5',
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                RegionHistogramDataTemp1.push(data);
-                                if (data.progress > 0.5) {
-                                    resolve(RegionHistogramDataTemp1);
-                                }
-                            },
-                        });
-                    });
-
-                    let regionHistogramDataResponse = await regionHistogramDataPromise;
-                    RegionHistogramData = regionHistogramDataResponse.slice(-1)[0];
+                    RegionHistogramData = await firstValueFrom(cube.pipe(filter((data) => data.progress > 0.5)));
                     ReceiveProgress = RegionHistogramData.progress;
                     expect(ReceiveProgress).toBeGreaterThanOrEqual(0.5);
                     expect(RegionHistogramData.histograms.binWidth).toBeCloseTo(
@@ -160,19 +153,7 @@ describe('PER_CUBE_HISTOGRAM: Testing calculations of the per-cube histogram', (
             test(
                 '(Step5) Assert and check REGION_HISTOGRAM_DATA as the progress be just greater than 1',
                 async () => {
-                    let regionHistogramDataPromise = new Promise((resolve) => {
-                        msgController.histogramStream.subscribe({
-                            next: (data) => {
-                                RegionHistogramDataTemp1.push(data);
-                                if (data.progress === 1) {
-                                    resolve(RegionHistogramDataTemp1);
-                                }
-                            },
-                        });
-                    });
-
-                    let regionHistogramDataResponse = await regionHistogramDataPromise;
-                    RegionHistogramData = regionHistogramDataResponse.slice(-1)[0];
+                    RegionHistogramData = await firstValueFrom(cube.pipe(filter((data) => data.progress === 1)));
                     ReceiveProgress = RegionHistogramData.progress;
                     expect(ReceiveProgress).toEqual(1);
                     expect(RegionHistogramData.histograms.binWidth).toBeCloseTo(

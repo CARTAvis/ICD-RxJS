@@ -1,5 +1,5 @@
 import { CARTA } from 'carta-protobuf';
-import { checkConnection, Stream } from './MyClient';
+import { AnimationFrames, checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
 import config from './config.json';
 import { take } from 'rxjs/operators';
@@ -275,6 +275,7 @@ describe('ANIMATOR_SWAPPED_IMAGES test: Testing the channel and stokes animation
                 test(
                     `running animation (channels) flow and stop within ${playAnimatorTimeout} ms`,
                     async () => {
+                        const frames = new AnimationFrames(assertItem.addTilesReq[1].tiles.length);
                         let StartAnimationResponse: CARTA.IStartAnimationAck;
                         StartAnimationResponse = await msgController.startAnimation(assertItem.startAnimation[0]);
                         expect(StartAnimationResponse.success).toEqual(true);
@@ -288,10 +289,7 @@ describe('ANIMATOR_SWAPPED_IMAGES test: Testing the channel and stokes animation
                                 },
                             });
 
-                            let RasterTileData = await Stream(
-                                CARTA.RasterTileData,
-                                assertItem.addTilesReq[1].tiles.length + 2
-                            );
+                            let RasterTileData = await frames.next();
                             sequence.push(RasterTileData[0].channel);
                             expect(RasterTileData[0].animationId).toEqual(1);
 
@@ -305,6 +303,7 @@ describe('ANIMATOR_SWAPPED_IMAGES test: Testing the channel and stokes animation
                             });
                         }
 
+                        frames.stop();
                         msgController.stopAnimation(assertItem.stopAnimation[0]);
                         //Set Channel 2 as the stop channel
                         msgController.setChannels(assertItem.setImageChannel[0]);
@@ -334,6 +333,7 @@ describe('ANIMATOR_SWAPPED_IMAGES test: Testing the channel and stokes animation
                     `running animation (stokes) flow and stop within ${playAnimatorTimeout} ms`,
                     async () => {
                         await sleep(8000);
+                        const frames = new AnimationFrames(assertItem.addTilesReq[2].tiles.length);
                         let StartAnimationResponse: CARTA.IStartAnimationAck;
                         StartAnimationResponse = await msgController.startAnimation(assertItem.startAnimation[1]);
                         expect(StartAnimationResponse.success).toEqual(true);
@@ -347,10 +347,7 @@ describe('ANIMATOR_SWAPPED_IMAGES test: Testing the channel and stokes animation
                                 },
                             });
 
-                            let RasterTileData = await Stream(
-                                CARTA.RasterTileData,
-                                assertItem.addTilesReq[2].tiles.length + 2
-                            );
+                            let RasterTileData = await frames.next();
                             StokesSequence.push(RasterTileData[0].stokes);
                             expect(RasterTileData[0].animationId).toEqual(2);
 
@@ -364,6 +361,7 @@ describe('ANIMATOR_SWAPPED_IMAGES test: Testing the channel and stokes animation
                             });
                         }
 
+                        frames.stop();
                         msgController.stopAnimation(assertItem.stopAnimation[1]);
                         //Set Stokes 14 as the stop channel
                         msgController.setChannels(assertItem.setImageChannel[1]);

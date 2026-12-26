@@ -1,5 +1,6 @@
 import { CARTA } from 'carta-protobuf';
 import { MessageController, ConnectionStatus } from './MessageController';
+import { firstValueFrom, Subject, Subscription } from 'rxjs';
 import { take } from 'rxjs/operators';
 
 function checkConnection() {
@@ -142,6 +143,47 @@ function Stream(cartaType: any, InputNum?: number) {
                 break;
         }
     });
+}
+
+/**
+ * Collects the frames of an animation. Create it before START_ANIMATION: the first frame can come together with the
+ * answer, and a frame that starts before the test listens would shift the messages of all later ones.
+ */
+export class AnimationFrames {
+    private readonly frames = new Subject<any[]>();
+    private readonly waiting: any[][] = [];
+    private messages: any[] = [];
+    private readonly subscriptions: Subscription[];
+
+    /** `tileCount`: how many tiles each frame has */
+    constructor(private readonly tileCount: number) {
+        const msgController = MessageController.Instance;
+        this.subscriptions = [
+            msgController.rasterSyncStream.subscribe((sync) => {
+                if (!sync.endSync) {
+                    this.messages = [sync];
+                    return;
+                }
+                this.waiting.push([...this.messages, sync]);
+                this.frames.next(this.messages);
+            }),
+            msgController.rasterTileStream.subscribe((tile) => this.messages.push(tile)),
+        ];
+    }
+
+    /** The messages of the next frame: RASTER_TILE_SYNC, each RASTER_TILE_DATA, RASTER_TILE_SYNC */
+    async next(): Promise<any[]> {
+        if (this.waiting.length === 0) {
+            await firstValueFrom(this.frames);
+        }
+        const frame = this.waiting.shift()!;
+        expect(frame).toHaveLength(this.tileCount + 2);
+        return frame;
+    }
+
+    stop() {
+        this.subscriptions.forEach((subscription) => subscription.unsubscribe());
+    }
 }
 
 /** A tile stream is bracketed by sync messages. Tiles can arrive in either order. */

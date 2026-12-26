@@ -282,13 +282,11 @@ describe.each(imageFormats('HH211_IQU'))('SET_HISTOGRAMCONFIG ($file)', (openFil
             let RegionHistogramDataResponse: CARTA.RegionHistogramData[] = [];
             let RasterTileDataResponse: any = [];
             test(`(Case 2) Set image channel, and then receive the RegionHistogramData * 2 + RasterTileData * 20 + RasterTileSync * 2:`, async () => {
+                const histograms = Stream(CARTA.RegionHistogramData, 2);
+                const tiles = Stream(CARTA.RasterTileData, 22);
                 msgController.setChannels(assertItem.setImageChannel);
-                msgController.histogramStream.pipe(take(2)).subscribe({
-                    next: (data) => {
-                        RegionHistogramDataResponse.push(data);
-                    },
-                });
-                RasterTileDataResponse = await Stream(CARTA.RasterTileData, 22);
+                // The histogram of the widget can come after the tiles.
+                [RegionHistogramDataResponse, RasterTileDataResponse] = await Promise.all([histograms, tiles]);
             });
 
             test(`(Case 2) Check the correction of RegionHistogramData * 2 + RasterTileData * 20 + RasterTileSync * 2:`, () => {

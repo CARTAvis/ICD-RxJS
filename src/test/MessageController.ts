@@ -7,6 +7,12 @@ import WebSocket from 'ws';
 import config from './config.json';
 const icdVersion = config.icdVersion;
 
+/**
+ * Every message gets a turn of its own, as in a browser. Otherwise messages that arrive together come without a pause,
+ * and a test that waits for the first one cannot listen before the second one is gone.
+ */
+const SEPARATE_EVENTS = { allowSynchronousEvents: false };
+
 export enum ConnectionStatus {
     CLOSED = 0,
     PENDING = 1,
@@ -403,7 +409,7 @@ export class MessageController {
         this.connectionDropped = false;
         this.connectionStatus = ConnectionStatus.PENDING;
         this.serverUrl = url;
-        this.connection = new WebSocket(url);
+        this.connection = new WebSocket(url, SEPARATE_EVENTS);
         this.connection.binaryType = 'arraybuffer';
         this.connection.onmessage = this.messageHandler.bind(this);
         this.connection.onclose = (ev: CloseEvent) =>
@@ -433,7 +439,7 @@ export class MessageController {
                         `Connection to ${url} failed (${lastConnectionError || `code=${ev.code}`}), retrying ${connectionAttempts}/${MessageController.MaxConnectionAttempts} in ${MessageController.ConnectionAttemptDelay} ms`
                     );
                     setTimeout(() => {
-                        const newConnection = new WebSocket(url);
+                        const newConnection = new WebSocket(url, SEPARATE_EVENTS);
                         newConnection.binaryType = 'arraybuffer';
                         newConnection.onopen = this.connection.onopen;
                         newConnection.onerror = this.connection.onerror;
