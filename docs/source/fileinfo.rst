@@ -57,6 +57,21 @@ This test verifies that appropriate error messages are returned when requesting 
 
    - Error message = "Image must be 2D, 3D or 4D."
 
+FILEINFO_COMPRESSED_FITS
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/FILEINFO_COMPRESSED_FITS.test.ts>`__.
+
+This test sends **FILE_INFO_REQUEST** for ``request-info-*.fits.gz``, whose headers the backend reads by itself instead of with casacore.
+
+:red-text:`Check 1:` the computed entries of ``request-info-frequency.fits.gz`` have the name of the file, the frequency range and the reference position
+
+:red-text:`Check 2:` ``request-info-velocity.fits.gz``, a velocity cube without a rest frequency, has file information
+
+:red-text:`Check 3:` the header entries of ``request-info-cards.fits.gz`` have the whole value, also of a text with ``=`` in it, and the comment, also of a card without a value
+
+:red-text:`Check 4:` a card named ``NAXIS2B`` does not change the shape of ``request-info-cards.fits.gz``
+
 FILEINFO_FITS_MULTIHDU
 ~~~~~~~~~~~~~~~~~~~~~~
 
