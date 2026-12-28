@@ -5,7 +5,13 @@ import { ensureFixtureStaged } from './ScientificReferenceHelpers';
 /** FITS catalogs whose rows cannot be read are refused with a message, not opened with wrong values. */
 const controller = MessageController.Instance;
 
-const CASES = [{ file: 'request-table-cut-off.fits', message: 'Table is incomplete or cannot be read!' }];
+const CASES = [
+    { file: 'request-table-cut-off.fits', message: 'Table is incomplete or cannot be read!' },
+    {
+        file: 'request-table-ascii.fits',
+        message: 'ASCII FITS tables are not supported, please use a binary FITS table or a VOTable!',
+    },
+];
 
 describe('CATALOG_FITS_REFUSED: OPEN_CATALOG_FILE_ACK of FITS tables that cannot be read', () => {
     beforeAll(async () => {

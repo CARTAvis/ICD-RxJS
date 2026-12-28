@@ -438,3 +438,5 @@ See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CAT
 This test opens FITS tables that the backend cannot read correctly. ``request-table-cut-off.fits`` has a header for 1000 rows and the data of 500.
 
 :red-text:`Check 1:` **OPEN_CATALOG_FILE** for the file that is cut off returns **OPEN_CATALOG_FILE_ACK** with ``success = false`` and the message "Table is incomplete or cannot be read!"
+
+:red-text:`Check 2:` for ``request-table-ascii.fits``, an ASCII table, the message is "ASCII FITS tables are not supported, please use a binary FITS table or a VOTable!"
