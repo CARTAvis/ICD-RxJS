@@ -1,4 +1,5 @@
 src/test/ACCESS_WEBSOCKET.test.ts
+src/test/ACCESS_UNHANDLED_EVENT.test.ts
 src/test/ACCESS_CARTA_DEFAULT.test.ts
 src/test/ACCESS_CARTA_DEFAULT_CONCURRENT.test.ts
 src/test/ACCESS_CARTA_KNOWN_SESSION.test.ts
