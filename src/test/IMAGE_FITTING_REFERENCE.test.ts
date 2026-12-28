@@ -8,23 +8,12 @@ const controller = MessageController.Instance;
 type Reference = (typeof cases)[number];
 type ComponentParameters = Reference['truth'][number];
 
-// CARTAvis/carta-backend#1751: ImageFitter::FuncF computes float32 residuals with a forward-difference
-// Jacobian, so GSL stops early at a point that depends strongly on where it started. Moving every start
-// value below by a relative 1e-12 changes which checks pass (fits against carta-backend dev):
-// - fitting-blend.fits, in 200 fits, fails the 3 Condon error comparisons in 85 (worst 10.7), the offset
-//   comparison in 4 (worst 4.6) and the 0.03 Jy/beam sampled pixels in 36 (worst 0.10). Passing them says
-//   little about the blend fit, so they are skipped for it until #1751 is fixed.
-// - fitting-single.fits, in 200 fits, passes them all (worst 2.0 Condon errors, 0.014 Jy/beam).
-// - fitting-zero-background.fits starts from the frontend's default background of 0. In 100 fits its
-//   parameters stay within 2.6 Condon errors, but its offset error ranges from 0.08 to 22 times SciPy's,
-//   so the [0.1, 5] band is skipped for it.
-// Convergence, the 5% Condon uncertainties and the pixel reconstruction stay active for every image.
-const SETTINGS: Record<string, { startOffset: number; startSensitive?: boolean; offsetErrorUnstable?: boolean }> = {
-    'fitting-single.fits': { startOffset: 1.6 },
-    'fitting-blend.fits': { startOffset: 1.6, startSensitive: true },
-    'fitting-zero-background.fits': { startOffset: 0, offsetErrorUnstable: true },
+// The background each fit starts from. The frontend starts from 0.
+const START_OFFSETS: Record<string, number> = {
+    'fitting-single.fits': 1.6,
+    'fitting-blend.fits': 1.6,
+    'fitting-zero-background.fits': 0,
 };
-const ISSUE_1751 = ' (CARTAvis/carta-backend#1751)';
 
 function parameters(component: CARTA.IGaussianComponent, flux: number): ComponentParameters {
     return {
@@ -53,10 +42,10 @@ function evaluateModel(response: CARTA.IFittingResponse, x: number, y: number) {
 
 /**
  * Match the fitted components to the injected ones and check each reported uncertainty against the
- * Condon (1997) error within 5%. `bound` also compares the values with the truth and the SciPy fit:
- * 'condon' within 3 Condon errors, 'tight' within 3 and 0.1 white-noise errors.
+ * Condon (1997) error within 5%. The values lie within 3 white-noise errors of the truth and 0.1 of
+ * the SciPy fit.
  */
-function checkSources(response: CARTA.IFittingResponse, reference: Reference, bound?: 'condon' | 'tight') {
+function checkSources(response: CARTA.IFittingResponse, reference: Reference) {
     const { resultValues, resultErrors, integratedFluxValues, integratedFluxErrors } = response;
     for (const values of [resultValues, resultErrors, integratedFluxValues, integratedFluxErrors]) {
         expect(values).toHaveLength(reference.truth.length);
@@ -81,31 +70,18 @@ function checkSources(response: CARTA.IFittingResponse, reference: Reference, bo
             const fitDelta = actual[key] - fitExpected;
             const fitDiff = key === 'pa' ? fitDelta - 180 * Math.round(fitDelta / 180) : fitDelta;
 
-            if (bound === 'tight') {
-                expect(Math.abs(truthDiff), `${label} vs truth: ${actual[key]} vs ${truth[key]}`).toBeLessThanOrEqual(
-                    3 * truthSigma
-                );
-                expect(Math.abs(fitDiff), `${label} vs SciPy: ${actual[key]} vs ${fitExpected}`).toBeLessThanOrEqual(
-                    0.1 * truthSigma
-                );
-            } else if (bound === 'condon') {
-                // CARTAvis/carta-backend#1751 stalls GSL by up to ~2 white-noise sigma on fitting-single.fits;
-                // 3 Condon sigma (~9-10 white-noise sigma) is the regression bound until it is fixed.
-                expect(Math.abs(truthDiff), `${label} vs truth: ${actual[key]} vs ${truth[key]}`).toBeLessThanOrEqual(
-                    3 * condonSigma
-                );
-                expect(Math.abs(fitDiff), `${label} vs SciPy: ${actual[key]} vs ${fitExpected}`).toBeLessThanOrEqual(
-                    3 * condonSigma
-                );
-            }
-
+            expect(Math.abs(truthDiff), `${label} vs truth: ${actual[key]} vs ${truth[key]}`).toBeLessThanOrEqual(
+                3 * truthSigma
+            );
+            expect(Math.abs(fitDiff), `${label} vs SciPy: ${actual[key]} vs ${fitExpected}`).toBeLessThanOrEqual(
+                0.1 * truthSigma
+            );
             expect(Math.abs(errors[key] / condonSigma - 1), `${label} uncertainty`).toBeLessThanOrEqual(0.05);
         }
     });
 }
 
 describe.each(cases)('Gaussian fit of $file', (reference) => {
-    const settings = SETTINGS[reference.file];
     let response: CARTA.IFittingResponse;
     let input: Awaited<ReturnType<typeof readReferenceTile>>;
     let model: Awaited<ReturnType<typeof readReferenceTile>>;
@@ -125,7 +101,7 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
                 regionId: -1,
                 initialValues,
                 fixedParams: Array(6 * initialValues.length + 1).fill(false),
-                offset: settings.startOffset,
+                offset: START_OFFSETS[reference.file],
                 createModelImage: true,
                 createResidualImage: true,
             });
@@ -143,45 +119,12 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
     );
     afterAll(() => controller.closeConnection());
 
-    test('Converges and reports the Condon uncertainties', () => {
+    test('Converges', () => {
         expect(response.message).toEqual('');
         expect(response.log).not.toContain('exceeded max number of iterations');
-        checkSources(response, reference);
-        expect(Number.isFinite(response.offsetError)).toBe(true);
-        expect(response.offsetError).toBeGreaterThanOrEqual(0);
     });
 
-    test.skipIf(Boolean(settings.startSensitive))(
-        `Recovers the injected sources and agrees with the independent fit${settings.startSensitive ? ISSUE_1751 : ''}`,
-        () => {
-            checkSources(response, reference, 'condon');
-            for (const expected of [reference.background, reference.offset]) {
-                expect(Math.abs(response.offsetValue - expected)).toBeLessThanOrEqual(3 * reference.offsetError);
-            }
-            for (const pixel of reference.pixels) {
-                const { x, y } = pixel;
-                const i = y * model.width + x;
-                // The GSL float32 stall reaches 0.004 Jy/beam on fitting-single.fits with these start values.
-                assertReferencePixel(model.values[i], pixel.model, `model (${x},${y})`, 0.03);
-                assertReferencePixel(residual.values[i], pixel.residual, `residual (${x},${y})`, 0.03);
-            }
-        }
-    );
-
-    test.skipIf(Boolean(settings.offsetErrorUnstable))(
-        `Background uncertainty is positive and within [0.1, 5] times SciPy's${settings.offsetErrorUnstable ? ISSUE_1751 : ''}`,
-        () => {
-            expect(response.offsetError).toBeGreaterThan(0);
-            // Pin an order-of-magnitude regression band while #1751 keeps 5% covariance skipped.
-            expect(response.offsetError).toBeGreaterThanOrEqual(0.1 * reference.offsetError);
-            expect(response.offsetError).toBeLessThanOrEqual(5 * reference.offsetError);
-        }
-    );
-
-    // CARTAvis/carta-backend#1751: ImageFitter uses GSL's forward-difference Jacobian (_fdf.df = nullptr)
-    // on float32 residuals (ImageFitter.cc:498-502), where float32 ULPs exceed the finite-difference
-    // step h and make offsetError depend sensitively on solver stopping position across platforms.
-    test.skip('Background uncertainty agrees with the SciPy covariance (CARTAvis/carta-backend#1751)', () => {
+    test('Background uncertainty agrees with the SciPy covariance', () => {
         const expected = reference.offsetError;
         expect(
             Math.abs(response.offsetError / expected - 1),
@@ -189,10 +132,8 @@ describe.each(cases)('Gaussian fit of $file', (reference) => {
         ).toBeLessThanOrEqual(0.05);
     });
 
-    // CARTAvis/carta-backend#1751: float32 residual quantization stalls GSL up to 0.004 Jy/beam on
-    // fitting-single.fits (~2 white-noise sigma) and 0.020 Jy/beam on fitting-blend.fits (~8 sigma).
-    test.skip('Fitted parameters and model agree tightly with white-noise truth and SciPy (CARTAvis/carta-backend#1751)', () => {
-        checkSources(response, reference, 'tight');
+    test('Fitted parameters and model agree with the injected sources and SciPy', () => {
+        checkSources(response, reference);
         expect(Math.abs(response.offsetValue - reference.background)).toBeLessThanOrEqual(
             3 * reference.offsetTruthError
         );

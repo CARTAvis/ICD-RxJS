@@ -264,3 +264,16 @@ This test compares FITS region statistics on ``M17_SWex.fits`` (channel 0, Stoke
 2. For each region in the fixture — a rectangle at (210, 145) of size 10 x 10 crossing the NaN boundary (with a negative extremum), an ellipse at (212, 464) with radii (4.3, 2.7), and a triangle with vertices (207, 460), (219, 461), (213, 471) — Frontend sends **SET_REGION** and **SET_STATS_REQUIREMENTS**
 
 :red-text:`Check:` ``REGION_STATS_DATA`` reports all 10 statistics (``NumPixels``, ``Sum``, ``FluxDensity``, ``Mean``, ``RMS``, ``Sigma``, ``SumSq``, ``Min``, ``Max``, ``Extrema``). Counts and extrema match exactly; derived statistics match within 1e-10 relative (1e-14 absolute floor).
+
+REGION_STATISTICS_GENERATED
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_STATISTICS_GENERATED.test.ts>`__.
+
+This test asks for the statistics of the whole image with **SET_STATS_REQUIREMENTS**, for images that the backend makes and for an image in mK.
+
+:red-text:`Check 1:` a PV image of ``request-cube.fits`` has 30 pixels with the right sum, and no flux density
+
+:red-text:`Check 2:` the residual image of a fit of ``fitting-single.fits`` has 1020 pixels, without the 4 blank ones, and a finite mean
+
+:red-text:`Check 3:` ``request-mk.fits``, 100 pixels of 2 mK and 4 square arcseconds, has a flux density of 800

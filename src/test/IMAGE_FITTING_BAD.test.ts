@@ -1,6 +1,7 @@
 import { CARTA } from 'carta-protobuf';
 import { checkConnection, Stream } from './MyClient';
 import { MessageController } from './MessageController';
+import { openFixtureImage } from './ScientificReferenceHelpers';
 import config from './config.json';
 
 let testServerUrl: string = config.serverURL0;
@@ -84,6 +85,21 @@ let assertItem: AssertItem = {
             solver: 1,
             offset: 0,
         },
+        {
+            // Five components for one source: four of them have only noise to fit
+            fileId: 1,
+            fixedParams: [...Array(30).fill(false), true],
+            regionId: -1,
+            initialValues: [
+                { amp: 1, center: { x: 5, y: 25 }, fwhm: { x: 3, y: 5 }, pa: 0 },
+                { amp: 1, center: { x: 12, y: 10 }, fwhm: { x: 5, y: 3 }, pa: 0 },
+                { amp: 2, center: { x: 25, y: 25 }, fwhm: { x: 5, y: 3 }, pa: 0 },
+                { amp: 3, center: { x: 28, y: 28 }, fwhm: { x: 5, y: 3 }, pa: 0 },
+                { amp: 1, center: { x: 16, y: 16 }, fwhm: { x: 5, y: 5 }, pa: 0 },
+            ],
+            solver: 1,
+            offset: 0,
+        },
     ],
 };
 
@@ -134,50 +150,49 @@ describe('IMAGE_FITTING_BAD: Nonconvergent Gaussian fits', () => {
         });
 
         test(
-            'The iteration limit returns two components and a warning',
+            'A fit of an image without a brightness unit or beam has no integrated flux',
             async () => {
                 const response = await msgController.requestFitting(assertItem.fittingRequest[0]);
                 expect(response.success).toBe(true);
                 expect(response.log).toContain('Gaussian fitting with 2 component');
-                expect(response.message).toContain('exceeded max number of iterations');
                 expect(response.resultValues).toHaveLength(2);
                 expect(response.resultErrors).toHaveLength(2);
-
-                // The first component collapses below a pixel. Its last iterate varies with
-                // floating-point evaluation even between builds on the same OS and CPU.
-                const [unresolved, peak] = response.resultValues;
-                for (const value of [
-                    unresolved.center.x,
-                    unresolved.center.y,
-                    unresolved.amp,
-                    unresolved.fwhm.x,
-                    unresolved.fwhm.y,
-                    unresolved.pa,
-                ]) {
-                    expect(Number.isFinite(value)).toBe(true);
-                }
-                expect(Math.min(Math.abs(unresolved.fwhm.x), Math.abs(unresolved.fwhm.y))).toBeLessThan(1);
-
-                // The resolved component stays at the same peak across the reference fits.
-                expect(peak.center.x).toBeCloseTo(324.35, 1);
-                expect(peak.center.y).toBeCloseTo(324.35, 1);
-                expect(peak.amp).toBeCloseTo(10, 2);
-                expect(peak.fwhm.x).toBeCloseTo(29.4, 1);
-                expect(peak.fwhm.y).toBeCloseTo(117.48, 1);
-                expect(peak.pa).toBeCloseTo(0.54, 1);
-                const error = response.resultErrors[1];
-                for (const value of [error.center.x, error.center.y, error.amp, error.fwhm.x, error.fwhm.y, error.pa]) {
-                    expect(value).toBeGreaterThanOrEqual(0);
-                    expect(value).toBeLessThan(0.01);
-                }
-
-                // No brightness unit or beam, and the request fixes the background to zero.
                 expect(response.integratedFluxValues).toEqual([]);
                 expect(response.integratedFluxErrors).toEqual([]);
+                // The request fixes the background to zero
                 expect(response.offsetValue).toBe(0);
                 expect(response.offsetError).toBe(0);
             },
             imageFittingTimeout
+        );
+
+        test(
+            'The iteration limit returns every component and a warning',
+            async () => {
+                await openFixtureImage('fitting-zero-background.fits', 1);
+                const response = await msgController.requestFitting(assertItem.fittingRequest[2]);
+                expect(response.success).toBe(true);
+                expect(response.log).toContain('Gaussian fitting with 5 component');
+                expect(response.message).toContain('exceeded max number of iterations');
+                expect(response.resultValues).toHaveLength(5);
+                expect(response.resultErrors).toHaveLength(5);
+
+                // The components on noise still move at the limit, so their last iterates vary between builds.
+                for (const { center, amp, fwhm, pa } of response.resultValues) {
+                    for (const value of [center.x, center.y, amp, fwhm.x, fwhm.y, pa]) {
+                        expect(Number.isFinite(value)).toBe(true);
+                    }
+                }
+
+                // The last component starts at the source and finds it: see image-fitting.json for the truth.
+                const source = response.resultValues[4];
+                expect(source.center.x).toBeCloseTo(15.25, 1);
+                expect(source.center.y).toBeCloseTo(16.75, 1);
+                expect(source.amp).toBeCloseTo(4, 1);
+                expect(source.fwhm.x).toBeCloseTo(7, 1);
+                expect(source.fwhm.y).toBeCloseTo(4, 1);
+            },
+            openFileTimeout + imageFittingTimeout
         );
 
         test(

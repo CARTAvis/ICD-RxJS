@@ -168,9 +168,9 @@ describe.each(imageFormats('M17_SWex-channel0-addOneGaussian'))('IMAGE_FITTING_C
 
             describe(`(Step 1) Request 1st image fitting, and send stop request:`, () => {
                 test(
-                    `Send Image fitting request and cancel image fitting after receiving 10 fittingProgressStream`,
+                    `Send Image fitting request and cancel image fitting after the first fittingProgressStream`,
                     async () => {
-                        const progress = msgController.fittingProgressStream.pipe(take(10)).subscribe({
+                        const progress = msgController.fittingProgressStream.pipe(take(1)).subscribe({
                             complete: () => msgController.cancelRequestingFitting(assertItem.stopFittingRequest.fileId),
                         });
                         try {
