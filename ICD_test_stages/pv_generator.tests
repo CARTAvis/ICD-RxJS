@@ -10,3 +10,4 @@ src/test/PV_PREVIEW_CANCEL.test.ts
 src/test/PV_GENERATOR_REFERENCE.test.ts
 src/test/LINE_REGION_REQUESTS.test.ts
 src/test/PV_PREVIEW_REQUESTS.test.ts
+src/test/PV_PREVIEW_AXES.test.ts

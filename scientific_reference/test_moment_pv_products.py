@@ -67,9 +67,9 @@ class PreviewTest(unittest.TestCase):
         plane = np.array([[1, 3, 5], [np.nan, 5, 7], [np.nan, np.nan, 9]], dtype=np.float32)
         np.testing.assert_array_equal(products.block_mean(plane, 2), [[3, 6], [np.nan, 9]])
 
-    def test_rebin_cube_leaves_out_blanks_and_keeps_partial_channel_group_as_nan(self):
+    def test_rebin_cube_leaves_out_blanks_and_averages_partial_channel_group(self):
         cube = np.array([[[1.0]], [[3.0]], [[np.nan]], [[4.0]], [[9.0]]], dtype=np.float32)
-        np.testing.assert_array_equal(products.rebin_cube(cube, 1, 2), [[[2.0]], [[4.0]], [[np.nan]]])
+        np.testing.assert_array_equal(products.rebin_cube(cube, 1, 2), [[[2.0]], [[4.0]], [[9.0]]])
 
 
 if __name__ == "__main__":

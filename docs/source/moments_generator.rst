@@ -373,6 +373,17 @@ This test verifies that the moments generator handles edge cases correctly: requ
    - SpatialProfileData[0].value = 1.8132938 (precision = 4 digits)
    - Backend connection should remain ACTIVE
 
+MOMENTS_GENERATOR_MEDIAN_RANGE
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/MOMENTS_GENERATOR_MEDIAN_RANGE.test.ts>`__.
+
+This test requests the median coordinate with a pixel range that crosses zero, for which casacore cannot calculate it. The image is ``request-cube.fits``.
+
+:red-text:`Check 1:` with the median coordinate and the maximum, for an included and for an excluded range of -5 to 5, **MOMENT_RESPONSE** has ``success = true``, one image, the maximum, and a message with "The median coordinate was left out". **ERROR_DATA** with severity WARNING and the tag ``Moments`` has the same message
+
+:red-text:`Check 2:` with only the median coordinate, **MOMENT_RESPONSE** has ``success = false`` and that message
+
 MOMENTS_GENERATOR_SAVE
 ~~~~~~~~~~~~~~~~~~~~~~
 
