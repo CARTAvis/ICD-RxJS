@@ -459,3 +459,18 @@ This test verifies region creation, modification, and removal on an image.
 
    - SET_REGION_ACK.success = True
    - SET_REGION_ACK.region_id = 8 (next available ID after 7 previously created regions)
+
+INCOMPLETE_REQUESTS
+~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/INCOMPLETE_REQUESTS.test.ts>`__.
+
+This test sends requests that lack a region or something to fit, each in a new session, in which no region exists yet. The image is ``request-cube.fits``. After each request, **FILE_LIST_REQUEST** still gets its answer.
+
+:red-text:`Check 1:` **FITTING_REQUEST** without ``initial_values`` returns **FITTING_RESPONSE** with ``success = false`` and the message "no components to fit"
+
+:red-text:`Check 2:` **FITTING_REQUEST** with every parameter fixed returns ``success = false`` and the message "all parameters are fixed"
+
+:red-text:`Check 3:` **MOMENT_REQUEST** for region 5 returns **MOMENT_RESPONSE** with ``success = false`` and the message "Region 5 has not been set"
+
+:red-text:`Check 4:` **SAVE_FILE** for region 5 returns **SAVE_FILE_ACK** with ``success = false`` and the message "No region with id 5 found."
