@@ -80,35 +80,12 @@ describe('Spatial profiles from the FITS gradient', () => {
         return decoded;
     };
 
-    // CARTAvis/carta-backend#1750: the averaging width runs along the cut, so wider apertures on
-    // axis-aligned segments and width != 3 on oblique segments differ.
-    const widthAlongCut = new Set([
-        '0,8 to 516,8 width 3',
-        '0,8 to 516,8 width 5',
-        '30,4 to 38,12 width 1',
-        '30,4 to 38,12 width 5',
-        '516,0 to 516,18 width 3',
-        '10,8 to 20,8 to 20,16 to 6,16 width 3',
-    ]);
     const lines = reference.lines.map((line) => ({
         ...line,
         path: line.points.map((p) => [p.x, p.y].join(',')).join(' to '),
     }));
-    const knownFailure = ({ path, width }: (typeof lines)[number]) => widthAlongCut.has(`${path} width ${width}`);
-
     test.each(lines)(
         'Cut $path with averaging width $width',
-        async (line) => {
-            const decoded = await requestLineProfile(line);
-            if (!knownFailure(line)) {
-                checkSamples(decoded, line.values, 0);
-            }
-        },
-        LINE_TEST_TIMEOUT
-    );
-
-    test.skip.each(lines.filter(knownFailure))(
-        'Cut $path with averaging width $width pixels match across-cut reference (CARTAvis/carta-backend#1750)',
         async (line) => {
             const decoded = await requestLineProfile(line);
             checkSamples(decoded, line.values, 0);

@@ -100,8 +100,8 @@ let assertItem: AssertItem = {
     },
     imageDataSequence1: [0, 0, 0, 0, 0, 0, 0, 0],
     imageDataIndex2: [0, 500, 1000, 1500, 2000, 3000],
-    imageData2: [241, 77, 63, 201, 254, 220],
-    imageDataSequence2: [245, 112, 51, 42, 145, 32, 151, 35, 241, 6, 107],
+    imageData2: [241, 67, 157, 98, 128, 113],
+    imageDataSequence2: [116, 133, 60, 239, 48, 0, 0, 0, 128, 120, 100],
 };
 
 // The 5x25 edge tile of the PV image is the one covering the NaN column, and its ZFP payload carries
@@ -215,13 +215,17 @@ describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) =
                 );
                 let SpatialProfileDataResponse2 = await Stream(CARTA.SpatialProfileData, 1);
                 expect(SpatialProfileDataResponse2[0].fileId).toEqual(1);
-                expect(SpatialProfileDataResponse2[0].value).toEqual(-0.0035615740343928337);
+                // The mean of pixels (142, 324) to (142, 326) in channel 8 of M17_SWex.fits
+                expect(SpatialProfileDataResponse2[0].value).toEqual(-0.0025970246642827988);
             });
         });
 
-        test.each([{ aperture: 1 }, { aperture: 3 }])(
+        test.each([
+            { aperture: 1, rows: reference.rows },
+            { aperture: 3, rows: reference.wideRows },
+        ])(
             'Vertical PV cut of width $aperture preserves the channel-dependent NaN boundary',
-            async ({ aperture }) => {
+            async ({ aperture, rows }) => {
                 const fileId = openFile.fileId;
                 const region = await msgController.setRegion(fileId, -1, {
                     regionType: CARTA.RegionType.LINE,
@@ -238,40 +242,12 @@ describe.each(imageFormats('M17_SWex'))('PV_GENERATOR_NaN ($file)', (openFile) =
                 }
                 expect(height).toEqual(reference.rows.length);
                 expect(width).toEqual(reference.rows[0].length);
-                if (aperture === 1) {
-                    for (const [channel, row] of reference.rows.entries()) {
-                        for (const [offset, expected] of row.entries()) {
-                            assertReferencePixel(
-                                values[channel * width + offset],
-                                expected,
-                                `Vertical PV at (${offset}, ${channel})`
-                            );
-                        }
-                    }
-                }
-            },
-            PVTimeout
-        );
-
-        // CARTAvis/carta-backend#1750: the averaging width runs along the vertical cut rather than across it.
-        test.skip(
-            'Vertical PV cut of width 3 averages across the cut (CARTAvis/carta-backend#1750)',
-            async () => {
-                const fileId = openFile.fileId;
-                const region = await msgController.setRegion(fileId, -1, {
-                    regionType: CARTA.RegionType.LINE,
-                    controlPoints: reference.points,
-                });
-                expect(region.success).toBe(true);
-                const response = await msgController.requestPV({ fileId, regionId: region.regionId, width: 3 });
-                expect(response.success).toBe(true);
-                const { width, values } = await readReferenceTile(msgController, response.openFileAck.fileId);
-                for (const [channel, row] of reference.wideRows.entries()) {
+                for (const [channel, row] of rows.entries()) {
                     for (const [offset, expected] of row.entries()) {
                         assertReferencePixel(
                             values[channel * width + offset],
                             expected,
-                            `Vertical PV (width 3) at (${offset}, ${channel})`
+                            `Vertical PV (width ${aperture}) at (${offset}, ${channel})`
                         );
                     }
                 }
