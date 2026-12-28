@@ -223,6 +223,15 @@ stokes = 0 and:
      file; a few values match it exactly; and each profile holds the cursor value where it crosses the
      cursor
 
+CURSOR_SPATIAL_HDF5_MIP
+~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/CURSOR_SPATIAL_HDF5_MIP.test.ts>`__.
+
+This test asks for cursor profiles of ``M17_SWex.hdf5`` at mips that are not a power of two. The file stores averaged images for powers of two only.
+
+:red-text:`Check 1:` **SET_SPATIAL_REQUIREMENTS** for the x profile at mip 3, 6 and 12 returns **SPATIAL_PROFILE_DATA** with ``mip = 2`` and the values of the profile at mip 2
+
 CURSOR_SPECTRAL_PROFILE
 ~~~~~~~~~~~~~~~~~~~~~~~
 
