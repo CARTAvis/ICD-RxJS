@@ -18,8 +18,8 @@ import { assertRegionIds } from './RegionHelpers';
  * ack's message.
  *
  * M17_SWex_regionSet2_pix.reg and M17_SWex_regionSet2_world.reg each hold two "symbol" lines, a
- * shape DS9 does not have, and no other region. The backend reports each line it cannot read, and
- * as no region is left the import fails.
+ * shape DS9 does not have, and no other region. The message shows each line that the backend cannot
+ * read, and as no region is left the import fails.
  *
  * After the failures, a valid file is imported: its regions have to start at id 1, as the failed
  * imports must not have set any region.
@@ -54,7 +54,9 @@ let assertItem: AssertItem = {
                 type: CARTA.FileType.DS9_REG,
                 groupId: 0,
             },
-            message: 'Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n',
+            message:
+                'Invalid DS9 region syntax: symbol (-123.8, 613.1, .)\n' +
+                'Invalid DS9 region syntax: symbol (-133.8pix, 613.1pix, .)\n',
         },
         {
             description: 'a world file of unsupported "symbol" regions',
@@ -64,7 +66,7 @@ let assertItem: AssertItem = {
                 type: CARTA.FileType.DS9_REG,
                 groupId: 0,
             },
-            message: 'Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n',
+            message: 'Invalid DS9 region syntax: symbol (275.13653085, -16.17909524, .)\n'.repeat(2),
         },
         {
             description: 'a file which does not exist',

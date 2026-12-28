@@ -224,8 +224,8 @@ and REGION_HISTOGRAM_DATA arrives
 
    .. code-block:: text
 
-     M17_SWex_regionSet2_pix.reg:          "Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n"
-     M17_SWex_regionSet2_world.reg:        "Invalid DS9 region syntax: symbol\nInvalid DS9 region syntax: symbol\n"
+     M17_SWex_regionSet2_pix.reg:          "Invalid DS9 region syntax: symbol (-123.8, 613.1, .)\nInvalid DS9 region syntax: symbol (-133.8pix, 613.1pix, .)\n"
+     M17_SWex_regionSet2_world.reg:        "Invalid DS9 region syntax: symbol (275.13653085, -16.17909524, .)\n", twice
      M17_SWex_regionSet_nonexistent.reg:   "Import region failed: File M17_SWex_regionSet_nonexistent.reg does not exist."
      "" (no file name):                    "Import region failed: cannot import by filename or contents."
 
@@ -233,6 +233,25 @@ and REGION_HISTOGRAM_DATA arrives
 
 :red-text:`Check 3:` IMPORT_REGION_ACK.success = True with no message, and regions and region_styles hold
 regions 1 to 16: the failed imports set no region
+
+REGION_IMPORT_SYNTAX
+~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/REGION_IMPORT_SYNTAX.test.ts>`__.
+
+This test imports region files by their contents, one line for each element of ``contents``, over ``request-cube.fits``, 10 x 10 pixels. It covers DS9 and CRTF syntax.
+
+:red-text:`Check 1:` every shape of a DS9 composite region is imported, with ``||`` after a space or directly after the shape
+
+:red-text:`Check 2:` a line that DS9 syntax does not allow is left out, the other region is imported, and IMPORT_REGION_ACK.message holds the whole line
+
+:red-text:`Check 3:` after a second ``global`` line, in DS9 and in CRTF, a region has the color of the second line and the line width of the first
+
+:red-text:`Check 4:` a CRTF text region has the font and the font style of the ``global`` line, and its own font size
+
+:red-text:`Check 5:` a CRTF region with ``+`` in front is imported as without it. A region with ``-`` in front, which excludes it, is left out, and the message says that this is not supported
+
+:red-text:`Check 6:` a text region written as a ``# textbox`` and a ``# text`` line has the line width and the dashes of its ``# text`` line
 
 DS9_REGION_IMPORT_EXPORT
 ~~~~~~~~~~~~~~~~~~~~~~~~
