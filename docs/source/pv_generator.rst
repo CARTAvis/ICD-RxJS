@@ -489,7 +489,7 @@ This test verifies every pixel, WCS offset, frequency, and radio velocity of PV 
 2. For each cut case (angled widths 1–4, horizontal width 2, polyline width 1, and matched-cube width 3), Frontend creates the ``LINE`` or ``POLYLINE`` region via **SET_REGION** and sends **PV_REQUEST** (``PvRequest``), then reads uncompressed tile 0 via **ADD_REQUIRED_TILES**.
 3. For each preview case (rebinning factors ``1×1``, ``2×3``, ``3×2``, and ``2×4``), Frontend creates the preview bounding rectangle and line cut, sends **PV_REQUEST** with ``previewSettings`` (``compressionType = NONE``), and closes the preview via **CLOSE_PV_PREVIEW**.
 
-:red-text:`Check 1:` all PV cut and preview responses succeed with matching WCS headers (``CTYPE``, ``CRPIX``, ``CDELT``, offset grid, frequencies, radio velocities) and dimensions, and all cut and preview pixels (including the trailing all-NaN row on ``2×4``) match the fixtures. The preview fixture copies the preview cut offset of ``CARTAvis/carta-backend#1754`` (the cut is sampled ``(rebinXy - 1) / 2`` source pixels away from the drawn cut), so the ``2×3``, ``3×2``, and ``2×4`` previews fail when it is fixed and ``pv-previews.json`` must be regenerated.
+:red-text:`Check 1:` all PV cut and preview responses succeed with matching WCS headers (``CTYPE``, ``CRPIX``, ``CDELT``, offset grid, frequencies, radio velocities) and dimensions, and all cut and preview pixels (including the last row on ``2×4``, which averages the channels that are left) match the fixtures. The preview fixture copies the preview cut offset of ``CARTAvis/carta-backend#1754`` (the cut is sampled ``(rebinXy - 1) / 2`` source pixels away from the drawn cut), so the ``2×3``, ``3×2``, and ``2×4`` previews fail when it is fixed and ``pv-previews.json`` must be regenerated.
 
 LINE_REGION_REQUESTS
 ~~~~~~~~~~~~~~~~~~~~
@@ -518,3 +518,16 @@ This test checks which pixels a PV preview shows, and the message when the image
 :red-text:`Check 2:` the histogram of a preview compressed with ZFP does not count the blank pixels of ``export-ref-cube.fits``
 
 :red-text:`Check 3:` the preview of ``request-cut-off.fits``, which lacks its last channels, returns a **PV_RESPONSE** with ``success = false`` and the message "the image file may be incomplete", also when it is requested again, and the session goes on
+
+PV_PREVIEW_AXES
+~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/PV_PREVIEW_AXES.test.ts>`__.
+
+This test checks the axes and the channel bins of a PV preview.
+
+:red-text:`Check 1:` the last bin of a preview that averages 4 of 10 channels has the mean of the 2 channels that are left
+
+:red-text:`Check 2:` the preview of ``request-freq-first.fits``, whose first axis is frequency, runs along its third axis, as its PV image does, and every pixel matches
+
+:red-text:`Check 3:` the preview of a PV image, which has no third axis, returns a **PV_RESPONSE** with ``success = false`` and the message "PV preview needs an image with x, y and channel axes."

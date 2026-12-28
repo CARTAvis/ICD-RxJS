@@ -301,14 +301,9 @@ def block_mean(plane, factor):
 
 
 def rebin_cube(cube, factor_xy, factor_z):
-    """Average blocks spatially, then complete channel groups, without blanks; a trailing partial group stays NaN."""
+    """Average blocks spatially, then channel groups, without blanks; the last group may hold fewer channels."""
     planes = np.array([block_mean(plane, factor_xy) if factor_xy > 1 else plane for plane in cube], dtype=np.float32)
-    full_groups = len(planes) // factor_z
-    total_groups = -(-len(planes) // factor_z)
-    out = np.full((total_groups, *planes.shape[1:]), np.nan, dtype=np.float64)
-    for group in range(full_groups):
-        out[group] = finite_mean(planes[group * factor_z : (group + 1) * factor_z])
-    return out
+    return np.array([finite_mean(planes[start : start + factor_z]) for start in range(0, len(planes), factor_z)])
 
 
 def finite_mean(planes):
