@@ -301,16 +301,21 @@ def block_mean(plane, factor):
 
 
 def rebin_cube(cube, factor_xy, factor_z):
-    """Average blocks spatially, then complete channel groups; a trailing partial group stays NaN."""
+    """Average blocks spatially, then complete channel groups, without blanks; a trailing partial group stays NaN."""
     planes = np.array([block_mean(plane, factor_xy) if factor_xy > 1 else plane for plane in cube], dtype=np.float32)
     full_groups = len(planes) // factor_z
     total_groups = -(-len(planes) // factor_z)
     out = np.full((total_groups, *planes.shape[1:]), np.nan, dtype=np.float64)
-    if full_groups:
-        out[:full_groups] = planes[: full_groups * factor_z].reshape(full_groups, factor_z, *planes.shape[1:]).mean(
-            axis=1, dtype=np.float64
-        )
+    for group in range(full_groups):
+        out[group] = finite_mean(planes[group * factor_z : (group + 1) * factor_z])
     return out
+
+
+def finite_mean(planes):
+    finite = np.isfinite(planes)
+    count = finite.sum(axis=0)
+    total = np.where(finite, planes, 0).sum(axis=0, dtype=np.float64)
+    return np.divide(total, count, out=np.full(count.shape, np.nan), where=count > 0)
 
 
 def pv_previews(hdu):

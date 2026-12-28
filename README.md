@@ -156,7 +156,7 @@ A failing ICD check reports how many pixels differ and the coordinates of the fi
   vertex. Its header offset increment comes from its last segment (`LineBoxRegions::CheckLinearOffsets`).
   A preview averages the finite pixels of each xy block, including partial blocks at the edges,
   then averages complete groups of channels and leaves any trailing partial channel group as an
-  all-NaN row (`PvPreviewCube`), while one NaN plane makes its group NaN. The cut moves into the
+  all-NaN row (`PvPreviewCube`). Blank pixels are left out of both averages. The cut moves into the
   preview grid by subtracting the preview region's corner and dividing by the xy factor. The
   preview WCS gives each rebinned pixel the center of its block, so a preview rebinned in xy
   samples (factor − 1) / 2 source pixels away from the drawn cut. The reference copies this
