@@ -241,3 +241,12 @@ This test verifies that sending REGISTER_VIEWER twice on the same connection wit
    - REGISTER_VIEWER_ACK.user_preferences = None (empty object), and server_feature_flags does not have the USER_PREFERENCES bit set
 
    - REGISTER_VIEWER_ACK.user_layouts = None (empty object), and server_feature_flags does not have the USER_LAYOUTS bit set
+
+ACCESS_UNHANDLED_EVENT
+~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/ACCESS_UNHANDLED_EVENT.test.ts>`__.
+
+This test sends **REGISTER_VIEWER_ACK**, a message that only the backend sends.
+
+:red-text:`Check 1:` the backend returns **ERROR_DATA** with severity ERROR, the tag ``event`` and the message "Handler not found for event type: REGISTER_VIEWER_ACK", and the session goes on
