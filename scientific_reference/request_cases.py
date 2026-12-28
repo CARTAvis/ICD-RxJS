@@ -12,6 +12,7 @@ The tests repeat the formula of each image, so there is no JSON reference:
 - request-fit-background.fits: the same Gaussian over a background of 0.1
 - request-mk.fits: 10 x 10 in mK, every pixel 2
 - request-table-cut-off.fits: a catalog of 1000 rows without the last 500
+- request-table-ascii.fits: a catalog of 3 rows as an ASCII table
 - request-info-*.fits.gz: headers for the file information
 """
 
@@ -115,6 +116,11 @@ def catalog():
     return fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(columns)])
 
 
+def ascii_catalog():
+    columns = [fits.Column(name="ID", format="I6", array=np.array([1, 2, 3]), ascii=True)]
+    return fits.HDUList([fits.PrimaryHDU(), fits.TableHDU.from_columns(columns)])
+
+
 def files():
     def fits_bytes(hdu):
         output = BytesIO()
@@ -137,6 +143,7 @@ def files():
         "request-fit-background.fits": fits_bytes(flat_image(gaussian_image(0.1), "Jy/pixel")),
         "request-mk.fits": fits_bytes(flat_image(np.full((10, 10), 2.0), "mK")),
         "request-table-cut-off.fits": table[: len(table) - table_padding - 500 * row],
+        "request-table-ascii.fits": fits_bytes(ascii_catalog()),
         "request-info-frequency.fits.gz": info_file((2, 2, 2), spectral_cards("FREQ", 1400000000.0, 1000000.0)),
         "request-info-velocity.fits.gz": info_file((2, 2, 2), spectral_cards("VRAD", 1000000.0, 10000.0)),
         "request-info-cards.fits.gz": info_file((2, 2), [
