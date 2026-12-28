@@ -65,6 +65,7 @@ qa_dir=${2:?qa_directory required}
 fixtures_dir=${3:?fixture_directory required}
 
 python -m unittest discover -s scientific_reference
+python scientific_reference/request_cases.py --check "$fixtures_dir"
 
 checked_spatial_raster=false
 ran_polarization=false

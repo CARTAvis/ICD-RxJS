@@ -104,6 +104,7 @@ done
 python scientific_reference/image_fitting.py --check src/test/fixtures
 python scientific_reference/matching.py --check /path/to/set_QA src/test/fixtures
 python scientific_reference/polarization.py --check /path/to/set_QA src/test/fixtures
+python scientific_reference/request_cases.py --check src/test/fixtures
 python scientific_reference/spatial_raster.py --check src/test/fixtures
 ```
 
@@ -195,6 +196,10 @@ Run `python scientific_reference/exports.py --write src/test/fixtures` to regene
 - **World regions:** Astropy projects the region centre and a point on its rotated axis into the sky on an ICRS TAN cube with a 30° PC rotation and on a Galactic SIN image. Angles compare modulo 180° within 0.001° for local projection curvature, and DS9 ellipse angles add 90° because DS9 measures them from the x axis. Sizes allow one unit in the last printed place. On the rotated cube every export prints the pixel angle (23°, or 113° for the DS9 ellipse) under `CARTAvis/carta-backend#1752`: a test pins these values and the Astropy angle tests are skipped until the fix. Each export is also imported back and must return the drawn centre, size and rotation, which a fix of #1752 must keep, since the importers read the world angle as the pixel rotation.
 - **Saved crops:** the rectangle's centre and size give the pixel crop. The cases cover Q and U, Q alone, a single U plane, one channel with Q and U, a Stokes stride (I and U) and `keepDegenerate: true`. The reopened FITS images compare with NumPy slices in every pixel, the mask, the beam of every output plane, the axis order, and the frequencies and Stokes codes of the retained axes; dropped axes leave no coordinate. A channel stride is saved as the whole channel range today (`Frame::ValidateChannelStokes` reads only the Stokes stride, and the frontend always sends a channel stride of 1); the test pins this and skips the strided expectation.
 - **Flux density:** for Jy/beam data, multiply the finite pixel sum by the projected pixel area `|det CD|` and divide by the Gaussian beam area `π × BMAJ × BMIN / (4 ln 2)`, in square arcseconds. CARTA takes the pixel area from casacore's increments, `|CDELT1 CDELT2|` times the lengths of the two PC rows, which is the same for the rotated cube. `export-ref-skew.fits` has sheared pixels (`PC = [[1.2, 0.3], [0.1, 0.9]]`), where CARTA's area is 6.7% larger: a test pins CARTA's value and the `|det CD|` test is skipped.
+
+### Synthetic images for unusual requests
+
+`request-*.fits` and `request-info-*.fits.gz` are small images for requests with unusual input, such as an image matched to another, a file that is cut off, or cards that are hard to parse. Their pixels follow a formula, given in `scientific_reference/request_cases.py`, which the tests repeat, so there is no JSON reference. `RequestCaseHelpers.ts` holds the steps these tests share. Run `python scientific_reference/request_cases.py --write src/test/fixtures` to regenerate the images.
 
 ## Documentation
 
