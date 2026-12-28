@@ -540,6 +540,41 @@ This test verifies that an in-progress image fitting request can be cancelled vi
     The region used here is larger than the one in IMAGE_FITTING_FITS, so the flux error falls
     between the whole-image and field-of-view values of that test.
 
+IMAGE_FITTING_CONCURRENT
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/IMAGE_FITTING_CONCURRENT.test.ts>`__.
+
+This test sends a FITTING_REQUEST for an image that is still being fitted. The backend runs both fits at the same time and answers each request on its own.
+
+1. Frontend sends: **CLOSE_FILE** and **OPEN_FILE** for ``set_QA/ThreeComponent-inclined-2d-gaussian.fits``
+
+2. Backend returns: **OPEN_FILE_ACK** and **REGION_HISTOGRAM_DATA**
+
+**Case 1: Both requests are answered** (the second one fits the whole image, then a field of view)
+
+3. Frontend sends: a slow **FITTING_REQUEST** with 2 components for the whole image and, after its answer, a quick one with 1 component
+
+4. Backend returns: a **FITTING_RESPONSE** to each
+
+5. Frontend sends: the slow **FITTING_REQUEST** again and, after the first **FITTING_PROGRESS**, the quick one
+
+6. Backend returns: a **FITTING_RESPONSE** to each, in any order
+
+:red-text:`Check 1:` each FITTING_RESPONSE equals the one that the same request got alone.
+
+**Case 2: Stop both fits**
+
+7. Frontend sends: the slow **FITTING_REQUEST** twice, as in step 5, then **STOP_FITTING**
+
+8. Backend returns: a **FITTING_RESPONSE** to each
+
+:red-text:`Check 2:` both have FITTING_RESPONSE.success = False and FITTING_RESPONSE.message = "task cancelled".
+
+9. Frontend sends: the quick **FITTING_REQUEST**
+
+:red-text:`Check 3:` FITTING_RESPONSE.success = True
+
 IMAGE_FITTING_REFERENCE
 ~~~~~~~~~~~~~~~~~~~~~~~
 
