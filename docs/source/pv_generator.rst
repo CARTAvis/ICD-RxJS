@@ -505,3 +505,16 @@ This test sends requests on a region that need a special answer. The images are 
 :red-text:`Check 3:` PV previews with a preview region one pixel wide, or one pixel high, have the values of the cube in every pixel
 
 :red-text:`Check 4:` a PV preview with a preview region can switch to the matched image: every pixel has the value of that image
+
+PV_PREVIEW_REQUESTS
+~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/PV_PREVIEW_REQUESTS.test.ts>`__.
+
+This test checks which pixels a PV preview shows, and the message when the image cannot be read.
+
+:red-text:`Check 1:` the preview of ``request-cube-fine.fits`` for a cut drawn on ``request-cube.fits`` covers the same part of the sky. The pixels of the fine image are a quarter as wide and half as high, so both the position and the width of the cut are converted
+
+:red-text:`Check 2:` the histogram of a preview compressed with ZFP does not count the blank pixels of ``export-ref-cube.fits``
+
+:red-text:`Check 3:` the preview of ``request-cut-off.fits``, which lacks its last channels, returns a **PV_RESPONSE** with ``success = false`` and the message "the image file may be incomplete", also when it is requested again, and the session goes on
