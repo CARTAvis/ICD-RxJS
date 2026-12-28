@@ -59,7 +59,7 @@ let assertItem: AssertItem = {
                     },
                     {
                         name: 'Image ref coords (deg)',
-                        value: '[107.305 deg, -10.6107 deg]',
+                        value: '[107.3046173 deg, -10.6107209 deg]',
                     },
                     { name: 'Celestial frame', value: 'FK5, J2000' },
                     { name: 'Pixel unit', value: 'MJy/sr' },
@@ -240,7 +240,7 @@ let assertItem: AssertItem = {
                     },
                     {
                         name: 'Image ref coords (deg)',
-                        value: '[107.305 deg, -10.6107 deg]',
+                        value: '[107.3046173 deg, -10.6107209 deg]',
                     },
                     { name: 'Celestial frame', value: 'FK5, J2000' },
                     { name: 'Pixel unit', value: 'MJy/sr' },
@@ -424,7 +424,7 @@ let assertItem: AssertItem = {
                     },
                     {
                         name: 'Image ref coords (deg)',
-                        value: '[107.305 deg, -10.6107 deg]',
+                        value: '[107.3046173 deg, -10.6107209 deg]',
                     },
                     { name: 'Celestial frame', value: 'FK5, J2000' },
                     { name: 'Pixel unit', value: '1' },

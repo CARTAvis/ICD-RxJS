@@ -17,3 +17,4 @@ src/test/OPEN_FITS_GZ.test.ts
 src/test/OPEN_IMAGE_APPEND.test.ts
 src/test/OPEN_IMAGE_CASA_VARIENTS.test.ts
 src/test/OPEN_IMAGE_PV.test.ts
+src/test/FILEINFO_COMPRESSED_FITS.test.ts
