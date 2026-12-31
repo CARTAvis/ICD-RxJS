@@ -11,6 +11,7 @@ The tests repeat the formula of each image, so there is no JSON reference:
 - request-fit-zeros.fits: a Gaussian with noise in the middle, zeros around it
 - request-fit-background.fits: the same Gaussian over a background of 0.1
 - request-mk.fits: 10 x 10 in mK, every pixel 2
+- request-table-cut-off.fits: a catalog of 1000 rows without the last 500
 - request-info-*.fits.gz: headers for the file information
 """
 
@@ -108,6 +109,12 @@ def spectral_cards(ctype, crval, cdelt):
             card("CDELT3", cdelt), card("SPECSYS", "'LSRK'")]
 
 
+def catalog():
+    values = np.arange(1000)
+    columns = [fits.Column(name="ID", format="J", array=values), fits.Column(name="FLUX", format="D", array=values / 4)]
+    return fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(columns)])
+
+
 def files():
     def fits_bytes(hdu):
         output = BytesIO()
@@ -117,6 +124,9 @@ def files():
     z = np.indices((64, 64, 64))[0]
     whole = fits_bytes(fits.PrimaryHDU(z.astype(np.uint8), cube_header((32, 32), (-1 / 3600, 1 / 3600))))
     padding = -(64 ** 3) % 2880
+    table = fits_bytes(catalog())
+    row = 4 + 8
+    table_padding = -(1000 * row) % 2880
     return {
         "request-cube.fits": fits_bytes(cube()),
         "request-cube-stokes.fits": fits_bytes(stokes_cube()),
@@ -126,6 +136,7 @@ def files():
         "request-fit-zeros.fits": fits_bytes(fit_zeros()),
         "request-fit-background.fits": fits_bytes(flat_image(gaussian_image(0.1), "Jy/pixel")),
         "request-mk.fits": fits_bytes(flat_image(np.full((10, 10), 2.0), "mK")),
+        "request-table-cut-off.fits": table[: len(table) - table_padding - 500 * row],
         "request-info-frequency.fits.gz": info_file((2, 2, 2), spectral_cards("FREQ", 1400000000.0, 1000000.0)),
         "request-info-velocity.fits.gz": info_file((2, 2, 2), spectral_cards("VRAD", 1000000.0, 10000.0)),
         "request-info-cards.fits.gz": info_file((2, 2), [

@@ -717,6 +717,15 @@ Method 2 (reverse=false, delta=-1):
 
 :red-text:`Check 6:` the received channel sequence should alternate: [3, 10, 3, 10, 3, 10, 3, 10, 3, 10, 3, 10]
 
+ANIMATOR_INVALID_STOKES
+~~~~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/ANIMATOR_INVALID_STOKES.test.ts>`__.
+
+This test sends **START_ANIMATION** with ``start_frame.stokes = 1`` and ``stokes_indices = [0]``, so that the first frame has a polarization that is not in the list. The image is ``export-ref-cube.fits``.
+
+:red-text:`Check 1:` **START_ANIMATION_ACK** has ``success = true``, and **ERROR_DATA** with severity ERROR and the tag ``animation`` says that the animation stopped. The session goes on
+
 ANIMATOR_SWAPPED_IMAGES
 ~~~~~~~~~~~~~~~~~~~~~~~
 
