@@ -62,7 +62,6 @@ describe.each([
     'Contour geometry at compression $compressionLevel and decimation $decimationFactor',
     ({ compressionLevel, decimationFactor: requested }) => {
         afterEach(() => controller.closeConnection());
-        const reversed = (entry: (typeof references)[number]) => entry.file === 'contour-ramp-reversed.fits';
         const runCase = async ({ file, mode, factor, contours }: (typeof references)[number]) => {
             await controller.connect(TEST_SERVER_URL);
             controller.closeFile(-1);
@@ -117,18 +116,6 @@ describe.each([
                 });
             }
         };
-        test.each(references.filter((entry) => !reversed(entry)))(
-            '$file $mode factor $factor',
-            runCase,
-            CONTOUR_TIMEOUT
-        );
-        // CARTAvis/carta-backend#1753 (Contouring.cc:54-56, Edge::BottomEdge first iteration) computes
-        // (level - c) / (d - c) + i instead of (level - d) / (c - d) + i, mirroring the bottom-edge
-        // start vertex inside its pixel (e.g. 16.25 vs 15.75 at level 13.25).
-        test.skip.each(references.filter(reversed))(
-            '$file $mode factor $factor (CARTAvis/carta-backend#1753, Contouring.cc:54-56)',
-            runCase,
-            CONTOUR_TIMEOUT
-        );
+        test.each(references)('$file $mode factor $factor', runCase, CONTOUR_TIMEOUT);
     }
 );
