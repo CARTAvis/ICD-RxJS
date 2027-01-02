@@ -58,7 +58,6 @@ describe('PV_GENERATOR_REFERENCE: every pixel of PV images and previews agrees w
         OPEN_FILE_TIMEOUT * openFiles.length
     );
 
-    const widthAlongCut = new Set(['angled, width 1', 'angled, width 2', 'angled, width 4', 'horizontal, width 2']);
     const requestCut = async (cut: (typeof cuts.cases)[number]) => {
         const regionId = await setCut(cut.points, cut.polyline);
         const response = await msgController.requestPV({
@@ -76,19 +75,6 @@ describe('PV_GENERATOR_REFERENCE: every pixel of PV images and previews agrees w
     const cutCases = cuts.cases.map((cut) => ({ ...cut, title: cut.name }));
     test.each(cutCases)(
         'PV cut agrees with the FITS reference ($title)',
-        async (cut) => {
-            const values = await requestCut(cut);
-            // CARTAvis/carta-backend#1750: the averaging width runs along the cut, so only pixel values
-            // of cuts unaffected by swapped along/across dimensions are checked here.
-            if (!widthAlongCut.has(cut.name)) {
-                assertReferenceRows(values, cut.rows, (x, y) => `${cut.name}: offset ${x}, channel ${y}`);
-            }
-        },
-        PV_TIMEOUT
-    );
-    // CARTAvis/carta-backend#1750: across-cut pixel comparison for widths affected by the swapped width bug.
-    test.skip.each(cutCases.filter((cut) => widthAlongCut.has(cut.name)))(
-        'PV cut pixels agree with the FITS reference ($title) (CARTAvis/carta-backend#1750)',
         async (cut) => {
             const values = await requestCut(cut);
             assertReferenceRows(values, cut.rows, (x, y) => `${cut.name}: offset ${x}, channel ${y}`);

@@ -130,7 +130,7 @@ This test verifies PV (Position-Velocity) image generation from a FITS format im
    - Tile width = 145 or 256
    - Image data at indices [0, 2500, 5000, 7500, 10000, 15000, 20000, 25000] = [241, 125, 53, 100, 216, 50, 129, 121]
 
-:red-text:`Check 5:` additional **PV_REQUEST** calls compare uncompressed tiles, PV/spectral headers, radio velocities, and reopened FITS exports against ``src/test/fixtures/pv-diagram.json`` (horizontal width-1 cut) and ``src/test/fixtures/wide-pv-diagram.json`` (diagonal width-3 cut with reversed axes, plus shape/WCS checks at width 5; across-cut pixel comparison at width 5 is skipped for ``CARTAvis/carta-backend#1750``).
+:red-text:`Check 5:` additional **PV_REQUEST** calls compare uncompressed tiles, PV/spectral headers, radio velocities, and reopened FITS exports against ``src/test/fixtures/pv-diagram.json`` (horizontal width-1 cut) and ``src/test/fixtures/wide-pv-diagram.json`` (diagonal width-3 cut with reversed axes, and the same cut at width 5).
 
 PV_GENERATOR_CASA
 ~~~~~~~~~~~~~~~~~
@@ -290,9 +290,9 @@ This test verifies PV generator handling of NaN values and pixels outside valid 
 :red-text:`Check 2:` cursor values in the PV image should satisfy:
 
    - Cursor at (260, 11): SpatialProfileData.value = NaN
-   - Cursor at (64, 8): SpatialProfileData.value = -0.0035615740343928337
+   - Cursor at (64, 8): SpatialProfileData.value = -0.0025970246642827988, the mean of pixels (142, 324) to (142, 326) in channel 8
 
-:red-text:`Check 3:` vertical PV cuts at (210, 135)–(210, 155) of widths 1 and 3 across FITS, CASA, and HDF5 verify PV/spectral WCS headers and shape against ``src/test/fixtures/vertical-pv.json``. Width 1 compares every channel pixel and saved FITS export; width-3 across-cut pixel comparison is skipped for ``CARTAvis/carta-backend#1750``.
+:red-text:`Check 3:` vertical PV cuts at (210, 135)–(210, 155) of widths 1 and 3 across FITS, CASA, and HDF5 verify PV/spectral WCS headers and shape against ``src/test/fixtures/vertical-pv.json``. Both widths compare every channel pixel; width 1 also checks the saved FITS export.
 
 PV_GENERATOR_WIDE
 ~~~~~~~~~~~~~~~~~
@@ -489,4 +489,19 @@ This test verifies every pixel, WCS offset, frequency, and radio velocity of PV 
 2. For each cut case (angled widths 1–4, horizontal width 2, polyline width 1, and matched-cube width 3), Frontend creates the ``LINE`` or ``POLYLINE`` region via **SET_REGION** and sends **PV_REQUEST** (``PvRequest``), then reads uncompressed tile 0 via **ADD_REQUIRED_TILES**.
 3. For each preview case (rebinning factors ``1×1``, ``2×3``, ``3×2``, and ``2×4``), Frontend creates the preview bounding rectangle and line cut, sends **PV_REQUEST** with ``previewSettings`` (``compressionType = NONE``), and closes the preview via **CLOSE_PV_PREVIEW**.
 
-:red-text:`Check 1:` all PV cut and preview responses succeed with matching WCS headers (``CTYPE``, ``CRPIX``, ``CDELT``, offset grid, frequencies, radio velocities) and dimensions, and all unaffected cut pixels and all preview pixels (including the trailing all-NaN row on ``2×4``) match the fixtures; across-cut pixel comparisons for widths affected by ``CARTAvis/carta-backend#1750`` are isolated in ``test.skip``. The preview fixture copies the preview cut offset of ``CARTAvis/carta-backend#1754`` (the cut is sampled ``(rebinXy - 1) / 2`` source pixels away from the drawn cut), so the ``2×3``, ``3×2``, and ``2×4`` previews fail when it is fixed and ``pv-previews.json`` must be regenerated.
+:red-text:`Check 1:` all PV cut and preview responses succeed with matching WCS headers (``CTYPE``, ``CRPIX``, ``CDELT``, offset grid, frequencies, radio velocities) and dimensions, and all cut and preview pixels (including the trailing all-NaN row on ``2×4``) match the fixtures. The preview fixture copies the preview cut offset of ``CARTAvis/carta-backend#1754`` (the cut is sampled ``(rebinXy - 1) / 2`` source pixels away from the drawn cut), so the ``2×3``, ``3×2``, and ``2×4`` previews fail when it is fixed and ``pv-previews.json`` must be regenerated.
+
+LINE_REGION_REQUESTS
+~~~~~~~~~~~~~~~~~~~~
+
+See the `source code <https://github.com/CARTAvis/ICD-RxJS/blob/dev/src/test/LINE_REGION_REQUESTS.test.ts>`__.
+
+This test sends requests on a region that need a special answer. The images are ``request-cube.fits``, 10 x 10 pixels and 10 channels of value 100 z + 10 y + x, and ``request-cube-stokes.fits``, the same cube with a Stokes axis and 1000 added.
+
+:red-text:`Check 1:` **SET_SPATIAL_REQUIREMENTS** for a line of 1.2 million pixels returns **ERROR_DATA** with the message "Line is too long", severity ERROR and the tag ``spatial``. **PV_REQUEST** for the same line returns a **PV_RESPONSE** with ``success = false`` and that message
+
+:red-text:`Check 2:` **MOMENT_REQUEST** on a region succeeds when it is the first request to use the region
+
+:red-text:`Check 3:` PV previews with a preview region one pixel wide, or one pixel high, have the values of the cube in every pixel
+
+:red-text:`Check 4:` a PV preview with a preview region can switch to the matched image: every pixel has the value of that image

@@ -328,7 +328,8 @@ def pv_previews(hdu):
         # blc + factor * i + (factor - 1) / 2, so for factor > 1 the preview samples
         # (factor - 1) / 2 source pixels away from the drawn cut. This reference copies that
         # mapping, and the previews rebinned in xy need a new reference when #1754 is fixed.
-        # RegionHandler passes the cut width in rebinned pixels (RegionHandler.cc:1012-1019).
+        # The width is given in source pixels. The backend uses the nearest odd number of rebinned pixels.
+        preview_width = 2 * (width // (2 * factor_xy)) + 1 if factor_xy > 1 else width
         points = [{"x": float(p["x"] - blc[0]) / factor_xy, "y": float(p["y"] - blc[1]) / factor_xy} for p in ANGLED_CUT]
         centers = line_centers(points)
         # Rebinned pixel i covers source pixels blc + factor * i to blc + factor * (i + 1) - 1.
@@ -346,7 +347,7 @@ def pv_previews(hdu):
                     "offsetsArcsec": (positions * increment).tolist(),
                     "brightnessUnit": hdu.header["BUNIT"],
                 },
-                "rows": cut_rows(rebinned, centers, width),
+                "rows": cut_rows(rebinned, centers, preview_width),
             }
         )
     return {
